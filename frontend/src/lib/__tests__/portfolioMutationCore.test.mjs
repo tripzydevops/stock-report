@@ -382,3 +382,100 @@ test('Lifecycle: offline deposit is queued, then reconnect drain sends it exactl
   assert.equal(getOfflineMutationQueue().length, 0);
   assert.equal(getFailedMutationList().length, 0);
 });
+
+test('Drain guard: concurrent drainQueue() calls send each due action exactly once', async () => {
+  memoryStorage.clear();
+  let sent = 0;
+  saveOfflineMutationQueue([
+    { id: 'm1', clientOrderId: 'cl-g1', type: 'DEPOSIT', body: { amount: 1 }, createdAt: new Date().toISOString(), status: 'RETRYABLE' },
+    { id: 'm2', clientOrderId: 'cl-g2', type: 'DEPOSIT', body: { amount: 2 }, createdAt: new Date().toISOString(), status: 'RETRYABLE' },
+  ]);
+  const controller = createPortfolioMutationController({
+    sendRequestToServer: async () => {
+      sent++;
+      await new Promise((r) => setTimeout(r, 10));
+      return { ok: true, status: 201 };
+    },
+  });
+
+  await Promise.all([controller.drainQueue(), controller.drainQueue(), controller.drainQueue()]);
+  assert.equal(sent, 2, 'two queued items, each sent once despite three concurrent drains');
+  assert.equal(getOfflineMutationQueue().length, 0);
+  assert.equal(controller.getStatus(), 'IDLE');
+});
+
+test('Drain does not overwrite items enqueued while it is in flight (no lost update)', async () => {
+  memoryStorage.clear();
+  saveOfflineMutationQueue([
+    { id: 'm1', clientOrderId: 'cl-inflight', type: 'DEPOSIT', body: { amount: 1 }, createdAt: new Date().toISOString(), status: 'RETRYABLE' },
+  ]);
+  let controller;
+  controller = createPortfolioMutationController({
+    sendRequestToServer: async (m) => {
+      if (m.clientOrderId === 'cl-inflight') {
+        // A new offline action arrives mid-drain
+        saveOfflineMutationQueue([
+          ...getOfflineMutationQueue(),
+          { id: 'm2', clientOrderId: 'cl-arrived', type: 'DEPOSIT', body: { amount: 2 }, createdAt: new Date().toISOString(), status: 'PENDING' },
+        ]);
+        return { ok: false, status: 503, error: 'down' };
+      }
+      return { ok: true, status: 201 };
+    },
+  });
+
+  await controller.drainQueue();
+  const ids = getOfflineMutationQueue().map((m) => m.clientOrderId).sort();
+  assert.deepEqual(ids, ['cl-arrived', 'cl-inflight'], 'mid-drain arrival must survive; failed item kept with backoff');
+  const retried = getOfflineMutationQueue().find((m) => m.clientOrderId === 'cl-inflight');
+  assert.equal(retried.retryCount, 1);
+});
+
+test('Drain does not resurrect an item discarded while it is in flight', async () => {
+  memoryStorage.clear();
+  saveOfflineMutationQueue([
+    { id: 'm1', clientOrderId: 'cl-a', type: 'DEPOSIT', body: { amount: 1 }, createdAt: new Date().toISOString(), status: 'RETRYABLE' },
+    { id: 'm2', clientOrderId: 'cl-b', type: 'DEPOSIT', body: { amount: 2 }, createdAt: new Date().toISOString(), status: 'RETRYABLE' },
+  ]);
+  const sentIds = [];
+  const controller = createPortfolioMutationController({
+    sendRequestToServer: async (m) => {
+      sentIds.push(m.clientOrderId);
+      if (m.clientOrderId === 'cl-a') {
+        await controller.discardAction('cl-b'); // user discards the next item mid-drain
+      }
+      return { ok: false, status: 503, error: 'down' };
+    },
+  });
+
+  await controller.drainQueue();
+  assert.deepEqual(sentIds, ['cl-a'], 'discarded item must not be sent');
+  assert.deepEqual(getOfflineMutationQueue().map((m) => m.clientOrderId), ['cl-a']);
+});
+
+test('isOffline getter is evaluated live and subscribe() reports transitions', async () => {
+  memoryStorage.clear();
+  let offline = true;
+  let sent = 0;
+  const controller = createPortfolioMutationController({
+    sendRequestToServer: async () => { sent++; return { ok: true, status: 201 }; },
+    isOffline: () => offline,
+  });
+  const seen = [];
+  const unsubscribe = controller.subscribe(({ status }) => seen.push(status));
+
+  const first = await controller.executeMutation({ type: 'DEPOSIT', body: { amount: 5 }, clientOrderId: 'cl-live-1' });
+  assert.equal(first.status, 'OFFLINE');
+  assert.equal(sent, 0);
+
+  offline = false; // same controller instance now sees connectivity
+  const second = await controller.executeMutation({ type: 'DEPOSIT', body: { amount: 6 }, clientOrderId: 'cl-live-2' });
+  assert.equal(second.status, 'IDLE');
+  assert.equal(sent, 1);
+
+  assert.ok(seen.includes('PENDING') && seen.includes('OFFLINE') && seen.includes('IDLE'));
+  unsubscribe();
+  const before = seen.length;
+  await controller.discardAction('cl-live-1');
+  assert.equal(seen.length, before, 'no notifications after unsubscribe');
+});

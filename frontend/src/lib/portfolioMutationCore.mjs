@@ -1,6 +1,8 @@
 /**
  * Pure transition logic for portfolio mutations.
  * Independent of React DOM lifecycle, enabling direct testing under node:test.
+ * This is the SINGLE implementation of the mutation state machine; the React
+ * hook (usePortfolioMutation) is only an adapter around it.
  */
 
 import {
@@ -32,7 +34,9 @@ export function resolveEndpointForMutation(mutation) {
     case 'SELL':
       return { url: '/api/portfolio/positions', method: 'POST' };
     case 'DELETE_POSITION': {
-      const posId = mutation.body?.positionId || mutation.body?.id;
+      const posId =
+        mutation.body?.positionId ||
+        (typeof mutation.body?.id === 'string' ? mutation.body.id : undefined);
       const url = posId ? `/api/portfolio/positions?positionId=${encodeURIComponent(posId)}` : '/api/portfolio/positions';
       return { url, method: 'DELETE' };
     }
@@ -44,8 +48,26 @@ export function resolveEndpointForMutation(mutation) {
   }
 }
 
+function isDeterministicRejection(response) {
+  return response.status >= 400 && response.status < 500 && response.status !== 429;
+}
+
+/**
+ * Replaces a queued item in FRESH storage only if it is still queued.
+ * Never writes back a stale snapshot, so items enqueued/retried/discarded
+ * while a drain is in flight are preserved.
+ */
+function replaceQueuedItem(updated) {
+  const current = getOfflineMutationQueue();
+  if (!current.some((m) => m.clientOrderId === updated.clientOrderId)) return;
+  saveOfflineMutationQueue(
+    current.map((m) => (m.clientOrderId === updated.clientOrderId ? updated : m))
+  );
+}
+
 /**
  * Creates an instance of the portfolio mutation state machine backed by pure storage and sender function.
+ * `isOffline` may be a boolean or a getter evaluated at call time.
  */
 export function createPortfolioMutationController({
   sendRequestToServer,
@@ -55,6 +77,31 @@ export function createPortfolioMutationController({
 }) {
   let status = 'IDLE';
   let activeAction = null;
+  let drainPromise = null;
+  const listeners = new Set();
+
+  const readOffline = () => (typeof isOffline === 'function' ? Boolean(isOffline()) : Boolean(isOffline));
+
+  function emit() {
+    for (const listener of [...listeners]) {
+      try {
+        listener({ status, activeAction });
+      } catch (err) {
+        console.warn('Mutation listener exception:', err);
+      }
+    }
+  }
+
+  function setState(nextStatus, nextActive = activeAction) {
+    status = nextStatus;
+    activeAction = nextActive;
+    emit();
+  }
+
+  function subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
 
   async function executeMutation(request) {
     const clientOrderId = request.clientOrderId || generateClientOrderId();
@@ -72,19 +119,17 @@ export function createPortfolioMutationController({
       rollbackRegistry.set(clientOrderId, request.optimisticRollback);
     }
 
-    status = 'PENDING';
-    activeAction = mutation;
+    setState('PENDING', mutation);
 
     // Fast-path: Offline
-    if (isOffline) {
+    if (readOffline()) {
       const offlineItem = {
         ...mutation,
         status: 'PENDING',
         lastError: 'Saved offline — client offline',
       };
       enqueueOfflineMutationItem(offlineItem);
-      status = 'OFFLINE';
-      activeAction = null;
+      setState('OFFLINE', null);
       return {
         success: true,
         status: 'OFFLINE',
@@ -96,9 +141,8 @@ export function createPortfolioMutationController({
     const response = await sendRequestToServer(mutation);
 
     if (response.ok) {
-      status = 'IDLE';
-      activeAction = null;
       rollbackRegistry.delete(clientOrderId);
+      setState('IDLE', null);
       if (onReconciliationSuccess) {
         onReconciliationSuccess(response.data);
       }
@@ -111,7 +155,7 @@ export function createPortfolioMutationController({
     }
 
     // Deterministic 4xx: FAILED
-    if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+    if (isDeterministicRejection(response)) {
       const failReason = response.error || `Validation error (${response.status})`;
       const shouldRollback = shouldRollbackOnDeterministicFailure(
         mutation.type,
@@ -138,8 +182,7 @@ export function createPortfolioMutationController({
       };
 
       recordFailedMutationItem(failedMutation, failReason);
-      status = 'FAILED';
-      activeAction = null;
+      setState('FAILED', null);
       return {
         success: false,
         status: 'FAILED',
@@ -157,8 +200,7 @@ export function createPortfolioMutationController({
       nextRetryAt: Date.now() + backoffMs,
     };
     enqueueOfflineMutationItem(retryableItem);
-    status = 'RETRYABLE';
-    activeAction = null;
+    setState('RETRYABLE', null);
 
     return {
       success: false,
@@ -178,19 +220,17 @@ export function createPortfolioMutationController({
     removeFailedMutationItem(clientOrderId);
     removeOfflineMutationItem(clientOrderId);
 
-    status = 'PENDING';
-    activeAction = target;
+    setState('PENDING', target);
 
     const response = await sendRequestToServer(target);
 
     if (response.ok) {
       rollbackRegistry.delete(clientOrderId);
-      status = 'IDLE';
-      activeAction = null;
+      setState('IDLE', null);
       if (onReconciliationSuccess) {
         onReconciliationSuccess(response.data);
       }
-    } else if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+    } else if (isDeterministicRejection(response)) {
       const shouldRollback = shouldRollbackOnDeterministicFailure(target.type);
       let rollbackApplied = Boolean(target.rollbackApplied);
       if (shouldRollback && !rollbackApplied) {
@@ -204,8 +244,7 @@ export function createPortfolioMutationController({
         rollbackApplied = true;
       }
       recordFailedMutationItem({ ...target, rollbackApplied }, response.error || 'Server rejected retry');
-      status = 'FAILED';
-      activeAction = null;
+      setState('FAILED', null);
     } else {
       const nextCount = (target.retryCount || 0) + 1;
       const backoffMs = response.retryAfterMs ?? computeNextBackoffMs(nextCount);
@@ -221,12 +260,11 @@ export function createPortfolioMutationController({
           target,
           `Exceeded maximum retries (${MAX_MUTATION_RETRIES}): ${response.error || 'Connection error'}`
         );
-        status = 'FAILED';
+        setState('FAILED', null);
       } else {
         enqueueOfflineMutationItem(retryableItem);
-        status = 'RETRYABLE';
+        setState('RETRYABLE', null);
       }
-      activeAction = null;
     }
   }
 
@@ -252,8 +290,9 @@ export function createPortfolioMutationController({
     removeOfflineMutationItem(clientOrderId);
 
     if (activeAction?.clientOrderId === clientOrderId) {
-      activeAction = null;
-      status = 'IDLE';
+      setState('IDLE', null);
+    } else {
+      emit();
     }
   }
 
@@ -271,33 +310,38 @@ export function createPortfolioMutationController({
       rollbackRegistry.delete(item.clientOrderId);
     }
     saveFailedMutationList([]);
-    status = 'IDLE';
+    setState('IDLE');
   }
 
-  async function drainQueue() {
+  async function runDrain() {
     const queue = getOfflineMutationQueue();
     if (queue.length === 0) return;
 
     const now = Date.now();
     const dueQueue = queue.filter((item) => !item.nextRetryAt || item.nextRetryAt <= now);
-    const deferredQueue = queue.filter((item) => item.nextRetryAt && item.nextRetryAt > now);
 
     if (dueQueue.length === 0) {
-      status = 'RETRYABLE';
+      // All remaining items are deferred in backoff
+      setState('RETRYABLE');
       return;
     }
 
-    status = 'PENDING';
-    const remaining = [...deferredQueue];
+    setState('PENDING');
 
-    for (const item of dueQueue) {
+    for (const dueItem of dueQueue) {
+      // Skip items discarded/retried while an earlier item was in flight
+      const item = getOfflineMutationQueue().find((m) => m.clientOrderId === dueItem.clientOrderId);
+      if (!item) continue;
+
       const response = await sendRequestToServer(item);
       if (response.ok) {
         rollbackRegistry.delete(item.clientOrderId);
+        removeOfflineMutationItem(item.clientOrderId);
         continue;
       }
 
-      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+      // Deterministic 4xx on drain: move to failed list
+      if (isDeterministicRejection(response)) {
         const shouldRollback = shouldRollbackOnDeterministicFailure(item.type);
         let rollbackApplied = Boolean(item.rollbackApplied);
         if (shouldRollback && !rollbackApplied) {
@@ -310,19 +354,22 @@ export function createPortfolioMutationController({
           }
           rollbackApplied = true;
         }
+        removeOfflineMutationItem(item.clientOrderId);
         recordFailedMutationItem({ ...item, rollbackApplied }, response.error || 'Validation error during sync drain');
         continue;
       }
 
+      // Transient failure: increment retry count up to max
       const currentRetries = (item.retryCount || 0) + 1;
       if (currentRetries >= MAX_MUTATION_RETRIES) {
+        removeOfflineMutationItem(item.clientOrderId);
         recordFailedMutationItem(
           item,
           `Exceeded maximum retries (${MAX_MUTATION_RETRIES}): ${response.error || 'Server unavailable'}`
         );
       } else {
         const backoffMs = response.retryAfterMs ?? computeNextBackoffMs(currentRetries);
-        remaining.push({
+        replaceQueuedItem({
           ...item,
           retryCount: currentRetries,
           status: 'RETRYABLE',
@@ -332,13 +379,25 @@ export function createPortfolioMutationController({
       }
     }
 
-    saveOfflineMutationQueue(remaining);
-    status = remaining.length > 0 ? 'RETRYABLE' : 'IDLE';
+    setState(getOfflineMutationQueue().length > 0 ? 'RETRYABLE' : 'IDLE');
+  }
+
+  /**
+   * Drains the offline/retryable queue FIFO, respecting nextRetryAt.
+   * Single-flight: concurrent callers share the in-flight drain so no item is sent twice.
+   */
+  function drainQueue() {
+    if (drainPromise) return drainPromise;
+    drainPromise = runDrain().finally(() => {
+      drainPromise = null;
+    });
+    return drainPromise;
   }
 
   return {
     getStatus: () => status,
     getActiveAction: () => activeAction,
+    subscribe,
     executeMutation,
     retryAction,
     discardAction,

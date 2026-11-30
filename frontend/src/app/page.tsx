@@ -2866,7 +2866,7 @@ export default function Home() {
         type: 'info'
       });
       loadData(true);
-      drainOfflineQueue();
+      // Queue draining is handled by the single reconnect effect (isOffline -> false)
     };
 
     const handleOffline = () => {
@@ -2932,13 +2932,22 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [portfolioOfflineQueueCount, isOffline, session?.access_token]);
 
-  // Immediate drain when connectivity returns with queued mutations
+  // Single canonical drain trigger: connectivity restored (or queue changed) while online.
+  // drainQueue is single-flight in the core, so overlapping triggers are safe.
   useEffect(() => {
-    if (!isOffline && portfolioOfflineQueueCount > 0) {
+    const browserOnline = typeof navigator === 'undefined' || navigator.onLine;
+    if (!isOffline && browserOnline && portfolioOfflineQueueCount > 0) {
       drainPortfolioMutationQueue();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOffline]);
+  }, [isOffline, portfolioOfflineQueueCount, drainPortfolioMutationQueue]);
+
+  // Auto-dismiss feedback: the timer is tied to the current message, so a stale
+  // timer can never clear a newer one (cleanup runs whenever syncFeedback changes).
+  useEffect(() => {
+    if (!syncFeedback) return;
+    const timer = setTimeout(() => setSyncFeedback(null), 5000);
+    return () => clearTimeout(timer);
+  }, [syncFeedback]);
 
   const handleTriggerSync = async (triggerCloudCrawl: boolean = false) => {
     try {
@@ -2995,14 +3004,12 @@ export default function Home() {
           type: 'success'
         });
       }
-      setTimeout(() => setSyncFeedback(null), 5000);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       setSyncFeedback({
         message: language === 'tr' ? `⚠️ Yenileme başarısız: ${errMsg}` : `⚠️ Refresh failed: ${errMsg}`,
         type: 'error'
       });
-      setTimeout(() => setSyncFeedback(null), 5000);
     } finally {
       setIsRefreshing(false);
     }
@@ -3185,7 +3192,6 @@ export default function Home() {
           type: 'success',
         });
       }
-      setTimeout(() => setSyncFeedback(null), 5000);
     }
   };
 
