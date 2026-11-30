@@ -326,3 +326,59 @@ test('Rollback Semantics: Explicit override rollbackOnDeterministicFailure: fals
   assert.equal(failed[0].rollbackApplied, false);
 });
 
+
+test('Lifecycle: deterministic deposit rejection keeps provisional state, records failure, Discard rolls back once', async () => {
+  memoryStorage.clear();
+  let rollbackCalls = 0;
+  const rollbackRegistry = new Map();
+  const controller = createPortfolioMutationController({
+    sendRequestToServer: async () => ({ ok: false, status: 400, error: 'Invalid currency' }),
+    rollbackRegistry,
+  });
+
+  const res = await controller.executeMutation({
+    type: 'DEPOSIT',
+    body: { amount: 1000, currency: 'XXX' },
+    clientOrderId: 'cl-lifecycle-reject',
+    optimisticRollback: () => { rollbackCalls++; },
+  });
+
+  assert.equal(res.status, 'FAILED');
+  assert.equal(res.error, 'Invalid currency');
+  assert.equal(rollbackCalls, 0, 'optimistic transfer must be retained');
+  const failed = getFailedMutationList();
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].rollbackApplied, false);
+  assert.equal(getOfflineMutationQueue().length, 0, 'rejected action must not be queued for retry');
+
+  await controller.discardAction('cl-lifecycle-reject');
+  assert.equal(rollbackCalls, 1);
+  assert.equal(getFailedMutationList().length, 0);
+});
+
+test('Lifecycle: offline deposit is queued, then reconnect drain sends it exactly once', async () => {
+  memoryStorage.clear();
+  let sent = 0;
+  const sendRequestToServer = async (m) => {
+    sent++;
+    assert.equal(m.clientOrderId, 'cl-lifecycle-offline');
+    return { ok: true, status: 201 };
+  };
+
+  const offlineController = createPortfolioMutationController({ sendRequestToServer, isOffline: true });
+  const res = await offlineController.executeMutation({
+    type: 'DEPOSIT',
+    body: { amount: 2500, currency: 'TRY' },
+    clientOrderId: 'cl-lifecycle-offline',
+  });
+  assert.equal(res.status, 'OFFLINE');
+  assert.equal(sent, 0, 'nothing sent while offline');
+  assert.equal(getOfflineMutationQueue().length, 1);
+
+  const onlineController = createPortfolioMutationController({ sendRequestToServer, isOffline: false });
+  await onlineController.drainQueue();
+  await onlineController.drainQueue(); // second drain must be a no-op
+  assert.equal(sent, 1, 'queued deposit must be sent exactly once');
+  assert.equal(getOfflineMutationQueue().length, 0);
+  assert.equal(getFailedMutationList().length, 0);
+});

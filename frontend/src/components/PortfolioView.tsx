@@ -14,7 +14,7 @@ import TradePlaybookModal from './TradePlaybookModal';
 import { calculateLedgerCash, isValidTransfer } from '../lib/cashLedger';
 import { deriveDividendsFromPortfolio } from '../lib/dividendForecastMath';
 import Pagination from './Pagination';
-import { PortfolioMutation } from '../types/portfolioMutation';
+import { PortfolioMutation, PortfolioActionStatus } from '../types/portfolioMutation';
 import { SyncStateBanner } from './SyncStateBanner';
 import { ActionErrorCard } from './ActionErrorCard';
 
@@ -45,6 +45,7 @@ interface PortfolioViewProps {
   isGuestCustomized?: boolean;
   syncStatus?: 'synced' | 'syncing' | 'offline_queued' | 'offline' | 'local_only';
   offlineQueueCount?: number;
+  mutationStatus?: PortfolioActionStatus;
   failedMutations?: PortfolioMutation[];
   onRetryFailedMutation?: (mutation: PortfolioMutation) => void;
   onDiscardFailedMutation?: (clientOrderId: string) => void;
@@ -90,6 +91,7 @@ export default function PortfolioView({
   isGuestCustomized = false,
   syncStatus = 'synced',
   offlineQueueCount = 0,
+  mutationStatus,
   failedMutations = [],
   onRetryFailedMutation,
   onDiscardFailedMutation,
@@ -668,9 +670,15 @@ export default function PortfolioView({
         {/* Unified Sync State Banner */}
         <SyncStateBanner
           status={
-            syncStatus === 'offline'
-              ? 'OFFLINE'
-              : (syncStatus === 'syncing' ? 'PENDING' : ((offlineQueueCount || 0) > 0 ? 'OFFLINE' : ((failedMutations?.length || 0) > 0 ? 'FAILED' : 'IDLE')))
+            (failedMutations?.length || 0) > 0 || mutationStatus === 'FAILED'
+              ? 'FAILED'
+              : syncStatus === 'offline' || mutationStatus === 'OFFLINE'
+                ? 'OFFLINE'
+                : mutationStatus === 'RETRYABLE'
+                  ? 'RETRYABLE'
+                  : (syncStatus === 'syncing' || mutationStatus === 'PENDING')
+                    ? 'PENDING'
+                    : ((offlineQueueCount || 0) > 0 ? 'OFFLINE' : 'IDLE')
           }
           pendingCount={offlineQueueCount || 0}
           failedCount={failedMutations?.length || 0}

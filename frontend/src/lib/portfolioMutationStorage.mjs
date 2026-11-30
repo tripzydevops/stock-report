@@ -45,6 +45,22 @@ export function getOfflineMutationQueue() {
   }
 }
 
+/**
+ * Native `storage` events only fire in OTHER tabs. Dispatch one explicitly so
+ * in-window subscribers (e.g. usePortfolioMutation) resync immediately.
+ */
+function notifyStorageChange(key) {
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof StorageEvent !== 'undefined'
+    ) {
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    }
+  } catch {}
+}
+
 export function saveOfflineMutationQueue(queue) {
   if (typeof window === 'undefined' && typeof localStorage === 'undefined') return;
   try {
@@ -56,6 +72,7 @@ export function saveOfflineMutationQueue(queue) {
       localStorage.setItem(PORTFOLIO_MUTATIONS_STORAGE_KEY, JSON.stringify(bounded));
     }
   } catch {}
+  notifyStorageChange(PORTFOLIO_MUTATIONS_STORAGE_KEY);
 }
 
 export function getFailedMutationList() {
@@ -88,6 +105,7 @@ export function saveFailedMutationList(list) {
       localStorage.setItem(PORTFOLIO_FAILED_STORAGE_KEY, JSON.stringify(bounded));
     }
   } catch {}
+  notifyStorageChange(PORTFOLIO_FAILED_STORAGE_KEY);
 }
 
 export function recordFailedMutationItem(mutation, reason) {

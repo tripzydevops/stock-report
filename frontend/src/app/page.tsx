@@ -1299,18 +1299,6 @@ export default function Home() {
     }
     return false;
   });
-  const [offlineQueueCount, setOfflineQueueCount] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      return getOfflineQueue().length;
-    }
-    return 0;
-  });
-  const [failedMutations, setFailedMutations] = useState<OfflineMutation[]>(() => {
-    if (typeof window !== 'undefined') {
-      return getFailedMutations();
-    }
-    return [];
-  });
   const [turmoilGuard, setTurmoilGuard] = useState<boolean>(false);
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>(getDateRangeFromPreset('ALL'));
   const [isDateFilterExpanded, setIsDateFilterExpanded] = useState<boolean>(false);
@@ -1496,13 +1484,6 @@ export default function Home() {
         }
       }
 
-      setFailedMutations(getFailedMutations());
-      const handleStorageChange = () => {
-        setFailedMutations(getFailedMutations());
-        setOfflineQueueCount(getOfflineQueue().length);
-      };
-      window.addEventListener('storage', handleStorageChange);
-
       const handleHashChange = () => {
         const hash = window.location.hash.replace('#', '').trim().toLowerCase() as TabId;
         if (VALID_TABS.includes(hash)) {
@@ -1512,7 +1493,6 @@ export default function Home() {
       window.addEventListener('hashchange', handleHashChange);
       window.addEventListener('popstate', handleHashChange);
       return () => {
-        window.removeEventListener('storage', handleStorageChange);
         window.removeEventListener('hashchange', handleHashChange);
         window.removeEventListener('popstate', handleHashChange);
       };
@@ -2952,6 +2932,14 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [portfolioOfflineQueueCount, isOffline, session?.access_token]);
 
+  // Immediate drain when connectivity returns with queued mutations
+  useEffect(() => {
+    if (!isOffline && portfolioOfflineQueueCount > 0) {
+      drainPortfolioMutationQueue();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOffline]);
+
   const handleTriggerSync = async (triggerCloudCrawl: boolean = false) => {
     try {
       setIsRefreshing(true);
@@ -3146,7 +3134,7 @@ export default function Home() {
     }
 
     if (!isDemoMode && user) {
-      await executePortfolioMutation({
+      const result = await executePortfolioMutation({
         type: newTransfer.transferType === 'WITHDRAWAL' ? 'WITHDRAW' : 'DEPOSIT',
         body: {
           transferType: newTransfer.transferType,
@@ -3168,8 +3156,36 @@ export default function Home() {
           }
         },
       });
-      setOfflineQueueCount(getOfflineQueue().length);
-      setFailedMutations(getFailedMutations());
+
+      const isTr = language === 'tr';
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        const isWithdraw = newTransfer.transferType === 'WITHDRAWAL';
+        setSyncFeedback({
+          message: isWithdraw
+            ? (isTr ? `Çekim reddedildi ve geri alındı (${reason}).` : `Withdrawal rejected and reverted (${reason}).`)
+            : (isTr
+                ? `Geçici — sunucu bu yatırımı reddetti (${reason}). İnceleyin veya silin.`
+                : `Provisional — server rejected this deposit (${reason}). Review or discard.`),
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE') {
+        setSyncFeedback({
+          message: isTr ? 'Çevrimdışı kaydedildi; bağlantı gelince eşitlenecek.' : 'Saved offline; will sync on reconnect.',
+          type: 'info',
+        });
+      } else if (result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr ? 'Sunucuya ulaşılamadı; otomatik yeniden denenecek.' : 'Server unreachable; will retry automatically.',
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr ? 'Nakit işlemi kaydedildi.' : 'Cash transfer recorded.',
+          type: 'success',
+        });
+      }
+      setTimeout(() => setSyncFeedback(null), 5000);
     }
   };
 
@@ -3205,20 +3221,14 @@ export default function Home() {
 
   const drainOfflineQueue = async () => {
     await drainPortfolioMutationQueue();
-    setOfflineQueueCount(getOfflineQueue().length);
-    setFailedMutations(getFailedMutations());
   };
 
   const handleRetryFailedMutation = (mutation: { clientOrderId: string }) => {
     retryPortfolioMutation(mutation.clientOrderId);
-    setOfflineQueueCount(getOfflineQueue().length);
-    setFailedMutations(getFailedMutations());
   };
 
   const handleDiscardFailedMutation = (clientOrderId: string) => {
     discardPortfolioMutation(clientOrderId);
-    setOfflineQueueCount(getOfflineQueue().length);
-    setFailedMutations(getFailedMutations());
     setSyncFeedback({
       message: language === 'tr' ? 'İşlem kuyruktan silindi.' : 'Action discarded.',
       type: 'info',
@@ -3227,8 +3237,6 @@ export default function Home() {
 
   const handleDiscardAllFailedMutations = () => {
     discardAllPortfolioFailedActions();
-    setOfflineQueueCount(0);
-    setFailedMutations([]);
     setSyncFeedback({
       message: language === 'tr' ? 'Tüm başarısız işlemler temizlendi.' : 'All failed actions cleared.',
       type: 'info',
@@ -3347,7 +3355,6 @@ export default function Home() {
               createdAt: new Date().toISOString(),
               retryCount: 0,
             });
-            setOfflineQueueCount(getOfflineQueue().length);
           } else {
             console.warn('Server validation failed creating position, skipping queue:', errorMsg);
             setSyncFeedback({
@@ -3372,7 +3379,6 @@ export default function Home() {
           body: payloadBody,
           createdAt: new Date().toISOString(),
         });
-        setOfflineQueueCount(getOfflineQueue().length);
       }
     }
 
@@ -3557,7 +3563,6 @@ export default function Home() {
               createdAt: new Date().toISOString(),
               retryCount: 0,
             });
-            setOfflineQueueCount(getOfflineQueue().length);
           } else {
             console.warn('Server DCA validation error, skipping queue:', errorMsg);
             setSyncFeedback({
@@ -3581,7 +3586,6 @@ export default function Home() {
           body: dcaPayload,
           createdAt: new Date().toISOString(),
         });
-        setOfflineQueueCount(getOfflineQueue().length);
       }
     }
 
@@ -3860,7 +3864,6 @@ export default function Home() {
               createdAt: new Date().toISOString(),
               retryCount: 0,
             });
-            setOfflineQueueCount(getOfflineQueue().length);
           } else {
             console.warn('Server SELL validation failed, skipping queue:', errorMsg);
             setSyncFeedback({
@@ -3886,7 +3889,6 @@ export default function Home() {
           body: sellPayload,
           createdAt: new Date().toISOString(),
         });
-        setOfflineQueueCount(getOfflineQueue().length);
       }
     }
 
@@ -5626,6 +5628,7 @@ export default function Home() {
                         : (user ? 'synced' : 'local_only')))
             }
             offlineQueueCount={portfolioOfflineQueueCount}
+            mutationStatus={portfolioMutationStatus}
             failedMutations={portfolioFailedActions}
             onRetryFailedMutation={handleRetryFailedMutation}
             onDiscardFailedMutation={handleDiscardFailedMutation}
