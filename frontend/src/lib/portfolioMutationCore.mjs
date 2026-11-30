@@ -144,7 +144,7 @@ export function createPortfolioMutationController({
       rollbackRegistry.delete(clientOrderId);
       setState('IDLE', null);
       if (onReconciliationSuccess) {
-        onReconciliationSuccess(response.data);
+        onReconciliationSuccess(response.data, mutation);
       }
       return {
         success: true,
@@ -228,7 +228,7 @@ export function createPortfolioMutationController({
       rollbackRegistry.delete(clientOrderId);
       setState('IDLE', null);
       if (onReconciliationSuccess) {
-        onReconciliationSuccess(response.data);
+        onReconciliationSuccess(response.data, target);
       }
     } else if (isDeterministicRejection(response)) {
       const shouldRollback = shouldRollbackOnDeterministicFailure(target.type);
@@ -337,6 +337,9 @@ export function createPortfolioMutationController({
       if (response.ok) {
         rollbackRegistry.delete(item.clientOrderId);
         removeOfflineMutationItem(item.clientOrderId);
+        if (onReconciliationSuccess) {
+          onReconciliationSuccess(response.data, item);
+        }
         continue;
       }
 

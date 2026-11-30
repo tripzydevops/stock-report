@@ -49,7 +49,7 @@ export function getOfflineMutationQueue() {
  * Native `storage` events only fire in OTHER tabs. Dispatch one explicitly so
  * in-window subscribers (e.g. usePortfolioMutation) resync immediately.
  */
-function notifyStorageChange(key) {
+export function notifyStorageChange(key) {
   try {
     if (
       typeof window !== 'undefined' &&

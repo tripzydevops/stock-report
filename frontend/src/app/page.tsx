@@ -58,6 +58,8 @@ import {
 import { calculateLedgerCash, isValidTransfer } from '../lib/cashLedger';
 import { calculateExitDate } from '../lib/tradeTiming';
 import { usePortfolioMutation } from '../hooks/usePortfolioMutation';
+import { usePendingDeposits } from '../hooks/usePendingDeposits';
+import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '../lib/pendingDeposits';
 import { PortfolioMutation } from '../types/portfolioMutation';
 import {
   getOfflineMutationQueue,
@@ -66,6 +68,7 @@ import {
   saveFailedMutationList,
   recordFailedMutationItem,
   enqueueOfflineMutationItem,
+  generateClientOrderId,
 } from '../lib/portfolioMutationStorage';
 
 const TAB_TITLES: Record<TabId, { icon: string; tr: string; en: string }> = {
@@ -2908,7 +2911,12 @@ export default function Home() {
     discardAllFailedActions: discardAllPortfolioFailedActions,
     drainQueue: drainPortfolioMutationQueue,
   } = usePortfolioMutation({
-    onReconciliationSuccess: async () => {
+    onReconciliationSuccess: async (_result, mutation) => {
+      // Server confirmed: drop the local provisional entry, then pull server truth
+      // (the confirmed transfer arrives via loadData and becomes spendable).
+      if (mutation?.type === 'DEPOSIT') {
+        removePendingDeposit(mutation.clientOrderId);
+      }
       await loadData(false);
     },
     getAuthToken: async () => {
@@ -2922,6 +2930,11 @@ export default function Home() {
     },
     isOffline,
   });
+
+  const { pendingDeposits } = usePendingDeposits(
+    !isDemoMode ? user?.id : null,
+    portfolioFailedActions.map((a) => a.clientOrderId)
+  );
 
   // Automatic retry scheduler for due offline mutations while online
   useEffect(() => {
@@ -3123,6 +3136,55 @@ export default function Home() {
   };
 
   const handleAddTransfer = async (newTransfer: CapitalTransfer) => {
+    // Server-backed DEPOSIT: never touch the confirmed ledger / spendable cash optimistically.
+    // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId; it becomes
+    // spendable only after the server confirms (then loadData brings the real transfer in).
+    if (!isDemoMode && user && newTransfer.transferType === 'DEPOSIT') {
+      const isTr = language === 'tr';
+      const clientOrderId = generateClientOrderId();
+      const body = {
+        transferType: newTransfer.transferType,
+        amount: newTransfer.amount,
+        currency: newTransfer.currency || 'TRY',
+        transferDate: newTransfer.transferDate,
+        notes: newTransfer.notes,
+      };
+      addPendingDeposit({
+        clientOrderId,
+        userId: user.id,
+        transfer: { ...body, transferType: 'DEPOSIT' },
+      });
+
+      const result = await executePortfolioMutation({
+        type: 'DEPOSIT',
+        clientOrderId,
+        body,
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `Sunucu bu yatırımı reddetti (${reason}). İşlem kullanılabilir nakde dahil edilmedi; inceleyin veya silin.`
+            : `Rejected by server (${reason}). Not counted as available cash — review or discard.`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? 'Yatırım yerel olarak kaydedildi; sunucu onaylayana kadar işlem için kullanılamaz.'
+            : 'Deposit saved locally — not available for trading until the server confirms it.',
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr ? 'Yatırım sunucu tarafından onaylandı.' : 'Deposit confirmed by server.',
+          type: 'success',
+        });
+      }
+      return;
+    }
+
     const prevTransfers = [...transfers];
     const updatedTrans = [newTransfer, ...transfers];
     setTransfers(updatedTrans);
@@ -3235,6 +3297,7 @@ export default function Home() {
 
   const handleDiscardFailedMutation = (clientOrderId: string) => {
     discardPortfolioMutation(clientOrderId);
+    removePendingDeposit(clientOrderId);
     setSyncFeedback({
       message: language === 'tr' ? 'İşlem kuyruktan silindi.' : 'Action discarded.',
       type: 'info',
@@ -3242,6 +3305,7 @@ export default function Home() {
   };
 
   const handleDiscardAllFailedMutations = () => {
+    removePendingDeposits(portfolioFailedActions.map((a) => a.clientOrderId));
     discardAllPortfolioFailedActions();
     setSyncFeedback({
       message: language === 'tr' ? 'Tüm başarısız işlemler temizlendi.' : 'All failed actions cleared.',
@@ -5635,6 +5699,7 @@ export default function Home() {
             }
             offlineQueueCount={portfolioOfflineQueueCount}
             mutationStatus={portfolioMutationStatus}
+            pendingDeposits={pendingDeposits}
             failedMutations={portfolioFailedActions}
             onRetryFailedMutation={handleRetryFailedMutation}
             onDiscardFailedMutation={handleDiscardFailedMutation}

@@ -20,7 +20,7 @@ export interface MutationServerResponse {
 
 export interface PortfolioMutationControllerOptions {
   sendRequestToServer: (mutation: PortfolioMutation) => Promise<MutationServerResponse>;
-  onReconciliationSuccess?: (data: unknown) => void;
+  onReconciliationSuccess?: (data: unknown, mutation: PortfolioMutation) => void;
   isOffline?: boolean | (() => boolean);
   rollbackRegistry?: Map<string, () => void>;
 }

@@ -15,6 +15,7 @@ import { calculateLedgerCash, isValidTransfer } from '../lib/cashLedger';
 import { deriveDividendsFromPortfolio } from '../lib/dividendForecastMath';
 import Pagination from './Pagination';
 import { PortfolioMutation, PortfolioActionStatus } from '../types/portfolioMutation';
+import type { PendingDepositEntry } from '../lib/pendingDeposits';
 import { SyncStateBanner } from './SyncStateBanner';
 import { ActionErrorCard } from './ActionErrorCard';
 
@@ -46,6 +47,7 @@ interface PortfolioViewProps {
   syncStatus?: 'synced' | 'syncing' | 'offline_queued' | 'offline' | 'local_only';
   offlineQueueCount?: number;
   mutationStatus?: PortfolioActionStatus;
+  pendingDeposits?: PendingDepositEntry[];
   failedMutations?: PortfolioMutation[];
   onRetryFailedMutation?: (mutation: PortfolioMutation) => void;
   onDiscardFailedMutation?: (clientOrderId: string) => void;
@@ -92,6 +94,7 @@ export default function PortfolioView({
   syncStatus = 'synced',
   offlineQueueCount = 0,
   mutationStatus,
+  pendingDeposits = [],
   failedMutations = [],
   onRetryFailedMutation,
   onDiscardFailedMutation,
@@ -663,6 +666,55 @@ export default function PortfolioView({
     setModalNotes('');
   };
 
+  // Pending (unconfirmed) deposits are shown in the ledger but are NOT part of `transfers`,
+  // so they never count toward spendable cash, deposited totals, or ROI.
+  const visiblePendingDeposits = React.useMemo(
+    () => (pendingDeposits || []).filter(() => transferFilterType === 'ALL' || transferFilterType === 'DEPOSIT'),
+    [pendingDeposits, transferFilterType]
+  );
+
+  const renderPendingDepositBadge = (p: PendingDepositEntry) => {
+    const rejected = p.status === 'REJECTED';
+    const label = rejected
+      ? (language === 'tr' ? 'Sunucu reddetti — inceleyin veya silin' : 'Rejected by server — review or discard')
+      : (language === 'tr' ? 'Sunucu onayı bekleniyor' : 'Pending server confirmation');
+    const tooltip = rejected
+      ? (language === 'tr'
+          ? 'Bu yatırım sunucu tarafından reddedildi ve kullanılabilir nakde dahil edilmedi.'
+          : 'The server rejected this deposit. It is not counted as available cash.')
+      : (language === 'tr'
+          ? 'Bu yatırım yerel olarak kaydedildi; sunucu onaylayana kadar işlem için kullanılamaz.'
+          : 'This deposit is saved locally and is not yet available for trading until the server confirms it.');
+    return (
+      <span
+        data-testid={`pending-deposit-badge-${p.clientOrderId}`}
+        title={tooltip}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black w-fit ${
+          rejected
+            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+        }`}
+      >
+        <span aria-hidden="true">{rejected ? '⛔' : '⏳'}</span>
+        <span>{label}</span>
+        <span className="font-semibold opacity-80">
+          · {language === 'tr' ? 'kullanılamaz' : 'not spendable'}
+        </span>
+      </span>
+    );
+  };
+
+  const focusPendingDeposit = (clientOrderId: string) => {
+    selectPortfolioSubTab('ledger');
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      const el =
+        document.getElementById(`pending-deposit-${clientOrderId}`) ||
+        document.getElementById(`pending-deposit-m-${clientOrderId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  };
+
   return (
     <div data-testid="portfolio-view" className="space-y-6 pb-20 sm:pb-8">
       {/* Portfolio Mode & Storage Sync Status Banner */}
@@ -710,13 +762,24 @@ export default function PortfolioView({
 
             <div className="space-y-1.5 pt-1">
               {failedMutations.map((item) => (
-                <ActionErrorCard
-                  key={item.clientOrderId}
-                  action={item}
-                  onRetry={() => onRetryFailedMutation && onRetryFailedMutation(item)}
-                  onDiscard={() => onDiscardFailedMutation && onDiscardFailedMutation(item.clientOrderId)}
-                  language={language}
-                />
+                <div key={item.clientOrderId} className="space-y-1">
+                  <ActionErrorCard
+                    action={item}
+                    onRetry={() => onRetryFailedMutation && onRetryFailedMutation(item)}
+                    onDiscard={() => onDiscardFailedMutation && onDiscardFailedMutation(item.clientOrderId)}
+                    language={language}
+                  />
+                  {(pendingDeposits || []).some((p) => p.clientOrderId === item.clientOrderId) && (
+                    <button
+                      type="button"
+                      data-testid={`show-pending-deposit-${item.clientOrderId}`}
+                      onClick={() => focusPendingDeposit(item.clientOrderId)}
+                      className="text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:underline cursor-pointer"
+                    >
+                      {language === 'tr' ? 'Defterde göster' : 'Show in ledger'}
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </div>
@@ -3432,6 +3495,14 @@ export default function PortfolioView({
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
                     {filteredTransfers.length} {language === 'tr' ? 'Kayıt' : 'Records'}
                   </span>
+                  {visiblePendingDeposits.length > 0 && (
+                    <span
+                      data-testid="pending-deposits-count"
+                      className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
+                    >
+                      {visiblePendingDeposits.length} {language === 'tr' ? 'onay bekliyor' : 'pending'}
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
                   {language === 'tr'
@@ -3484,7 +3555,30 @@ export default function PortfolioView({
 
             {/* Mobile Transfers List (md:hidden) */}
             <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-750 p-2.5 space-y-2">
-              {filteredTransfers.length === 0 ? (
+              {visiblePendingDeposits.map((p) => (
+                <div
+                  key={`pending-m-${p.clientOrderId}`}
+                  id={`pending-deposit-m-${p.clientOrderId}`}
+                  data-testid={`pending-deposit-card-${p.clientOrderId}`}
+                  data-status={p.status}
+                  className={`rounded-xl p-3 border space-y-1.5 ${p.status === 'REJECTED' ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-300/70 dark:border-rose-800/60' : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300/70 dark:border-amber-800/60'}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-400">
+                      ↓ GİRİŞ (Deposit)
+                    </span>
+                    <span className="font-black text-sm text-gray-500 dark:text-gray-400 italic">
+                      +{p.transfer.currency === 'USD' ? '$' : '₺'}{p.transfer.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div>{renderPendingDepositBadge(p)}</div>
+                  <div className="flex items-center justify-between text-xs text-gray-500">
+                    <span>{p.transfer.notes || (language === 'tr' ? 'Kasa transferi' : 'Brokerage funding')}</span>
+                    <span className="font-mono text-[11px]">{p.transfer.transferDate}</span>
+                  </div>
+                </div>
+              ))}
+              {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 ? (
                 <div className="py-6 text-center text-gray-500 text-xs">
                   {language === 'tr' ? 'Filtreye uygun transfer kaydı bulunamadı.' : 'No transfers recorded yet.'}
                 </div>
@@ -3526,7 +3620,32 @@ export default function PortfolioView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                  {filteredTransfers.length === 0 ? (
+                  {visiblePendingDeposits.map((p) => (
+                    <tr
+                      key={`pending-${p.clientOrderId}`}
+                      id={`pending-deposit-${p.clientOrderId}`}
+                      data-testid={`pending-deposit-row-${p.clientOrderId}`}
+                      data-status={p.status}
+                      className={p.status === 'REJECTED' ? 'bg-rose-50/60 dark:bg-rose-950/20' : 'bg-amber-50/60 dark:bg-amber-950/20'}
+                    >
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <div className="flex flex-col gap-1">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-400 w-fit">
+                            ↓ GİRİŞ (Deposit)
+                          </span>
+                          {renderPendingDepositBadge(p)}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-black text-gray-500 dark:text-gray-400 whitespace-nowrap italic">
+                        +{p.transfer.currency === 'USD' ? '$' : '₺'}{p.transfer.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-gray-600 dark:text-gray-300">
+                        {p.transfer.notes || (language === 'tr' ? 'Kasa transferi' : 'Brokerage funding')}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap font-mono text-xs">{p.transfer.transferDate}</td>
+                    </tr>
+                  ))}
+                  {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="px-5 py-6 text-center text-gray-500">
                         {language === 'tr' ? 'Filtreye uygun transfer kaydı bulunamadı.' : 'No transfers recorded yet.'}

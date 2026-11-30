@@ -17,7 +17,7 @@ import {
 } from '../lib/portfolioMutationCore';
 
 export interface UsePortfolioMutationOptions {
-  onReconciliationSuccess?: (result: unknown) => void;
+  onReconciliationSuccess?: (result: unknown, mutation: PortfolioMutation) => void;
   getAuthToken?: () => Promise<string | null>;
   isOffline?: boolean;
 }
@@ -124,7 +124,8 @@ export function usePortfolioMutation(
   if (controllerRef.current === null) {
     controllerRef.current = createPortfolioMutationController({
       sendRequestToServer: (m: PortfolioMutation) => sendRequestToServer(m),
-      onReconciliationSuccess: (data: unknown) => optionsRef.current.onReconciliationSuccess?.(data),
+      onReconciliationSuccess: (data: unknown, mutation: PortfolioMutation) =>
+        optionsRef.current.onReconciliationSuccess?.(data, mutation),
       isOffline: () =>
         Boolean(optionsRef.current.isOffline) ||
         (typeof navigator !== 'undefined' && !navigator.onLine),
