@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
       autoFund = true,
       reduceCostBasis = false,
       costBasis,
+      positionId,
       client_order_id,
       idempotency_key,
     } = body;
@@ -305,6 +306,32 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: `Asset '${cleanSym}' already exists in user portfolio (${existingPos.is_open ? 'open' : 'closed'}). Historical import skipped.` },
           { status: 409 }
+        );
+      }
+    }
+
+    // Strict Guard for SELL with explicit positionId: verify ownership & confirmed quantity
+    if (resolvedSide === 'SELL' && positionId && typeof positionId === 'string') {
+      const { data: ownedPos } = await authSupabase
+        .from('portfolio_positions')
+        .select('id, user_id, quantity, is_open')
+        .eq('id', positionId)
+        .eq('user_id', user.id)
+        .eq('is_open', true)
+        .maybeSingle();
+
+      if (!ownedPos) {
+        return NextResponse.json(
+          { error: 'Position not found or does not belong to the authenticated user.' },
+          { status: 404 }
+        );
+      }
+      if (rawShares > Number(ownedPos.quantity)) {
+        return NextResponse.json(
+          {
+            error: `Requested sell quantity (${rawShares}) exceeds confirmed position quantity (${ownedPos.quantity}).`,
+          },
+          { status: 400 }
         );
       }
     }

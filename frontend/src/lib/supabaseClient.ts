@@ -148,6 +148,7 @@ export interface ScannedTradeSignal {
 }
 
 export interface PortfolioItem {
+  id?: string;
   symbol: string;
   name: string;
   market: string;

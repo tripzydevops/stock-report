@@ -63,7 +63,7 @@ import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '
 import { usePendingBuys } from '../hooks/usePendingBuys';
 import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
 import { usePendingSells } from '../hooks/usePendingSells';
-import { addPendingSell, removePendingSell } from '../lib/pendingSells';
+import { addPendingSell, removePendingSell, getPendingSellSharesForSymbol } from '../lib/pendingSells';
 import { PortfolioMutation } from '../types/portfolioMutation';
 import {
   getOfflineMutationQueue,
@@ -2560,6 +2560,7 @@ export default function Home() {
                 : (cleanUpper === 'TRGYO' ? 'Torunlar GYO' : (MASTER_GROWTH_PROFILES[cleanUpper]?.name || cleanSym));
 
               return {
+                id: pos.id,
                 symbol: cleanSym,
                 name: resolvedName,
                 market: (pos.assets?.market || (rawSym.endsWith('.IS') ? 'BIST' : 'US')) as any,
@@ -3960,6 +3961,7 @@ export default function Home() {
       status: 'Filled',
       reduceCostBasis: Boolean(reduceCostBasis),
       costBasis: costBasis,
+      positionId: target.id,
       client_order_id: clientOrderId,
     };
 
@@ -3970,6 +3972,17 @@ export default function Home() {
     // failures keep it visible until the server confirms it.
     if (!isDemoMode && user) {
       const isTr = language === 'tr';
+      const pendingReservedShares = getPendingSellSharesForSymbol(user.id, cleanSymUpper);
+      const remainingConfirmedShares = Math.max(0, target.shares - pendingReservedShares);
+      if (actualSold > remainingConfirmedShares) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} için bekleyen satış emri (${pendingReservedShares} adet) nedeniyle en fazla ${remainingConfirmedShares} adet satabilirsiniz.`
+            : `Cannot sell ${actualSold} ${cleanSymUpper}: ${pendingReservedShares} share(s) already pending server confirmation (${remainingConfirmedShares} remaining).`,
+          type: 'error',
+        });
+        return;
+      }
       addPendingSell({
         clientOrderId,
         userId: user.id,

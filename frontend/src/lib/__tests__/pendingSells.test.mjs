@@ -5,6 +5,7 @@ import {
   PENDING_SELLS_STORAGE_KEY,
   addPendingSell,
   getPendingSells,
+  getPendingSellSharesForSymbol,
   removePendingSell,
   clearPendingSells,
   reconcilePendingSellsWithMutationQueues,
@@ -127,4 +128,27 @@ test('SELL offline retains provisional entry across reload and reconciles on dra
   assert.deepEqual(reconciledIds, ['sell-off-1']);
   assert.equal(getPendingSells('user-a').length, 0);
   assert.equal(getOfflineMutationQueue().length, 0);
+});
+
+test('getPendingSellSharesForSymbol sums reserved shares for oversell protection', () => {
+  setupMockWindow();
+  addPendingSell({
+    clientOrderId: 'sell-r1',
+    userId: 'user-a',
+    order: { symbol: 'TCELL', name: 'Turkcell', market: 'BIST', shares: 6, sellPrice: 95, currency: 'TRY', orderDate: '2026-12-01' },
+  });
+  addPendingSell({
+    clientOrderId: 'sell-r2',
+    userId: 'user-a',
+    order: { symbol: 'TCELL.IS', name: 'Turkcell', market: 'BIST', shares: 4, sellPrice: 96, currency: 'TRY', orderDate: '2026-12-01' },
+  });
+  addPendingSell({
+    clientOrderId: 'sell-other',
+    userId: 'user-a',
+    order: { symbol: 'THYAO', name: 'THY', market: 'BIST', shares: 10, sellPrice: 300, currency: 'TRY', orderDate: '2026-12-01' },
+  });
+
+  assert.equal(getPendingSellSharesForSymbol('user-a', 'TCELL'), 10);
+  assert.equal(getPendingSellSharesForSymbol('user-a', 'THYAO'), 10);
+  assert.equal(getPendingSellSharesForSymbol('user-b', 'TCELL'), 0);
 });

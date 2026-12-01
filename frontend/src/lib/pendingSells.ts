@@ -1,6 +1,7 @@
 import {
   PENDING_SELLS_STORAGE_KEY as _KEY,
   getPendingSells as _get,
+  getPendingSellSharesForSymbol as _getReservedShares,
   addPendingSell as _add,
   removePendingSell as _remove,
   clearPendingSells as _clear,
@@ -32,6 +33,10 @@ export const PENDING_SELLS_STORAGE_KEY: string = _KEY;
 
 export function getPendingSells(userId?: string): PendingSellEntry[] {
   return _get(userId) as PendingSellEntry[];
+}
+
+export function getPendingSellSharesForSymbol(userId: string | undefined, symbol: string): number {
+  return _getReservedShares(userId, symbol) as number;
 }
 
 export function addPendingSell(params: {

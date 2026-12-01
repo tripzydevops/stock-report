@@ -184,6 +184,7 @@ export default function TradeHoldingModal({
             </button>
             <button
               type="button"
+              data-testid="trade-tab-sell"
               onClick={() => setTab('SELL')}
               className={`py-2 text-xs font-black rounded-lg transition-all cursor-pointer ${
                 tab === 'SELL'
@@ -582,6 +583,7 @@ export default function TradeHoldingModal({
                       </div>
                     </div>
                     <input
+                      data-testid="sell-shares-input"
                       type="number"
                       inputMode="decimal"
                       min="0.0001"
@@ -599,6 +601,7 @@ export default function TradeHoldingModal({
                       {language === 'tr' ? `Satış Fiyatı (${currencySymbol}) *` : `Selling Price (${currencySymbol}) *`}
                     </label>
                     <input
+                      data-testid="sell-price-input"
                       type="number"
                       inputMode="decimal"
                       min="0.0001"
@@ -768,6 +771,7 @@ export default function TradeHoldingModal({
               {t.common.cancel}
             </button>
             <button
+              data-testid="trade-submit-button"
               type="submit"
               disabled={isSubmitting}
               className={`px-6 py-2.5 text-xs font-black text-white rounded-xl transition-all shadow-md cursor-pointer active:scale-95 flex items-center space-x-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${

@@ -48,6 +48,18 @@ export function getPendingSells(userId) {
   return all.filter((entry) => entry && entry.userId === userId);
 }
 
+/**
+ * Sums shares reserved by in-flight / queued SELL orders for a symbol so a second
+ * sell cannot oversell confirmed holdings while a prior sell is pending confirmation.
+ */
+export function getPendingSellSharesForSymbol(userId, symbol) {
+  const cleanSym = String(symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+  if (!cleanSym) return 0;
+  return getPendingSells(userId)
+    .filter((e) => e.status === 'PENDING_SERVER_CONFIRMATION' && e.order?.symbol === cleanSym)
+    .reduce((sum, e) => sum + (Number(e.order?.shares) || 0), 0);
+}
+
 export function addPendingSell({ clientOrderId, userId, order }) {
   if (!clientOrderId || !userId || !order) return null;
   const entry = {

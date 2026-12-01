@@ -2418,6 +2418,7 @@ export default function PortfolioView({
                           <td className="px-4 py-3.5 text-center whitespace-nowrap">
                             <div className="inline-flex items-center space-x-1.5">
                               <button
+                                data-testid={`open-trade-modal-${item.symbol.replace('.IS', '').toUpperCase()}`}
                                 onClick={() => onTradeHolding?.(item)}
                                 className="px-2 py-1 rounded-lg text-xs font-black bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-xs flex items-center gap-1"
                                 title="Al veya Sat"
@@ -2899,6 +2900,7 @@ export default function PortfolioView({
                                 <span>⚡ Al / DCA</span>
                               </button>
                               <button
+                                data-testid={`open-sell-modal-${item.symbol.replace('.IS', '').toUpperCase()}`}
                                 onClick={() => onTradeHolding?.(item, 'SELL')}
                                 className="px-2 py-1 rounded-lg text-xs font-black bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 transition-colors border border-rose-200 dark:border-rose-800 flex items-center space-x-1 cursor-pointer"
                                 title="Hisse Sat / Pozisyon Kapat"
