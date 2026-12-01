@@ -62,6 +62,8 @@ import { usePendingDeposits } from '../hooks/usePendingDeposits';
 import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '../lib/pendingDeposits';
 import { usePendingBuys } from '../hooks/usePendingBuys';
 import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
+import { usePendingSells } from '../hooks/usePendingSells';
+import { addPendingSell, removePendingSell } from '../lib/pendingSells';
 import { PortfolioMutation } from '../types/portfolioMutation';
 import {
   getOfflineMutationQueue,
@@ -2922,6 +2924,8 @@ export default function Home() {
         removePendingDeposit(mutation.clientOrderId);
       } else if (mutation?.type === 'BUY') {
         removePendingBuy(mutation.clientOrderId);
+      } else if (mutation?.type === 'SELL') {
+        removePendingSell(mutation.clientOrderId);
       }
       const effectiveUserId = user?.id || ADMIN_USER_ID;
       try {
@@ -2974,6 +2978,7 @@ export default function Home() {
     !isDemoMode ? user?.id : null,
     portfolioActiveAction?.clientOrderId
   );
+  const { pendingSells } = usePendingSells(!isDemoMode ? user?.id : null);
 
   // Automatic retry scheduler for due offline mutations while online
   useEffect(() => {
@@ -3338,6 +3343,7 @@ export default function Home() {
     discardPortfolioMutation(clientOrderId);
     removePendingDeposit(clientOrderId);
     removePendingBuy(clientOrderId);
+    removePendingSell(clientOrderId);
     setSyncFeedback({
       message: language === 'tr' ? 'İşlem kuyruktan silindi.' : 'Action discarded.',
       type: 'info',
@@ -3347,7 +3353,10 @@ export default function Home() {
   const handleDiscardAllFailedMutations = () => {
     const failedIds = portfolioFailedActions.map((a) => a.clientOrderId);
     removePendingDeposits(failedIds);
-    failedIds.forEach((id) => removePendingBuy(id));
+    failedIds.forEach((id) => {
+      removePendingBuy(id);
+      removePendingSell(id);
+    });
     discardAllPortfolioFailedActions();
     setSyncFeedback({
       message: language === 'tr' ? 'Tüm başarısız işlemler temizlendi.' : 'All failed actions cleared.',
@@ -3954,58 +3963,59 @@ export default function Home() {
       client_order_id: clientOrderId,
     };
 
-    // 1. If user is authenticated, route SELL through transactional API
+    // 1. Authenticated SELL: route through shared usePortfolioMutation boundary.
+    // Never mutate confirmed holdings, spendable cash, or realized P&L optimistically.
+    // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId;
+    // deterministic 4xx failures roll it back immediately, while offline/retryable
+    // failures keep it visible until the server confirms it.
     if (!isDemoMode && user) {
-      try {
-        const apiRes = await fetch('/api/portfolio/positions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': clientOrderId,
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
-          },
-          body: JSON.stringify(sellPayload),
-        });
+      const isTr = language === 'tr';
+      addPendingSell({
+        clientOrderId,
+        userId: user.id,
+        order: {
+          symbol: cleanSymUpper,
+          name: target.name || cleanSymUpper,
+          market: target.market || 'BIST',
+          shares: actualSold,
+          sellPrice,
+          currency: target.currency || 'TRY',
+          orderDate: chosenCloseDate,
+          notes: orderNote,
+        },
+      });
 
-        if (!apiRes.ok) {
-          const errJson = await apiRes.json().catch(() => ({}));
-          const errorMsg = errJson.error || 'Satış emri kaydedilemedi.';
-          if (apiRes.status === 429 || apiRes.status >= 500) {
-            console.warn('Server SELL failure, queuing offline:', errorMsg);
-            enqueueOfflineMutation({
-              id: `mut-${Date.now()}`,
-              clientOrderId,
-              type: 'SELL',
-              body: sellPayload,
-              createdAt: new Date().toISOString(),
-              retryCount: 0,
-            });
-          } else {
-            console.warn('Server SELL validation failed, skipping queue:', errorMsg);
-            setSyncFeedback({
-              message: `Hata: ${errorMsg}`,
-              type: 'error'
-            });
-          }
-        } else {
-          // Record realized trade analytics only after verified server persistence
-          recordRealizedTradeLocally();
-          loadData(false).catch(err => console.warn('Background reload failed:', err));
-          setSyncFeedback({
-            message: `${cleanSymUpper} satışı başarıyla tamamlandı!`,
-            type: 'success'
-          });
-        }
-      } catch (err: unknown) {
-        console.warn('Network error executing SELL holding, queuing offline & executing locally:', err);
-        enqueueOfflineMutation({
-          id: `mut-${Date.now()}`,
-          clientOrderId,
-          type: 'SELL',
-          body: sellPayload,
-          createdAt: new Date().toISOString(),
+      const result = await executePortfolioMutation({
+        type: 'SELL',
+        clientOrderId,
+        body: sellPayload,
+        optimisticRollback: () => removePendingSell(clientOrderId),
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `Sunucu ${cleanSymUpper} satışını reddetti (${reason}). Geçici satış geri alındı.`
+            : `Server rejected ${cleanSymUpper} sell (${reason}). Provisional sell rolled back.`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} satışı yerel olarak kuyruğa alındı; sunucu onaylayana kadar bakiye değişmez.`
+            : `${cleanSymUpper} sell queued locally — holdings and cash update after server confirmation.`,
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} satışı başarıyla tamamlandı!`
+            : `${cleanSymUpper} sell confirmed by server.`,
+          type: 'success',
         });
       }
+      return;
     }
 
     // 2. Guest / Offline Fallback Execution: Local calculation & cache
@@ -5747,6 +5757,7 @@ export default function Home() {
             mutationStatus={portfolioMutationStatus}
             pendingDeposits={pendingDeposits}
             pendingBuys={pendingBuys}
+            pendingSells={pendingSells}
             failedMutations={portfolioFailedActions}
             onRetryFailedMutation={handleRetryFailedMutation}
             onDiscardFailedMutation={handleDiscardFailedMutation}
