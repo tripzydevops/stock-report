@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
@@ -5,13 +7,49 @@ const PENDING_KEY = 'portfolio.pendingDeposits.v1';
 const QUEUE_KEY = 'portfolio.mutations.v1';
 const FAILED_KEY = 'portfolio.mutations.failed.v1';
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://erzxltcalghadzfevfjx.supabase.co';
-const SUPABASE_ANON_KEY =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVyenhsdGNhbGdoYWR6ZmV2Zmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwODQxMzEsImV4cCI6MjEwNTY2MDEzMX0.dEQ91ShlS9PBWUwF9U6hDuTqZBwlF3_nZNsjqfIifrI';
-const ADMIN_EMAIL = 'successofmentors@gmail.com';
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_TRIAL_ADMIN_PASSWORD || 'PulseA_e4cbcd473c3e54b5ac2c62170eff3adc!';
-const ADMIN_USER_ID = 'b509e10d-863a-4d3a-9b1d-c1ec13e49dcb';
+const SEED_DEPOSIT_AMOUNT = 10000;
+const SEED_CASH_FORMATTED = '₺10,000.00';
+
+/** Load local gitignored env files (.env.e2e.local, .env.local) without overriding explicit process.env values. */
+function loadLocalEnvFiles() {
+  const candidates = [
+    path.resolve(__dirname, '..', '.env.e2e.local'),
+    path.resolve(__dirname, '..', '.env.local'),
+  ];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eqIdx = line.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim();
+      const val = line.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  }
+}
+
+loadLocalEnvFiles();
+
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(
+      `Missing required E2E environment variable "${name}". ` +
+        `Set it in your environment or in gitignored frontend/.env.e2e.local.`
+    );
+  }
+  return value;
+}
+
+const SUPABASE_URL = requireEnv('NEXT_PUBLIC_SUPABASE_URL');
+const SUPABASE_ANON_KEY = requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+const E2E_ADMIN_EMAIL = requireEnv('E2E_ADMIN_EMAIL');
+const E2E_ADMIN_PASSWORD = requireEnv('E2E_ADMIN_PASSWORD');
 const AUTH_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 
 function parseCurr(text: string): number {
@@ -23,23 +61,74 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
   test.setTimeout(150000);
   const baseUrl = process.env.BASE_URL || 'http://localhost:3001';
   let authSession: any = null;
-  let userId = ADMIN_USER_ID;
+  let userId = '';
 
   test.beforeAll(async () => {
     const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    if (error || !data?.session) throw new Error(`Trial admin auth failed: ${error?.message}`);
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: E2E_ADMIN_EMAIL,
+      password: E2E_ADMIN_PASSWORD,
+    });
+    if (error || !data?.session || !data.user?.id) {
+      throw new Error(`E2E admin auth failed: ${error?.message || 'no session returned'}`);
+    }
     authSession = data.session;
     userId = data.user.id;
   });
 
+  /**
+   * Fully mock Supabase portfolio REST GET endpoints so tests never depend on live DB balances
+   * or expose real account state.
+   */
+  async function mockPortfolioRestBoundary(page: Page, getConfirmedRecord?: () => any) {
+    const seedTransfer = {
+      id: 'e2e-seed-deposit-1',
+      user_id: userId,
+      transfer_type: 'DEPOSIT',
+      amount: SEED_DEPOSIT_AMOUNT,
+      currency: 'TRY',
+      transfer_date: '2026-01-15',
+      notes: 'E2E Seed Deposit',
+    };
+
+    await page.route(/\/rest\/v1\/portfolio_transfers/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const confirmed = getConfirmedRecord?.();
+      const rows = confirmed ? [confirmed, seedTransfer] : [seedTransfer];
+      await route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      });
+    });
+
+    await page.route(/\/rest\/v1\/portfolio_orders/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      await route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+
+    await page.route(/\/rest\/v1\/portfolio_positions/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      await route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+  }
+
   async function ensurePortfolioLedgerVisible(page: Page) {
     const portfolioView = page.getByTestId('portfolio-view');
-    const isPortfolioVisible = await portfolioView.isVisible().catch(() => false);
-    if (!isPortfolioVisible) {
-      // Wait briefly for initial hash/localStorage tab hydration, else click sidebar nav
+    if (!(await portfolioView.isVisible().catch(() => false))) {
       try {
         await expect(portfolioView).toBeVisible({ timeout: 5000 });
       } catch {
@@ -62,12 +151,6 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
     }
   }
 
-  /**
-   * Inject the pre-authenticated session on every navigation via addInitScript so
-   * `supabase.auth.getSession()` resolves immediately from localStorage without a network call.
-   * Seeded queue/failed keys are written ONCE via page.evaluate (so a later reload preserves
-   * whatever the app wrote to localStorage during the test).
-   */
   async function openLedger(page: Page, seed?: Record<string, string>) {
     await page.addInitScript(
       ({ session, key }) => {
@@ -85,39 +168,16 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
       },
       { keys: [PENDING_KEY, QUEUE_KEY, FAILED_KEY], init: seed }
     );
-    // Wait for server transfers + positions hydration so spendable-cash reflects live DB state
-    const transfersRes = page
-      .waitForResponse((res) => res.url().includes('/rest/v1/portfolio_transfers') && res.status() < 400, {
-        timeout: 25000,
-      })
-      .catch(() => null);
-    const positionsRes = page
-      .waitForResponse((res) => res.url().includes('/rest/v1/portfolio_positions') && res.status() < 400, {
-        timeout: 25000,
-      })
-      .catch(() => null);
-    // Cache-busted query so Playwright performs a real reload that re-runs the ?section=ledger effect
     await page.goto(`${baseUrl}/?section=ledger&_t=${Date.now()}#portfolio`, { waitUntil: 'domcontentloaded' });
     await ensurePortfolioLedgerVisible(page);
-    await Promise.all([transfersRes, positionsRes]);
-    await page.waitForTimeout(500);
+    // Wait for deterministic mocked ledger hydration rather than an arbitrary timeout
+    await expect(page.getByTestId('spendable-cash')).toHaveText(SEED_CASH_FORMATTED, { timeout: 25000 });
   }
 
   async function reloadLedger(page: Page) {
-    const transfersRes = page
-      .waitForResponse((res) => res.url().includes('/rest/v1/portfolio_transfers') && res.status() < 400, {
-        timeout: 25000,
-      })
-      .catch(() => null);
-    const positionsRes = page
-      .waitForResponse((res) => res.url().includes('/rest/v1/portfolio_positions') && res.status() < 400, {
-        timeout: 25000,
-      })
-      .catch(() => null);
     await page.goto(`${baseUrl}/?section=ledger&_t=${Date.now()}#portfolio`, { waitUntil: 'domcontentloaded' });
     await ensurePortfolioLedgerVisible(page);
-    await Promise.all([transfersRes, positionsRes]);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('spendable-cash')).toHaveText(SEED_CASH_FORMATTED, { timeout: 25000 });
   }
 
   async function recordDepositViaModal(page: Page, amount: number, note: string) {
@@ -133,6 +193,8 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
 
     let postCount = 0;
     let confirmedRecord: any = null;
+
+    await mockPortfolioRestBoundary(page, () => confirmedRecord);
 
     // Intercept transfer POST: never writes to real DB
     await page.route('**/api/portfolio/transfers', async (route) => {
@@ -156,38 +218,9 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
       });
     });
 
-    // When loadData queries Supabase for portfolio_transfers after confirmation, include the confirmed record
-    let lastServerTransfers: any[] = [];
-    await page.route(/\/rest\/v1\/portfolio_transfers/, async (route) => {
-      if (route.request().method() !== 'GET') return route.continue();
-      if (!confirmedRecord) {
-        const res = await route.fetch();
-        const rows = await res.json().catch(() => []);
-        if (Array.isArray(rows)) lastServerTransfers = rows;
-        const headers = { ...res.headers() };
-        delete headers['content-encoding'];
-        delete headers['content-length'];
-        return route.fulfill({
-          status: res.status(),
-          headers,
-          contentType: 'application/json',
-          body: JSON.stringify(rows),
-        });
-      }
-      const merged = [confirmedRecord, ...lastServerTransfers];
-      await route.fulfill({
-        status: 200,
-        headers: { 'access-control-allow-origin': '*' },
-        contentType: 'application/json',
-        body: JSON.stringify(merged),
-      });
-    });
-
     await openLedger(page);
     const cashEl = page.getByTestId('spendable-cash');
-    await expect(cashEl).toBeVisible();
-    const initialCashText = (await cashEl.textContent())!.trim();
-    const initialCash = parseCurr(initialCashText);
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED);
 
     // Go offline (in-page state, so reload still reaches localhost)
     await page.evaluate(() => {
@@ -206,7 +239,7 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
     await expect(pendingRow).toContainText(note);
     const badge = page.locator('[data-testid^="pending-deposit-badge-"]').first();
     await expect(badge).toHaveAttribute('title', /not yet available for trading|işlem için kullanılamaz/);
-    await expect(cashEl).toHaveText(initialCashText);
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED);
     expect(postCount).toBe(0);
 
     // (5) Survives reload while still offline, still non-spendable
@@ -215,7 +248,7 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
     });
     await reloadLedger(page);
     await expect(page.locator('[data-testid^="pending-deposit-row-"]').first()).toContainText(note);
-    await expect(cashEl).toHaveText(initialCashText);
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED);
     expect(postCount).toBe(0);
 
     // (2) Reconnect drains the queue exactly once
@@ -228,7 +261,7 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
     // (3) Reconciliation removes the provisional row/badge and updates spendable cash
     await expect(page.locator('[data-testid^="pending-deposit-row-"]')).toHaveCount(0, { timeout: 15000 });
     await expect.poll(async () => parseCurr((await cashEl.textContent()) || ''), { timeout: 30000 }).toBeCloseTo(
-      initialCash + depositAmount,
+      SEED_DEPOSIT_AMOUNT + depositAmount,
       1
     );
     expect(postCount).toBe(1); // still 1 — no duplicate send
@@ -237,8 +270,10 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
   });
 
   test('4 & 5. Deterministic 4xx rejection keeps a REJECTED non-spendable row across reload; card links to it and Discard removes both', async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
+
+    await mockPortfolioRestBoundary(page);
 
     await page.route('**/api/portfolio/transfers', async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
@@ -251,7 +286,7 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
 
     await openLedger(page);
     const cashEl = page.getByTestId('spendable-cash');
-    const initialCashText = (await cashEl.textContent())!.trim();
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED);
 
     const note = `E2E-REJECT-${Date.now()}`;
     await recordDepositViaModal(page, 9999, note);
@@ -260,13 +295,13 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('data-status', 'REJECTED');
     await expect(row).toContainText(note);
-    await expect(cashEl).toHaveText(initialCashText); // non-spendable
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED); // non-spendable
     await expect(page.getByTestId('failed-mutations-banner')).toBeVisible();
 
     // Survives reload (loadData from server does not wipe it)
     await reloadLedger(page);
     await expect(page.locator('[data-testid^="pending-deposit-row-"]').first()).toHaveAttribute('data-status', 'REJECTED');
-    await expect(cashEl).toHaveText(initialCashText);
+    await expect(cashEl).toHaveText(SEED_CASH_FORMATTED);
 
     // Failed card links to the exact row by clientOrderId
     const showLink = page.locator('[data-testid^="show-pending-deposit-"]').first();
@@ -284,8 +319,10 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
   });
 
   test('6. Banner precedence: failed actions take precedence over queued offline actions', async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
+
+    await mockPortfolioRestBoundary(page);
 
     const now = new Date().toISOString();
     const future = Date.now() + 3600_000; // deferred in backoff so auto-drain leaves it queued
@@ -305,8 +342,10 @@ test.describe('Provisional Deposits (PENDING_SERVER_CONFIRMATION) & Sync State',
   });
 
   test('7. Toast timer: a newer feedback message is not cleared by an older message timer', async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
+
+    await mockPortfolioRestBoundary(page);
 
     await openLedger(page, {
       [FAILED_KEY]: JSON.stringify([
