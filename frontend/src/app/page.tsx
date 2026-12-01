@@ -2913,9 +2913,39 @@ export default function Home() {
   } = usePortfolioMutation({
     onReconciliationSuccess: async (_result, mutation) => {
       // Server confirmed: drop the local provisional entry, then pull server truth
-      // (the confirmed transfer arrives via loadData and becomes spendable).
+      // immediately from portfolio_transfers so spendable cash updates without waiting
+      // for the full market-data reload in loadData(false).
       if (mutation?.type === 'DEPOSIT') {
         removePendingDeposit(mutation.clientOrderId);
+      }
+      const effectiveUserId = user?.id || ADMIN_USER_ID;
+      try {
+        const { data: transData } = await supabase
+          .from('portfolio_transfers')
+          .select('*')
+          .eq('user_id', effectiveUserId)
+          .order('transfer_date', { ascending: false });
+        if (transData) {
+          const freshTrans = sanitizeTransfers(
+            transData.map((t: any) => ({
+              id: t.id,
+              transferType: t.transfer_type,
+              amount: Number(t.amount),
+              currency: t.currency || 'TRY',
+              transferDate: t.transfer_date,
+              notes: t.notes,
+            }))
+          );
+          setTransfers(freshTrans);
+          try {
+            localStorage.setItem('marketpulse_cached_transfers', JSON.stringify(freshTrans));
+          } catch {}
+          const dynamicLedger = calculateLedgerCash(executedOrders, freshTrans, usdTryRate);
+          setCashBalance(dynamicLedger.availableCashTRY);
+          setCashBalanceUSD(dynamicLedger.availableCashUSD);
+        }
+      } catch (err) {
+        console.warn('Fast ledger refresh after reconciliation failed:', err);
       }
       await loadData(false);
     },
@@ -4726,7 +4756,7 @@ export default function Home() {
               syncFeedback.type === 'info' ? 'bg-blue-950/90 text-blue-200 border-blue-700 shadow-blue-950/50' :
               'bg-rose-950/90 text-rose-200 border-rose-700 shadow-rose-950/50'
             }`}>
-              <span>{syncFeedback.message}</span>
+              <span data-testid="sync-feedback-toast">{syncFeedback.message}</span>
             </div>
           </div>
         )}

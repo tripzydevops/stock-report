@@ -967,7 +967,7 @@ export default function PortfolioView({
           </div>
           <div className="text-[10px] sm:text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100 dark:border-gray-750 flex flex-wrap items-center justify-between gap-1">
             <div>
-              {language === 'tr' ? 'Hisseler:' : 'Equity:'} <span className="font-semibold text-gray-700 dark:text-gray-300">{formatCurr(totalStockDisplay)}</span> • {language === 'tr' ? 'Nakit:' : 'Cash:'} {formatCurr(cashDisplay)}
+              {language === 'tr' ? 'Hisseler:' : 'Equity:'} <span className="font-semibold text-gray-700 dark:text-gray-300">{formatCurr(totalStockDisplay)}</span> • {language === 'tr' ? 'Nakit:' : 'Cash:'} <span data-testid="spendable-cash">{formatCurr(cashDisplay)}</span>
             </div>
             {totalAnnualDivTRY > 0 && (
               <div
@@ -3544,6 +3544,7 @@ export default function PortfolioView({
 
                 <button
                   type="button"
+                  data-testid="open-transfer-modal"
                   onClick={() => setIsDepositModalOpen(true)}
                   className="px-3.5 py-1.5 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-all shadow-md shadow-blue-500/20 cursor-pointer flex items-center gap-1 shrink-0"
                 >
@@ -4134,6 +4135,7 @@ export default function PortfolioView({
                 </label>
                 <input
                   type="number"
+                  data-testid="transfer-amount-input"
                   step="0.01"
                   min="0.01"
                   required
@@ -4166,6 +4168,7 @@ export default function PortfolioView({
                 </label>
                 <input
                   type="text"
+                  data-testid="transfer-notes-input"
                   placeholder={language === 'tr' ? 'ör. Aylık birikim aktarımı' : 'e.g. Monthly salary savings top-up'}
                   value={modalNotes}
                   onChange={(e) => setModalNotes(e.target.value)}
@@ -4186,6 +4189,7 @@ export default function PortfolioView({
                 </button>
                 <button
                   type="submit"
+                  data-testid="save-transfer-submit"
                   className="flex-1 min-h-[44px] py-2 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-500/20 cursor-pointer transition-colors"
                 >
                   {language === 'tr' ? 'Transferi Kaydet' : 'Save Transfer'}
