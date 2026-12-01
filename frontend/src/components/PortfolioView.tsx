@@ -1876,6 +1876,9 @@ export default function PortfolioView({
                           </div>
                           <div className="text-right">
                             <div className="font-bold font-mono">{formatCurr(lot.currentValue, item.currency)}</div>
+                            <div className="text-[10px] text-gray-400 font-mono">
+                              {language === 'tr' ? 'Maliyet:' : 'Cost:'} {formatCurr(lot.totalCost, item.currency)}
+                            </div>
                             <div className={`font-bold ${lot.pnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                               {lot.pnl >= 0 ? '+' : ''}{lot.pnlPct.toFixed(2)}%
                             </div>

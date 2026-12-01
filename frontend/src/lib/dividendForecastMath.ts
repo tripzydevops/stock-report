@@ -1965,7 +1965,7 @@ export function generateMarketDividendCatalysts(livePrices?: Record<string, numb
       symbol: 'TCELL',
       market: 'BIST' as const,
       title: 'Turkcell İletişim (TCELL) 2. Taksit Nakit Kâr Payı Ödemesi',
-      details: 'Pay başına net ₺1.818 nakit temettü dağıtımı KAP bildiriminde kesinleşmiştir. Hak kullanım tarihi 9 Aralık 2026, nakit hesaplara aktarım 11 Aralık 2026.',
+      details: 'Pay başına brüt ₺4.00 (net ₺3.40) nakit temettü dağıtımı KAP bildiriminde kesinleşmiştir. Hak kullanım tarihi 9 Aralık 2026, nakit hesaplara aktarım 11 Aralık 2026.',
       aiTakeaway: 'Telekom sektörünün defansif nakit akışı portföy getirisini korur.',
       exDate: '2026-12-09',
       dps: 1.82,

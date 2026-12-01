@@ -146,12 +146,12 @@
     "symbol": "TCELL",
     "ticker": "TCELL.IS",
     "exDate": "2026-12-09",
-    "payDate": null,
-    "lastDPS": 1.818182,
-    "lastDivDate": "2025-12-26",
+    "payDate": "2026-12-11",
+    "lastDPS": 3.4,
+    "lastDivDate": "2026-12-09",
     "paymentStatus": "Confirmed",
     "isConfirmed": true,
-    "updatedAt": "2026-10-24T14:44:29.054067"
+    "updatedAt": "2026-12-01T16:35:00.000000"
   },
   "BIMAS": {
     "symbol": "BIMAS",
