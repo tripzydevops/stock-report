@@ -1641,10 +1641,17 @@ export function deriveDividendsFromPortfolio(
     
     const sched = resolveDividendSchedule(cleanSym);
 
+    const todayStr = new Date().toISOString().slice(0, 10);
     const latestDpsFromDb = Number(divSummary?.latest_dps);
+    const hasFreshDbUpcomingDps =
+      Boolean(divSummary?.latest_ex_date && divSummary.latest_ex_date >= todayStr) &&
+      Number.isFinite(latestDpsFromDb) &&
+      latestDpsFromDb > 0;
     let estimatedDPS: number | null = null;
     if (existing?.estimatedNextDPS !== undefined && existing?.estimatedNextDPS !== null) {
       estimatedDPS = existing.estimatedNextDPS;
+    } else if (hasFreshDbUpcomingDps) {
+      estimatedDPS = Number(latestDpsFromDb.toFixed(4));
     } else if (sched.confirmedDPS && sched.isConfirmed) {
       estimatedDPS = Number(sched.confirmedDPS.toFixed(4));
     } else if (divYield === 0) {
@@ -1661,7 +1668,6 @@ export function deriveDividendsFromPortfolio(
       ? Number((pos.shares * estimatedDPS).toFixed(2))
       : null;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
     const currentYearMonth = todayStr.slice(0, 7);
 
     // Candidates for upcoming ex-dates (prefer closest upcoming >= todayStr or currentYearMonth)
@@ -1813,9 +1819,16 @@ export function deriveAllMarketDividends(
     const trancheInfo = KNOWN_DIVIDEND_TRANCHES[cleanSym];
     const freqDiv = trancheInfo ? trancheInfo.months.length : (frequency === 'Monthly' ? 12 : frequency === 'Quarterly' ? 4 : frequency === 'Semi-Annual' ? 2 : 1);
 
+    const todayStrMarket = new Date().toISOString().slice(0, 10);
     const latestDpsFromDb = Number(divSummary?.latest_dps);
+    const hasFreshDbUpcomingDps =
+      Boolean(divSummary?.latest_ex_date && divSummary.latest_ex_date >= todayStrMarket) &&
+      Number.isFinite(latestDpsFromDb) &&
+      latestDpsFromDb > 0;
     let estimatedDPS: number | null = null;
-    if (sched.confirmedDPS && sched.isConfirmed) {
+    if (hasFreshDbUpcomingDps) {
+      estimatedDPS = Number(latestDpsFromDb.toFixed(4));
+    } else if (sched.confirmedDPS && sched.isConfirmed) {
       estimatedDPS = Number(sched.confirmedDPS.toFixed(4));
     } else if (divYield === 0) {
       estimatedDPS = 0;
