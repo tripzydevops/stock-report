@@ -1505,6 +1505,7 @@ export default function PortfolioView({
 
             {onAddHoldingClick && (
               <button
+                data-testid="open-add-holding-modal"
                 onClick={onAddHoldingClick}
                 className="px-3.5 py-2 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 active:scale-95 rounded-xl transition-all shadow-md shadow-blue-500/30 flex items-center space-x-1 cursor-pointer shrink-0"
               >

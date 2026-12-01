@@ -133,20 +133,23 @@ test('BUY offline/retryable retains provisional entry across reload and reconcil
   assert.equal(getOfflineMutationQueue().length, 0);
 });
 
-test('reconcilePendingBuysWithMutationQueues drops orphaned entries not in queue, failed, or in-flight', () => {
+test('reconcilePendingBuysWithMutationQueues derives REJECTED vs PENDING_SERVER_CONFIRMATION without pruning freshly added entries', () => {
   setupMockWindow();
   saveOfflineMutationQueue([]);
   saveFailedMutationList([]);
 
   addPendingBuy({
-    clientOrderId: 'buy-orphan',
+    clientOrderId: 'buy-fresh',
     userId: 'user-a',
     holding: { symbol: 'BIMAS', name: 'BIM', market: 'BIST', shares: 1, entryPrice: 500, currency: 'TRY', entryDate: '2026-01-15' },
   });
 
-  const inFlightKept = reconcilePendingBuysWithMutationQueues('user-a', new Set(['buy-orphan']));
-  assert.equal(inFlightKept.length, 1);
+  const kept = reconcilePendingBuysWithMutationQueues('user-a');
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].status, 'PENDING_SERVER_CONFIRMATION');
 
-  const pruned = reconcilePendingBuysWithMutationQueues('user-a', new Set());
-  assert.equal(pruned.length, 0);
+  saveFailedMutationList([{ id: 'f1', clientOrderId: 'buy-fresh', type: 'BUY', body: {}, createdAt: new Date().toISOString(), status: 'FAILED', lastError: 'err' }]);
+  const rejected = reconcilePendingBuysWithMutationQueues('user-a');
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].status, 'REJECTED');
 });

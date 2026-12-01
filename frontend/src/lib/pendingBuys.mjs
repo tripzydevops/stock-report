@@ -99,11 +99,12 @@ export function clearPendingBuys(userId) {
 }
 
 /**
- * Derives live status for each provisional buy from the mutation queues and drops
- * any orphaned entries that are neither queued nor failed (e.g., confirmed in another tab).
+ * Derives live status for each provisional buy from the mutation queues.
+ * Entries are removed explicitly on server confirmation (`onReconciliationSuccess`),
+ * deterministic rollback (`optimisticRollback`), or user Discard — never auto-pruned
+ * during `addPendingBuy` before `executePortfolioMutation` enqueues the mutation.
  */
-export function reconcilePendingBuysWithMutationQueues(userId, inFlightIds = new Set()) {
-  const queuedIds = new Set(getOfflineMutationQueue().map((m) => m.clientOrderId));
+export function reconcilePendingBuysWithMutationQueues(userId) {
   const failedIds = new Set(getFailedMutationList().map((m) => m.clientOrderId));
 
   const all = readRawPendingBuys();
@@ -119,21 +120,14 @@ export function reconcilePendingBuysWithMutationQueues(userId, inFlightIds = new
       nextAll.push(entry);
       continue;
     }
-    if (inFlightIds.has(entry.clientOrderId) || queuedIds.has(entry.clientOrderId)) {
-      const updated =
-        entry.status === 'PENDING_SERVER_CONFIRMATION'
-          ? entry
-          : ((changed = true), { ...entry, status: 'PENDING_SERVER_CONFIRMATION' });
-      nextAll.push(updated);
-    } else if (failedIds.has(entry.clientOrderId)) {
-      const updated =
-        entry.status === 'REJECTED'
-          ? entry
-          : ((changed = true), { ...entry, status: 'REJECTED' });
-      nextAll.push(updated);
-    } else {
-      // Orphaned: neither in-flight, queued, nor failed -> drop
+    const desiredStatus = failedIds.has(entry.clientOrderId)
+      ? 'REJECTED'
+      : 'PENDING_SERVER_CONFIRMATION';
+    if (entry.status !== desiredStatus) {
       changed = true;
+      nextAll.push({ ...entry, status: desiredStatus });
+    } else {
+      nextAll.push(entry);
     }
   }
 

@@ -54,7 +54,7 @@ export function clearPendingBuys(userId?: string): void {
 
 export function reconcilePendingBuysWithMutationQueues(
   userId?: string,
-  inFlightIds?: Set<string>
+  _inFlightIds?: Set<string>
 ): PendingBuyEntry[] {
-  return _reconcile(userId, inFlightIds) as PendingBuyEntry[];
+  return _reconcile(userId) as PendingBuyEntry[];
 }

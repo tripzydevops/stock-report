@@ -282,6 +282,7 @@ export default function AddHoldingModal({
                     setShowSuggestions(true);
                   }}
                   onFocus={() => setShowSuggestions(true)}
+                  data-testid="buy-symbol-input"
                   placeholder="e.g. THYAO, ASELS, TKFEN, NVDA"
                   className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 dark:text-white font-black tracking-wide"
                 />
@@ -370,6 +371,7 @@ export default function AddHoldingModal({
                   step="any"
                   value={sharesStr}
                   onChange={(e) => setSharesStr(e.target.value)}
+                  data-testid="buy-shares-input"
                   placeholder="100"
                   className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 dark:text-white font-bold"
                 />
@@ -387,6 +389,7 @@ export default function AddHoldingModal({
                   step="any"
                   value={entryPriceStr}
                   onChange={(e) => setEntryPriceStr(e.target.value)}
+                  data-testid="buy-price-input"
                   placeholder="100.00"
                   className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 dark:text-white font-bold"
                 />
@@ -493,6 +496,7 @@ export default function AddHoldingModal({
               Cancel
             </button>
             <button
+              data-testid="buy-submit-button"
               type="submit"
               disabled={isSubmitting}
               className="px-6 py-2.5 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 active:scale-95 rounded-xl transition-all shadow-md shadow-blue-500/30 cursor-pointer flex items-center space-x-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
