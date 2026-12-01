@@ -60,6 +60,8 @@ import { calculateExitDate } from '../lib/tradeTiming';
 import { usePortfolioMutation } from '../hooks/usePortfolioMutation';
 import { usePendingDeposits } from '../hooks/usePendingDeposits';
 import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '../lib/pendingDeposits';
+import { usePendingBuys } from '../hooks/usePendingBuys';
+import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
 import { PortfolioMutation } from '../types/portfolioMutation';
 import {
   getOfflineMutationQueue,
@@ -2903,6 +2905,7 @@ export default function Home() {
 
   const {
     status: portfolioMutationStatus,
+    activeAction: portfolioActiveAction,
     failedActions: portfolioFailedActions,
     offlineQueueCount: portfolioOfflineQueueCount,
     executeMutation: executePortfolioMutation,
@@ -2917,6 +2920,8 @@ export default function Home() {
       // for the full market-data reload in loadData(false).
       if (mutation?.type === 'DEPOSIT') {
         removePendingDeposit(mutation.clientOrderId);
+      } else if (mutation?.type === 'BUY') {
+        removePendingBuy(mutation.clientOrderId);
       }
       const effectiveUserId = user?.id || ADMIN_USER_ID;
       try {
@@ -2964,6 +2969,10 @@ export default function Home() {
   const { pendingDeposits } = usePendingDeposits(
     !isDemoMode ? user?.id : null,
     portfolioFailedActions.map((a) => a.clientOrderId)
+  );
+  const { pendingBuys } = usePendingBuys(
+    !isDemoMode ? user?.id : null,
+    portfolioActiveAction?.clientOrderId
   );
 
   // Automatic retry scheduler for due offline mutations while online
@@ -3328,6 +3337,7 @@ export default function Home() {
   const handleDiscardFailedMutation = (clientOrderId: string) => {
     discardPortfolioMutation(clientOrderId);
     removePendingDeposit(clientOrderId);
+    removePendingBuy(clientOrderId);
     setSyncFeedback({
       message: language === 'tr' ? 'İşlem kuyruktan silindi.' : 'Action discarded.',
       type: 'info',
@@ -3335,7 +3345,9 @@ export default function Home() {
   };
 
   const handleDiscardAllFailedMutations = () => {
-    removePendingDeposits(portfolioFailedActions.map((a) => a.clientOrderId));
+    const failedIds = portfolioFailedActions.map((a) => a.clientOrderId);
+    removePendingDeposits(failedIds);
+    failedIds.forEach((id) => removePendingBuy(id));
     discardAllPortfolioFailedActions();
     setSyncFeedback({
       message: language === 'tr' ? 'Tüm başarısız işlemler temizlendi.' : 'All failed actions cleared.',
@@ -3429,57 +3441,61 @@ export default function Home() {
       client_order_id: clientOrderId,
     };
 
-    // 1. If user is authenticated, call server transactional API (with atomic auto-deposit if shortfall exists)
+    // 1. Authenticated BUY: route through shared usePortfolioMutation boundary.
+    // Never mutate confirmed portfolio holdings or spendable cash optimistically.
+    // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId;
+    // deterministic 4xx failures roll it back immediately, while offline/retryable
+    // failures keep it visible as non-tradable until the server confirms it.
     if (!isDemoMode && user) {
-      try {
-        const apiRes = await fetch('/api/portfolio/positions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': clientOrderId,
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
-          },
-          body: JSON.stringify(payloadBody),
-        });
+      const isTr = language === 'tr';
+      addPendingBuy({
+        clientOrderId,
+        userId: user.id,
+        holding: {
+          symbol: cleanSymUpper,
+          name: resolvedName,
+          market: resolvedMarket,
+          shares: newHolding.shares,
+          entryPrice: newHolding.entryPrice,
+          currency: payloadBody.currency,
+          entryDate: orderDateStr,
+          stopLoss: resolvedStop,
+          targetPrice: resolvedTarget,
+          notes: payloadBody.notes,
+        },
+      });
 
-        if (!apiRes.ok) {
-          const errJson = await apiRes.json().catch(() => ({}));
-          const errorMsg = errJson.error || 'Portföy pozisyonu sunucuya kaydedilemedi.';
-          if (apiRes.status === 429 || apiRes.status >= 500) {
-            console.warn('Server error creating position, queueing offline:', errorMsg);
-            enqueueOfflineMutation({
-              id: `mut-${Date.now()}`,
-              clientOrderId,
-              type: 'BUY',
-              body: payloadBody,
-              createdAt: new Date().toISOString(),
-              retryCount: 0,
-            });
-          } else {
-            console.warn('Server validation failed creating position, skipping queue:', errorMsg);
-            setSyncFeedback({
-              message: `Hata: ${errorMsg}`,
-              type: 'error'
-            });
-          }
-        } else {
-          // Non-blocking background sync from server truth
-          loadData(false).catch(err => console.warn('Background reload failed:', err));
-          setSyncFeedback({
-            message: `${cleanSymUpper} başarıyla portföye eklendi!`,
-            type: 'success'
-          });
-        }
-      } catch (err: unknown) {
-        console.warn('Network error persisting portfolio position, queueing offline:', err);
-        enqueueOfflineMutation({
-          id: `mut-${Date.now()}`,
-          clientOrderId,
-          type: 'BUY',
-          body: payloadBody,
-          createdAt: new Date().toISOString(),
+      const result = await executePortfolioMutation({
+        type: 'BUY',
+        clientOrderId,
+        body: payloadBody,
+        optimisticRollback: () => removePendingBuy(clientOrderId),
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `Sunucu ${cleanSymUpper} alışını reddetti (${reason}). Geçici pozisyon geri alındı.`
+            : `Server rejected ${cleanSymUpper} buy (${reason}). Provisional position rolled back.`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} alışı yerel olarak kuyruğa alındı; sunucu onaylayana kadar işlem yapılamaz.`
+            : `${cleanSymUpper} buy queued locally — not tradable until the server confirms it.`,
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} başarıyla portföye eklendi!`
+            : `${cleanSymUpper} buy confirmed by server.`,
+          type: 'success',
         });
       }
+      return;
     }
 
     // 2. Guest / Demo Mode: Local optimistic updates & local storage only
@@ -5730,6 +5746,7 @@ export default function Home() {
             offlineQueueCount={portfolioOfflineQueueCount}
             mutationStatus={portfolioMutationStatus}
             pendingDeposits={pendingDeposits}
+            pendingBuys={pendingBuys}
             failedMutations={portfolioFailedActions}
             onRetryFailedMutation={handleRetryFailedMutation}
             onDiscardFailedMutation={handleDiscardFailedMutation}
