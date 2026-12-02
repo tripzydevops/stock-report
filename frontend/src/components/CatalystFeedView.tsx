@@ -506,13 +506,13 @@ export default function CatalystFeedView({
                         🗓️ {formatTimestamp(item.publishedAt)}
                       </span>
                       <SourceProvenanceChip
-                        source={(item as { source?: string }).source || (item.category?.startsWith('KAP') ? 'KAP' : 'UNKNOWN')}
+                        source={item.source || (item.category?.startsWith('KAP') ? 'KAP' : 'UNKNOWN')}
                         compact
                         testId="catalyst-source-chip"
                       />
                       <FreshnessIndicator
                         timestamp={item.publishedAt}
-                        source={(item as { source?: string }).source || (item.category?.startsWith('KAP') ? 'KAP' : 'UNKNOWN')}
+                        source={item.source || (item.category?.startsWith('KAP') ? 'KAP' : 'UNKNOWN')}
                         language={language}
                         compact
                         testId="catalyst-freshness"

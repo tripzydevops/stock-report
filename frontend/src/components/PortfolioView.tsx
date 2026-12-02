@@ -636,16 +636,19 @@ export default function PortfolioView({
     return `${symbol}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
+  const [deleteTarget, setDeleteTarget] = useState<{ positionId: string; symbol: string } | null>(null);
+
   const handleRemove = (positionId: string | undefined, symbol: string) => {
     if (!isGuest && !positionId) {
       return;
     }
-    const msg = language === 'tr'
-      ? `${symbol} portföyünüzden silinsin mi? Geçmiş emir ve transfer kayıtlarınız korunacaktır.`
-      : `Delete ${symbol} from your portfolio? Its historical orders and transfers will remain in your ledger.`;
-    if (window.confirm(msg)) {
-      onRemoveHolding?.(positionId || '', symbol);
-    }
+    setDeleteTarget({ positionId: positionId || '', symbol });
+  };
+
+  const confirmDeleteTarget = () => {
+    if (!deleteTarget) return;
+    onRemoveHolding?.(deleteTarget.positionId, deleteTarget.symbol);
+    setDeleteTarget(null);
   };
 
   const handleSaveTransfer = (e: React.FormEvent) => {
@@ -729,6 +732,99 @@ export default function PortfolioView({
 
   return (
     <div data-testid="portfolio-view" className="space-y-6 pb-20 sm:pb-8">
+      {/* Mobile-First Sticky Portfolio Summary Bar */}
+      {(() => {
+        const totalPendingActions =
+          (pendingDeposits?.length || 0) +
+          (pendingBuys?.length || 0) +
+          (pendingSells?.length || 0) +
+          (pendingDeletes?.length || 0);
+        const mobileCash = currencyMode === 'USD' ? cashBalanceUSD : cashBalanceTRY;
+        return (
+          <div
+            data-testid="mobile-portfolio-summary"
+            className="sm:hidden sticky top-0 z-20 -mx-2 px-3 py-2.5 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 shadow-xs flex items-center justify-between gap-2"
+          >
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                {language === 'tr' ? 'Kullanılabilir Nakit' : 'Spendable Cash'} · {portfolio.length}{' '}
+                {language === 'tr' ? 'Varlık' : 'Holdings'}
+              </div>
+              <div className="text-sm font-black font-mono text-gray-900 dark:text-white truncate">
+                {formatCurr(mobileCash)}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {totalPendingActions > 0 && (
+                <span
+                  data-testid="mobile-pending-actions-badge"
+                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700"
+                >
+                  ⏳ {totalPendingActions} {language === 'tr' ? 'Bekleyen' : 'Pending'}
+                </span>
+              )}
+              {onAddHoldingClick && (
+                <button
+                  type="button"
+                  data-testid="mobile-quick-buy-btn"
+                  onClick={onAddHoldingClick}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  + {language === 'tr' ? 'Alım' : 'Buy'}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Touch-Friendly Delete Confirmation Bottom Sheet */}
+      {deleteTarget && (
+        <div
+          data-testid="delete-confirm-sheet"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-gray-900 border-t sm:border border-gray-200 dark:border-gray-700 p-5 pb-8 sm:pb-5 shadow-2xl space-y-4">
+            <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto sm:hidden" />
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-gray-900 dark:text-white">
+                {language === 'tr'
+                  ? `${deleteTarget.symbol} pozisyonunu sil?`
+                  : `Delete ${deleteTarget.symbol} position?`}
+              </h3>
+              <p
+                data-testid="delete-confirm-copy"
+                className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed"
+              >
+                {language === 'tr'
+                  ? `${deleteTarget.symbol} portföyünüzden silinsin mi? Geçmiş emir ve transfer kayıtlarınız korunacaktır. Sunucu onaylayana kadar pozisyon listede kalır.`
+                  : `Delete ${deleteTarget.symbol} from your portfolio? Its historical orders and transfers will remain in your ledger. The position stays visible until the server confirms.`}
+              </p>
+            </div>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="cancel-delete-btn"
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+              >
+                {language === 'tr' ? 'Vazgeç' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-delete-btn"
+                onClick={confirmDeleteTarget}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer"
+              >
+                {language === 'tr' ? 'Pozisyonu Sil' : 'Delete Position'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Portfolio Mode & Storage Sync Status Banner */}
       <div>
         {/* Unified Sync State Banner */}

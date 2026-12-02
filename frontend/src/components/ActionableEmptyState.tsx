@@ -98,12 +98,12 @@ const DEFAULTS: Record<
     icon: '📡',
     en: {
       title: 'You are offline; actions are queued.',
-      description: 'Pending mutations remain local and will sync automatically once you reconnect.',
+      description: 'Pending actions are saved locally and retried when you reconnect. Server confirmation is still required.',
       action: 'Retry When Online',
     },
     tr: {
       title: 'Çevrimdışısınız; işlemler kuyruğa alındı.',
-      description: 'Bekleyen işlemler yerelde saklanır ve bağlantı sağlandığında otomatik senkronize edilir.',
+      description: 'Bekleyen işlemler yerelde saklanır ve bağlandığınızda yeniden denenir. Sunucu onayı hâlâ gereklidir.',
       action: 'Bağlanınca Tekrar Dene',
     },
   },

@@ -242,16 +242,12 @@ test.describe('Provisional DELETE_POSITION (PENDING_SERVER_CONFIRMATION) & Rollb
       window.dispatchEvent(new Event('offline'));
     });
 
-    let dialogMessage = '';
-    page.once('dialog', async (dialog) => {
-      dialogMessage = dialog.message();
-      await dialog.accept();
-    });
-
     const removeBtn = page.getByTestId('remove-holding-TCELL');
     await removeBtn.click();
 
-    expect(dialogMessage).toMatch(/orders and transfers|emir ve transfer/i);
+    await expect(page.getByTestId('delete-confirm-sheet')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('delete-confirm-copy')).toContainText(/orders and transfers|emir ve transfer/i);
+    await page.getByTestId('confirm-delete-btn').click();
     expect(deleteAttempts).toBe(0);
 
     // Confirmed position is NOT optimistically removed; pending-deletes-panel is shown
@@ -261,10 +257,9 @@ test.describe('Provisional DELETE_POSITION (PENDING_SERVER_CONFIRMATION) & Rollb
     await expect(page.getByTestId('open-trade-modal-TCELL')).toBeVisible();
 
     // Duplicate-delete guard: clicking remove again while pending does not enqueue a second delete
-    page.once('dialog', async (dialog) => {
-      await dialog.accept();
-    });
     await removeBtn.click();
+    await expect(page.getByTestId('delete-confirm-sheet')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('confirm-delete-btn').click();
     await expect(page.locator('[data-testid^="pending-delete-row-"]')).toHaveCount(1);
     const queuedCount = await page.evaluate(
       (k) => JSON.parse(window.localStorage.getItem(k) || '[]').length,
@@ -319,12 +314,10 @@ test.describe('Provisional DELETE_POSITION (PENDING_SERVER_CONFIRMATION) & Rollb
 
     await openAuthenticatedPortfolio(page, state);
 
-    page.once('dialog', async (dialog) => {
-      await dialog.accept();
-    });
-
     const removeBtn = page.getByTestId('remove-holding-TCELL');
     await removeBtn.click();
+    await expect(page.getByTestId('delete-confirm-sheet')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('confirm-delete-btn').click();
 
     await expect.poll(() => deleteAttempts, { timeout: 15000 }).toBe(1);
 
