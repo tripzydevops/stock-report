@@ -191,9 +191,13 @@ export interface DividendAsset {
   estimatedNextPayout?: number | null;
   payoutMonth?: string;
   paymentStatus?: 'Estimated' | 'Confirmed';
+  isConfirmed?: boolean;
+  grossAmount?: number | null;
+  netAmount?: number | null;
   isHeld?: boolean;
   market?: 'BIST' | 'US';
   source?: string;
+  updatedAt?: string;
   announcementId?: string;
   announcementUrl?: string;
   declaredAt?: string;

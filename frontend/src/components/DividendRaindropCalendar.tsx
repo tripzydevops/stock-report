@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { DividendAsset } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { KNOWN_DIVIDEND_TRANCHES } from '../lib/dividendForecastMath';
+import { DividendStatusBadge } from './DividendStatusBadge';
 
 export interface RaindropItem {
   id: string;
@@ -1109,18 +1110,7 @@ export default function DividendRaindropCalendar({
                               </span>
                             )}
                           </div>
-                          {isConfirmed ? (
-                            <span
-                              className="text-[8px] font-black px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/90 dark:text-emerald-300 shrink-0 border border-emerald-300/60 dark:border-emerald-700/60"
-                              title="KAP / Takasbank Net Tescilli"
-                            >
-                              ✓ KAP
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                              {drop.dayOfMonth ? `~${drop.dayOfMonth}` : ''}
-                            </span>
-                          )}
+                          <DividendStatusBadge item={drop} language={language} compact />
                         </div>
 
                         {/* Amount */}

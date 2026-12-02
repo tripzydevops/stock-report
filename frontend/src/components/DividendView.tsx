@@ -7,6 +7,12 @@ import DividendRaindropCalendar from './DividendRaindropCalendar';
 import DividendAdvisorView from './DividendAdvisorView';
 import { useLanguage } from '../context/LanguageContext';
 import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
+import { DividendStatusBadge } from './DividendStatusBadge';
+import {
+  classifyDividendTier,
+  computeCreditablePayout,
+  summarizeDividendCashFlow,
+} from '../lib/dividendTaxonomy';
 
 interface DividendViewProps {
   dividendAssets: DividendAsset[];
@@ -823,9 +829,90 @@ export default function DividendView({
             </span>
           </div>
 
+          {(() => {
+            const summary = summarizeDividendCashFlow(sortedUpcoming, usdTryRate);
+            const confirmedVal = currencyMode === 'USD' ? summary.confirmedUSD : summary.confirmedTRY;
+            const projectedVal = currencyMode === 'USD' ? summary.projectedUSD : summary.projectedTRY;
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div
+                  data-testid="dividend-confirmed-total"
+                  className="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    <span>{language === 'tr' ? '✓ Kesinleşen Nakit Akışı' : '✓ Confirmed Cash Flow'}</span>
+                    <span>{summary.confirmedCount} {language === 'tr' ? 'dağıtım' : 'confirmed'}</span>
+                  </div>
+                  <div className="text-xl font-black font-mono text-emerald-700 dark:text-emerald-300 mt-1">
+                    {formatCurr(confirmedVal)}
+                  </div>
+                  <div className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">
+                    {language === 'tr'
+                      ? 'Resmi ödeme tarihi ve net DPS onaylı'
+                      : 'Official payment date & net DPS confirmed'}
+                  </div>
+                </div>
+
+                <div
+                  data-testid="dividend-projected-total"
+                  className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    <span>{language === 'tr' ? '⏳ Tahmini / T+2 Boru Hattı' : '⏳ Projected / Inferred Pipeline'}</span>
+                    <span>
+                      {summary.projectedCount} {language === 'tr' ? 'tahmini' : 'inferred'}
+                      {summary.grossOnlyCount > 0
+                        ? ` · ${summary.grossOnlyCount} ${language === 'tr' ? 'sadece brüt (₺0)' : 'gross-only (0 creditable)'}`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="text-xl font-black font-mono text-amber-800 dark:text-amber-300 mt-1">
+                    {formatCurr(projectedVal)}
+                  </div>
+                  <div className="text-[11px] text-amber-800/80 dark:text-amber-400/80 mt-0.5">
+                    {language === 'tr'
+                      ? 'Kesinleşen nakit akışından ayrı tutulur; sadece brütler ₺0 sayılır'
+                      : 'Separate from confirmed cash flow; gross-only entries count as 0'}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {monthGroups.length === 0 ? (
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center text-gray-500">
-              {language === 'tr' ? 'Seçili filtrelere uygun temettü dağıtımı bulunamadı.' : 'No dividend distributions match the active filters.'}
+            <div
+              data-testid="dividend-empty-state"
+              className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center space-y-3"
+            >
+              <div className="text-2xl">💧</div>
+              <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                {onlyConfirmed
+                  ? (language === 'tr' ? 'Kesinleşmiş temettü dağıtımı bulunamadı.' : 'No confirmed dividends match your filters.')
+                  : (language === 'tr' ? 'Yaklaşan temettü dağıtımı bulunamadı.' : 'No upcoming dividends match the active filters.')}
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
+                {onlyConfirmed
+                  ? (language === 'tr'
+                      ? 'Tahmini (T+2) dağıtımları görmek için "Sadece Kesinleşenler" filtresini kapatabilirsiniz.'
+                      : 'Disable the Confirmed-only filter or switch to All Market to view projected dividend pipelines.')
+                  : (language === 'tr'
+                      ? 'Filtreleri sıfırlayarak tüm piyasadaki yaklaşan temettüleri görüntüleyebilirsiniz.'
+                      : 'Reset active filters to browse all upcoming market dividends.')}
+              </p>
+              <button
+                type="button"
+                data-testid="dividend-empty-reset-btn"
+                onClick={() => {
+                  setOnlyConfirmed(false);
+                  setSearchQuery('');
+                  setMarketFilter('ALL');
+                  setTimeframeFilter('ALL');
+                  setScope('ALL_MARKET');
+                }}
+                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {language === 'tr' ? 'Filtreleri Sıfırla ve Tüm Piyasayı Göster' : 'Reset Filters & Show All Market'}
+              </button>
             </div>
           ) : (
             monthGroups.map(group => {
@@ -942,7 +1029,11 @@ export default function DividendView({
                                 </div>
                               </div>
                               <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                                {isHeld ? (payoutDisplay > 0 ? `+${formatCurr(payoutDisplay)}` : '—') : (dps > 0 ? `${currSym}${dps.toFixed(3)}` : '—')}
+                                {classifyDividendTier(asset) === 'GROSS_ONLY'
+                                  ? formatCurr(0, asset.currency)
+                                  : isHeld
+                                  ? (computeCreditablePayout(asset) > 0 ? `+${formatCurr(payoutDisplay)}` : '—')
+                                  : (dps > 0 ? `${currSym}${dps.toFixed(3)}` : '—')}
                               </div>
                               <div className="text-[11px] text-gray-500 mt-1 flex justify-between items-center">
                                 <span>{t.dividend.estDPS}: <span className="font-bold text-gray-700 dark:text-gray-300">{dps > 0 ? `${currSym}${dps.toFixed(3)}` : '—'}</span> / {language === 'tr' ? 'hisse' : 'share'}</span>
@@ -970,16 +1061,9 @@ export default function DividendView({
                           </div>
 
                           <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-2">
-                            <div className="flex items-center justify-between text-[11px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                               <span className="text-gray-400">{language === 'tr' ? 'Ödeme Durumu:' : 'Payment Status:'}</span>
-                              <span className={`font-semibold flex items-center space-x-1.5 ${
-                                asset.paymentStatus === 'Confirmed'
-                                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                                  : 'text-blue-600 dark:text-blue-400'
-                              }`}>
-                                <span>{asset.paymentStatus === 'Confirmed' ? '✓' : '•'}</span>
-                                <span>{asset.paymentStatus === 'Confirmed' ? (language === 'tr' ? 'Kesinleşti (GK Onaylı)' : 'Confirmed') : (language === 'tr' ? 'Model Tahmini' : 'Estimated')}</span>
-                              </span>
+                              <DividendStatusBadge item={asset} language={language} />
                             </div>
 
                             {/* Actions Toolbar */}
