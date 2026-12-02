@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PortfolioItem, ExecutedOrder } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface TradeHoldingModalProps {
   isOpen: boolean;
@@ -40,6 +41,15 @@ export default function TradeHoldingModal({
   const [useTrancheMatch, setUseTrancheMatch] = useState<boolean>(true);
   const [selectedTranchePrice, setSelectedTranchePrice] = useState<number | null>(null);
   const [reduceCostBasis, setReduceCostBasis] = useState<boolean>(true);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useModalFocusTrap({
+    isOpen: Boolean(isOpen && holding),
+    containerRef: modalRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   useEffect(() => {
     if (holding) {
@@ -137,18 +147,25 @@ export default function TradeHoldingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div
+      ref={modalRef}
+      data-testid="trade-holding-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trade-modal-title"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    >
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
 
-      {/* Modal Card */}
-      <div className="relative bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-lg border border-gray-200 dark:border-gray-700 flex flex-col max-h-[92dvh] z-10 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
-        
+      {/* Modal / Mobile Bottom Sheet Card */}
+      <div className="relative bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg border-t sm:border border-gray-200 dark:border-gray-700 flex flex-col max-h-[92dvh] z-10 overflow-hidden sm:my-auto animate-in fade-in zoom-in-95 duration-150">
+        <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-600 mx-auto mt-2.5 sm:hidden shrink-0" />
         {/* Fixed Header */}
         <div className="flex justify-between items-center px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
           <div>
             <div className="flex items-center space-x-2">
-              <h2 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white">
+              <h2 id="trade-modal-title" className="text-lg sm:text-xl font-black text-gray-900 dark:text-white">
                 {holding.symbol}
               </h2>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
@@ -160,9 +177,11 @@ export default function TradeHoldingModal({
             </p>
           </div>
           <button 
+            ref={closeBtnRef}
             type="button" 
-            onClick={onClose} 
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            onClick={onClose}
+            aria-label={language === 'tr' ? 'Kapat' : 'Close'}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>

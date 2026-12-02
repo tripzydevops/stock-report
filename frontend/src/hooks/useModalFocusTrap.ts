@@ -49,9 +49,11 @@ export function useModalFocusTrap({
     const getFocusables = (): HTMLElement[] => {
       const root = containerRef.current;
       if (!root) return [];
-      return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement
-      );
+      return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+        if (el === document.activeElement) return true;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
     };
 
     const rafId = requestAnimationFrame(() => {

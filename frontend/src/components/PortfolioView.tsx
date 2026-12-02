@@ -35,6 +35,7 @@ import type { PendingDeletePosition } from '../lib/pendingDeletes';
 import { SyncStateBanner } from './SyncStateBanner';
 import { ActionErrorCard } from './ActionErrorCard';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { getOfflineMutationQueue, getFailedMutationList } from '../lib/portfolioMutationStorage';
 
 interface PortfolioViewProps {
   portfolio: PortfolioItem[];
@@ -991,12 +992,15 @@ export default function PortfolioView({
                   setDrawerSyncState('syncing');
                   try {
                     await onDrainQueue();
-                    const remaining =
-                      (pendingDeposits?.length || 0) +
-                      (pendingBuys?.length || 0) +
-                      (pendingSells?.length || 0) +
-                      (pendingDeletes?.length || 0);
-                    setDrawerSyncState(remaining === 0 ? 'reconciled' : 'partial');
+                    const remainingQueued = getOfflineMutationQueue().length;
+                    const failedCount = getFailedMutationList().length;
+                    if (remainingQueued === 0 && failedCount === 0) {
+                      setDrawerSyncState('reconciled');
+                    } else if (failedCount > 0 && remainingQueued === 0) {
+                      setDrawerSyncState('failed');
+                    } else {
+                      setDrawerSyncState('partial');
+                    }
                   } catch {
                     setDrawerSyncState('failed');
                   }
