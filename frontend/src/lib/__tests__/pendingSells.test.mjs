@@ -152,3 +152,22 @@ test('getPendingSellSharesForSymbol sums reserved shares for oversell protection
   assert.equal(getPendingSellSharesForSymbol('user-a', 'THYAO'), 10);
   assert.equal(getPendingSellSharesForSymbol('user-b', 'TCELL'), 0);
 });
+
+test('reconcilePendingSellsWithMutationQueues keeps fresh entries in grace period and prunes stale orphans', () => {
+  setupMockWindow();
+  saveOfflineMutationQueue([]);
+  saveFailedMutationList([]);
+
+  const entry = addPendingSell({
+    clientOrderId: 'sell-orphan',
+    userId: 'user-a',
+    order: { positionId: 'pos-1', symbol: 'TCELL', name: 'Turkcell', market: 'BIST', shares: 5, sellPrice: 95, currency: 'TRY', orderDate: '2026-12-01' },
+  });
+  assert.equal(entry.order.positionId, 'pos-1');
+
+  const now = Date.now();
+  // Within grace period -> retained
+  assert.equal(reconcilePendingSellsWithMutationQueues('user-a', now + 5_000).length, 1);
+  // Past 60s grace period and neither queued nor failed -> pruned
+  assert.equal(reconcilePendingSellsWithMutationQueues('user-a', now + 120_000).length, 0);
+});

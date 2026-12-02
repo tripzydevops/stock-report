@@ -11,6 +11,7 @@ import {
 export type PendingSellStatus = 'PENDING_SERVER_CONFIRMATION' | 'REJECTED';
 
 export interface PendingSellOrder {
+  positionId?: string;
   symbol: string;
   name: string;
   market: string;

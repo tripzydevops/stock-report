@@ -8,9 +8,10 @@
  * - On server confirmation (execute, retry, or queue drain), the matching entry is removed by `clientOrderId`.
  */
 
-import { getFailedMutationList } from './portfolioMutationStorage.mjs';
+import { getOfflineMutationQueue, getFailedMutationList } from './portfolioMutationStorage.mjs';
 
 export const PENDING_SELLS_STORAGE_KEY = 'portfolio.pendingSells.v1';
+export const PENDING_SELL_ORPHAN_GRACE_MS = 60_000;
 
 function dispatchLocalStorageUpdate(key) {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
@@ -66,6 +67,7 @@ export function addPendingSell({ clientOrderId, userId, order }) {
     clientOrderId,
     userId,
     order: {
+      positionId: order.positionId || undefined,
       symbol: String(order.symbol || '').replace(/\.IS$/i, '').trim().toUpperCase(),
       name: order.name || order.symbol || '',
       market: order.market || 'BIST',
@@ -104,7 +106,8 @@ export function clearPendingSells(userId) {
   }
 }
 
-export function reconcilePendingSellsWithMutationQueues(userId) {
+export function reconcilePendingSellsWithMutationQueues(userId, nowMs = Date.now()) {
+  const queuedIds = new Set(getOfflineMutationQueue().map((m) => m.clientOrderId));
   const failedIds = new Set(getFailedMutationList().map((m) => m.clientOrderId));
   const all = readRawPendingSells();
   let changed = false;
@@ -119,15 +122,33 @@ export function reconcilePendingSellsWithMutationQueues(userId) {
       nextAll.push(entry);
       continue;
     }
-    const desiredStatus = failedIds.has(entry.clientOrderId)
-      ? 'REJECTED'
-      : 'PENDING_SERVER_CONFIRMATION';
-    if (entry.status !== desiredStatus) {
-      changed = true;
-      nextAll.push({ ...entry, status: desiredStatus });
-    } else {
-      nextAll.push(entry);
+    if (failedIds.has(entry.clientOrderId)) {
+      if (entry.status !== 'REJECTED') {
+        changed = true;
+        nextAll.push({ ...entry, status: 'REJECTED' });
+      } else {
+        nextAll.push(entry);
+      }
+      continue;
     }
+    if (queuedIds.has(entry.clientOrderId)) {
+      if (entry.status !== 'PENDING_SERVER_CONFIRMATION') {
+        changed = true;
+        nextAll.push({ ...entry, status: 'PENDING_SERVER_CONFIRMATION' });
+      } else {
+        nextAll.push(entry);
+      }
+      continue;
+    }
+    // Neither queued nor failed: keep during grace period (protects freshly added entries
+    // before executePortfolioMutation enqueues them), prune stale orphans afterward.
+    const createdMs = Date.parse(entry.createdAt || '');
+    const ageMs = Number.isFinite(createdMs) ? nowMs - createdMs : PENDING_SELL_ORPHAN_GRACE_MS + 1;
+    if (ageMs > PENDING_SELL_ORPHAN_GRACE_MS) {
+      changed = true;
+      continue;
+    }
+    nextAll.push(entry);
   }
 
   if (changed) {

@@ -3987,6 +3987,7 @@ export default function Home() {
         clientOrderId,
         userId: user.id,
         order: {
+          positionId: target.id,
           symbol: cleanSymUpper,
           name: target.name || cleanSymUpper,
           market: target.market || 'BIST',
