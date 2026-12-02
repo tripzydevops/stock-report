@@ -330,4 +330,53 @@ test('Duplicate (symbol, ex_date) rows cause maybeSingle() to surface PGRST116 e
   }
 });
 
+test('parseTemettuHisseleriHtml extracts upcoming and historical 2026 BIST dividends with inferred T+2 pay dates', async () => {
+  process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'local-test-service-role-key';
+
+  const { parseTemettuHisseleriHtml } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
+
+  const sampleHtml = `
+    <table>
+      <tr><th>Aralık 2026</th><th>Yüzde</th><th>Pay Başı</th></tr>
+      <tr><td>TCELL</td><td>9 Aralık</td><td>%3.83</td><td>3.4000₺</td></tr>
+      <tr><td>BIMAS</td><td>16 Aralık</td><td>%0.57</td><td>2.1250₺</td></tr>
+    </table>
+    <table>
+      <tr><th>Kasım 2026</th><th>Yüzde</th><th>Pay Başı</th></tr>
+      <tr><td>FROTO</td><td>26 Kasım</td><td>%3.90</td><td>2.6095₺</td></tr>
+      <tr><th>Ekim 2026</th><th>Yüzde</th><th>Pay Başı</th></tr>
+      <tr><td>TUPRS</td><td>15 Ekim</td><td>%4.10</td><td>6.5000₺</td></tr>
+    </table>
+    <table>
+      <tr><th>Hisse</th><th>Oran</th><th>Durum</th></tr>
+      <tr><td>SASA</td><td>%2</td><td>Onaylandı</td></tr>
+    </table>
+  `;
+
+  const records = parseTemettuHisseleriHtml(sampleHtml);
+  assert.equal(records.length, 4);
+  assert.deepEqual(records[0], {
+    symbol: 'TCELL',
+    exDate: '2026-12-09',
+    payDate: '2026-12-11',
+    hasDeclaredPayDate: false,
+    grossDps: null,
+    netDps: 3.4,
+    hasDeclaredNet: true,
+    source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+  });
+  assert.deepEqual(records[2], {
+    symbol: 'FROTO',
+    exDate: '2026-11-26',
+    payDate: '2026-11-30',
+    hasDeclaredPayDate: false,
+    grossDps: null,
+    netDps: 2.6095,
+    hasDeclaredNet: true,
+    source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+  });
+});
+
+
 

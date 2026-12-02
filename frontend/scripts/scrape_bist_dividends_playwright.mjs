@@ -238,6 +238,71 @@ export function parseFintablesTableData({ headers = [], rows = [] }) {
   return records;
 }
 
+/**
+ * Parses HTML from https://temettuhisseleri.com/temettutarihleri/ into normalized dividend records.
+ * Tables 0 (upcoming) and 1 (current-year history) contain month-year header rows such as
+ * ["Aralık 2026", "Yüzde", "Pay Başı"] followed by 4-cell rows ["FROTO", "26 Kasım", "%3.90", "2.6095₺"].
+ * Values reported under "Pay Başı" are Net DPS (TRY); payment dates are not declared and are inferred via T+2.
+ */
+export function parseTemettuHisseleriHtml(html) {
+  if (!html || typeof html !== 'string') return [];
+
+  const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+  const tableMatches = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)];
+  const records = [];
+  const seenKeys = new Set();
+
+  for (const tableMatch of tableMatches) {
+    const tableHtml = tableMatch[1];
+    const rowMatches = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+    if (!rowMatches.length) continue;
+
+    // Only process dividend calendar tables that contain a "Pay Başı" column header
+    const firstRowCells = [...rowMatches[0][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => stripTags(m[1]));
+    if (!firstRowCells.some((c) => /pay\s*başı/i.test(c))) continue;
+
+    let currentYear = null;
+    for (const rowMatch of rowMatches) {
+      const cells = [...rowMatch[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => stripTags(m[1]));
+      if (cells.length === 0) continue;
+
+      // Month-year section header row, e.g. ["Aralık 2026", "Yüzde", "Pay Başı"]
+      const yearMatch = cells[0].match(/\b(20\d{2})\b/);
+      if (yearMatch && cells.some((c) => /pay\s*başı/i.test(c))) {
+        currentYear = yearMatch[1];
+        continue;
+      }
+
+      if (!currentYear || cells.length < 4) continue;
+
+      const sym = cells[0].replace(/\.IS$/i, '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{2,6}$/.test(sym)) continue;
+
+      const exDate = parseDateToIso(`${cells[1]} ${currentYear}`);
+      const netDps = parseTurkishNumber(cells[3]);
+      if (!exDate || netDps <= 0) continue;
+
+      const dedupeKey = `${sym}:${exDate}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const payDate = calculateBistTPlus2Settlement(exDate);
+      records.push({
+        symbol: sym,
+        exDate,
+        payDate,
+        hasDeclaredPayDate: false, // TemettüHisseleri publishes ex-date only; T+2 inferred
+        grossDps: null,
+        netDps,
+        hasDeclaredNet: true,
+        source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR'
+      });
+    }
+  }
+
+  return records;
+}
+
 export async function scrapeAndIngestBistDividends() {
   console.log('🚀 Launching Playwright browser for BIST Dividend Scraping...');
   const browser = await chromium.launch({
@@ -270,6 +335,10 @@ export async function scrapeAndIngestBistDividends() {
         const status = resp ? resp.status() : 0;
         if (status >= 400) {
           console.warn(`⚠️ Fintables returned HTTP ${status} for ${targetUrl} (final URL: ${page.url()}).`);
+          if (status === 403 || status === 429) {
+            // Do not retry or attempt to bypass WAF/bot protection; immediately proceed to fallback sources.
+            break;
+          }
           if (i === 0 && fintablesUrls.length < MAX_FINTABLES_URLS) {
             // Self-healing fallback: discover dividend link from Fintables homepage
             await page.goto('https://fintables.com', { waitUntil: 'domcontentloaded', timeout: 20000 });
@@ -327,7 +396,32 @@ export async function scrapeAndIngestBistDividends() {
       console.warn(`⚠️ Fintables scrape note: ${fintablesErr.message}`);
     }
 
-    // 2. Fallback Source: İş Yatırım Sermaye Artırımları (Properly parsed if Fintables fails)
+    // 2. Fallback Source 1: TemettüHisseleri (clean server-rendered BIST dividend calendar)
+    if (extractedRecords.length === 0) {
+      const thUrl = 'https://temettuhisseleri.com/temettutarihleri/';
+      console.log(`🌐 Attempting fallback to TemettüHisseleri (${thUrl})...`);
+      try {
+        const res = await fetch(thUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+            'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8'
+          },
+          signal: AbortSignal.timeout(20000)
+        });
+        if (res.ok) {
+          const html = await res.text();
+          const parsed = parseTemettuHisseleriHtml(html);
+          extractedRecords.push(...parsed);
+          console.log(`📊 Successfully extracted ${parsed.length} fallback records from TemettüHisseleri.`);
+        } else {
+          console.warn(`⚠️ TemettüHisseleri returned HTTP ${res.status}.`);
+        }
+      } catch (thErr) {
+        console.warn(`⚠️ TemettüHisseleri fallback note: ${thErr.message}`);
+      }
+    }
+
+    // 3. Fallback Source 2: İş Yatırım Sermaye Artırımları (if both Fintables & TemettüHisseleri fail)
     if (extractedRecords.length === 0) {
       console.log('🌐 Attempting fallback to İş Yatırım Sermaye Artırımları...');
       try {
@@ -404,10 +498,30 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
   // 3. Mathematical Audit & Supabase Ingestion
   let auditedCount = 0;
   let failedCount = 0;
+  let skippedCatalogCount = 0;
+
+  // Resolve asset_id map from public.assets so new inserts satisfy asset_dividends.asset_id NOT NULL
+  const assetIdBySymbol = new Map();
+  try {
+    const { data: assetRows, error: assetErr } = await dbClient
+      .from('assets')
+      .select('id, symbol')
+      .limit(5000);
+    if (!assetErr && Array.isArray(assetRows)) {
+      for (const a of assetRows) {
+        if (a?.id && a?.symbol) {
+          assetIdBySymbol.set(String(a.symbol).trim().toUpperCase(), a.id);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: mock DBs in unit tests may not populate assets
+  }
+  const hasAssetCatalog = assetIdBySymbol.size > 0;
 
   for (const item of extractedRecords) {
-    // Audit Rule 1: If Net DPS is provided, check bounds: 0 < netDps <= grossDps * 1.02
-    if (item.netDps !== null) {
+    // Audit Rule 1: If both Net DPS and Gross DPS are provided, check bounds: 0 < netDps <= grossDps * 1.02
+    if (item.netDps !== null && item.grossDps !== null && item.grossDps !== undefined) {
       if (item.netDps <= 0 || item.netDps > item.grossDps * 1.02) {
         console.warn(`⚠️ Skipping corrupted item for ${item.symbol}: Net DPS (${item.netDps}) out of bounds vs Gross (${item.grossDps})`);
         failedCount++;
@@ -425,15 +539,15 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       }
     }
     // Audit Rule 3: Non-blocking data quality check when gross equals net
-    if (item.netDps !== null && item.grossDps > 0 && item.netDps === item.grossDps) {
+    if (item.netDps !== null && item.grossDps !== null && item.grossDps > 0 && item.netDps === item.grossDps) {
       console.warn(
         `[DATA_QUALITY] Gross equals net for ${item.symbol} on ${item.exDate}; verify withholding status or parser extraction.`
       );
     }
 
     // Strict Cash-Ledger Protection Decision Matrix:
-    // 1. Declared Net DPS + Declared Payment Date -> FINTABLES_DIVIDEND_CALENDAR, is_confirmed: true, creditable
-    // 2. Declared Net DPS + Inferred T+2 Pay Date -> FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED, is_confirmed: false, amount = 0
+    // 1. Declared Net DPS + Declared Payment Date -> ${source}, is_confirmed: true, creditable
+    // 2. Declared Net DPS + Inferred T+2 Pay Date -> ${source}_PAY_DATE_INFERRED, is_confirmed: false, amount = 0
     // 3. Gross only / unannounced net -> ${source}_GROSS_ONLY_UNCONFIRMED, is_confirmed: false, amount = 0
     const hasDeclaredNet = item.hasDeclaredNet === true && item.netDps !== null && item.netDps > 0;
     const hasDeclaredPayDate = item.hasDeclaredPayDate === true && Boolean(finalPayDate);
@@ -442,8 +556,8 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
     let provenance = item.source;
     if (!hasDeclaredNet) {
       provenance = `${item.source}_GROSS_ONLY_UNCONFIRMED`;
-    } else if (!hasDeclaredPayDate && item.source.startsWith('FINTABLES')) {
-      provenance = 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED';
+    } else if (!hasDeclaredPayDate) {
+      provenance = `${item.source}_PAY_DATE_INFERRED`;
     }
 
     // Do NOT write gross DPS into the field consumed as a user cash credit.
@@ -452,8 +566,10 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
 
     // Canonical BIST symbol with .IS suffix (matches asset_dividends table)
     const canonicalSymbol = normalizeBistSymbol(item.symbol);
+    const resolvedAssetId = assetIdBySymbol.get(canonicalSymbol) || assetIdBySymbol.get(canonicalSymbol.replace(/\.IS$/, '')) || null;
 
     const row = {
+      ...(resolvedAssetId ? { asset_id: resolvedAssetId } : {}),
       symbol: canonicalSymbol,
       ex_date: item.exDate,
       payment_date: finalPayDate,
@@ -475,6 +591,11 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       if (fetchErr) {
         console.error(`❌ Failed fetching existing dividend for ${canonicalSymbol} on ${item.exDate} (potential duplicate rows): ${fetchErr.message}`);
         failedCount++;
+        continue;
+      }
+
+      if (!existing && hasAssetCatalog && !resolvedAssetId) {
+        skippedCatalogCount++;
         continue;
       }
 
@@ -506,8 +627,9 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       } else {
         auditedCount++;
         const netStr = item.netDps !== null ? `₺${item.netDps.toFixed(4)}` : 'NULL (Açıklanmadı -> Creditable: ₺0.00)';
+        const grossStr = item.grossDps !== null && item.grossDps !== undefined ? `₺${item.grossDps.toFixed(4)}` : 'N/A';
         const statusStr = decision.payload.is_confirmed ? 'CONFIRMED' : 'ESTIMATED';
-        console.log(`✅ [AUDITED & SAVED] ${canonicalSymbol} | Status: ${statusStr} | Source: ${decision.payload.source} | Ex: ${item.exDate} | Pay: ${finalPayDate || 'TBD'} | Net: ${netStr} | Gross: ₺${item.grossDps.toFixed(4)}`);
+        console.log(`✅ [AUDITED & SAVED] ${canonicalSymbol} | Status: ${statusStr} | Source: ${decision.payload.source} | Ex: ${item.exDate} | Pay: ${finalPayDate || 'TBD'} | Net: ${netStr} | Gross: ${grossStr}`);
       }
     } catch (upsertErr) {
       console.warn(`⚠️ Upsert exception for ${canonicalSymbol}: ${upsertErr.message}`);
@@ -515,9 +637,9 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
     }
   }
 
-  console.log(`\n🎉 Ingestion finished: ${auditedCount} records synced, ${failedCount} skipped/failed.`);
+  console.log(`\n🎉 Ingestion finished: ${auditedCount} records synced, ${skippedCatalogCount} uncataloged skipped, ${failedCount} failed.`);
 
-  return { extracted: extractedRecords.length, audited: auditedCount, failed: failedCount };
+  return { extracted: extractedRecords.length, audited: auditedCount, failed: failedCount, skippedCatalog: skippedCatalogCount };
 }
 
 if (process.argv[1]?.endsWith('scrape_bist_dividends_playwright.mjs')) {
