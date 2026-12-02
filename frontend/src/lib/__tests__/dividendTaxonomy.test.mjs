@@ -95,12 +95,51 @@ describe('dividendTaxonomy', () => {
     assert.deepEqual(normalizeDividendSource('yahoo_finance'), { key: 'YAHOO_FINANCE', label: 'Yahoo Finance' });
 
     const now = Date.parse('2026-12-02T10:00:00Z');
-    const fresh = formatFreshnessLabel('2026-12-02T09:45:00Z', now, 'en');
+    const fresh = formatFreshnessLabel('2026-12-02T09:45:00Z', now, 'en', 'YAHOO_FINANCE');
     assert.equal(fresh.label, '15m ago');
     assert.equal(fresh.isStale, false);
 
-    const stale = formatFreshnessLabel('2026-11-30T10:00:00Z', now, 'en');
-    assert.equal(stale.label, '2d ago');
-    assert.equal(stale.isStale, true);
+    // Yahoo Finance estimate is stale after 24h (2 days old -> stale)
+    const staleYahoo = formatFreshnessLabel('2026-11-30T10:00:00Z', now, 'en', 'YAHOO_FINANCE');
+    assert.equal(staleYahoo.label, '2d ago');
+    assert.equal(staleYahoo.isStale, true);
+
+    // Official KAP disclosure is NOT stale at 2 days (7-day threshold)
+    const freshKap = formatFreshnessLabel('2026-11-30T10:00:00Z', now, 'en', 'KAP');
+    assert.equal(freshKap.label, '2d ago');
+    assert.equal(freshKap.isStale, false);
+
+    // Fintables is NOT stale at 36h (48h threshold)
+    const freshFintables = formatFreshnessLabel('2026-11-30T22:00:00Z', now, 'en', 'FINTABLES');
+    assert.equal(freshFintables.isStale, false);
+  });
+
+  it('uses authoritative currency field before falling back to market for USD/TRY conversion', () => {
+    const summary = summarizeDividendCashFlow(
+      [
+        {
+          symbol: 'BISTUSD',
+          market: 'BIST',
+          currency: 'USD',
+          shares: 10,
+          isConfirmed: true,
+          netAmount: 2.0,
+          nextPaymentDate: '2026-12-15',
+        },
+        {
+          symbol: 'USTRY',
+          market: 'US',
+          currency: 'TRY',
+          shares: 10,
+          isConfirmed: true,
+          netAmount: 5.0,
+          nextPaymentDate: '2026-12-15',
+        },
+      ],
+      40
+    );
+    // 10 * 2 USD * 40 TRY/USD = 800 TRY, plus 10 * 5 TRY = 50 TRY -> 850 TRY
+    assert.equal(summary.confirmedTRY, 850);
+    assert.equal(summary.confirmedUSD, 850 / 40);
   });
 });

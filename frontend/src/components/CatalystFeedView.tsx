@@ -5,6 +5,7 @@ import { MarketCatalyst, PortfolioItem } from '../lib/supabaseClient';
 import { TradeSignal } from './TradeCard';
 import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
 import { useLanguage } from '../context/LanguageContext';
+import { SourceProvenanceChip, FreshnessIndicator } from './SourceProvenanceChip';
 import Pagination from './Pagination';
 
 interface CatalystFeedViewProps {
@@ -504,6 +505,18 @@ export default function CatalystFeedView({
                       <span className="text-[11px] font-mono text-gray-400 dark:text-gray-500 whitespace-nowrap">
                         🗓️ {formatTimestamp(item.publishedAt)}
                       </span>
+                      <SourceProvenanceChip
+                        source={item.category?.startsWith('KAP') ? 'KAP' : 'Yahoo Finance'}
+                        compact
+                        testId="catalyst-source-chip"
+                      />
+                      <FreshnessIndicator
+                        timestamp={item.publishedAt}
+                        source={item.category?.startsWith('KAP') ? 'KAP' : 'Yahoo Finance'}
+                        language={language}
+                        compact
+                        testId="catalyst-freshness"
+                      />
                     </div>
                   </div>
 

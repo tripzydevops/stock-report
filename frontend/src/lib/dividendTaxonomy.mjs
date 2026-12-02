@@ -112,7 +112,10 @@ export function summarizeDividendCashFlow(items, usdTryRate = 35) {
       continue;
     }
     const nativePayout = computeCreditablePayout(item);
-    const isUsd = (item?.currency || '').toUpperCase() === 'USD' || item?.market === 'US';
+    const hasExplicitCurrency = typeof item?.currency === 'string' && item.currency.trim().length > 0;
+    const isUsd = hasExplicitCurrency
+      ? item.currency.trim().toUpperCase() === 'USD'
+      : item?.market === 'US';
     const payoutTRY = isUsd ? nativePayout * rate : nativePayout;
 
     if (tier === DIVIDEND_TIERS.CONFIRMED) {
@@ -154,7 +157,26 @@ export function normalizeDividendSource(source) {
   return { key: 'OTHER', label: raw };
 }
 
-export function formatFreshnessLabel(timestamp, nowMs = Date.now(), lang = 'en') {
+export function getFreshnessThresholdHours(sourceKey) {
+  switch (sourceKey) {
+    case 'KAP':
+      return 168; // 7 days for official KAP disclosures
+    case 'FINTABLES':
+    case 'IS_YATIRIM':
+      return 48; // 48 hours for BIST data aggregators
+    case 'YAHOO_FINANCE':
+    default:
+      return 24; // 24 hours for market/estimate feeds
+  }
+}
+
+/**
+ * @param {string | null | undefined} timestamp
+ * @param {number} [nowMs]
+ * @param {string} [lang]
+ * @param {string | null | undefined} [sourceKey]
+ */
+export function formatFreshnessLabel(timestamp, nowMs = Date.now(), lang = 'en', sourceKey = null) {
   if (!timestamp) return null;
   const ts = Date.parse(timestamp);
   if (!Number.isFinite(ts)) return null;
@@ -162,7 +184,8 @@ export function formatFreshnessLabel(timestamp, nowMs = Date.now(), lang = 'en')
   const diffMins = Math.floor(diffMs / 60_000);
   const diffHours = Math.floor(diffMs / 3_600_000);
   const diffDays = Math.floor(diffMs / 86_400_000);
-  const isStale = diffHours >= 24;
+  const thresholdHours = getFreshnessThresholdHours(sourceKey);
+  const isStale = diffHours >= thresholdHours;
 
   if (diffMins < 1) {
     return { label: lang === 'tr' ? 'Az önce güncellendi' : 'Updated just now', isStale: false };

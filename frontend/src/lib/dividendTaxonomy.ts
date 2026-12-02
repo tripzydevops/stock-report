@@ -28,6 +28,7 @@ export {
   computeCreditablePayout,
   summarizeDividendCashFlow,
   normalizeDividendSource,
+  getFreshnessThresholdHours,
   formatFreshnessLabel,
   // @ts-ignore
 } from './dividendTaxonomy.mjs';

@@ -4,9 +4,8 @@ import React from 'react';
 import {
   DividendTier,
   classifyDividendTier,
-  normalizeDividendSource,
-  formatFreshnessLabel,
 } from '../lib/dividendTaxonomy';
+import { SourceProvenanceChip, FreshnessIndicator } from './SourceProvenanceChip';
 
 interface DividendStatusBadgeProps {
   item: {
@@ -34,8 +33,6 @@ export function DividendStatusBadge({
   compact = false,
 }: DividendStatusBadgeProps) {
   const tier = classifyDividendTier(item) as DividendTier;
-  const sourceChip = normalizeDividendSource(item.source);
-  const freshness = formatFreshnessLabel(item.updatedAt || item.declaredAt, Date.now(), language);
 
   const tierStyles: Record<DividendTier, { bg: string; label: string; icon: string }> = {
     CONFIRMED: {
@@ -70,33 +67,13 @@ export function DividendStatusBadge({
         <span>{style.label}</span>
       </span>
 
-      {sourceChip && (
-        <span
-          data-testid="dividend-source-chip"
-          data-source={sourceChip.key}
-          className={`inline-flex items-center px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 font-semibold ${
-            compact ? 'text-[9px]' : 'text-[10px]'
-          }`}
-        >
-          {sourceChip.label}
-        </span>
-      )}
-
-      {freshness && (
-        <span
-          data-testid="dividend-freshness"
-          data-stale={freshness.isStale ? 'true' : 'false'}
-          className={`inline-flex items-center px-1.5 py-0.5 rounded-md font-medium ${
-            compact ? 'text-[9px]' : 'text-[10px]'
-          } ${
-            freshness.isStale
-              ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40'
-              : 'text-gray-500 dark:text-gray-400'
-          }`}
-        >
-          {freshness.label}
-        </span>
-      )}
+      <SourceProvenanceChip source={item.source} compact={compact} />
+      <FreshnessIndicator
+        timestamp={item.updatedAt || item.declaredAt}
+        source={item.source}
+        language={language}
+        compact={compact}
+      />
     </div>
   );
 }

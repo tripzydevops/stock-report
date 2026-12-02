@@ -858,7 +858,7 @@ export default function DividendView({
                   className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60"
                 >
                   <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    <span>{language === 'tr' ? '⏳ Tahmini / T+2 Boru Hattı' : '⏳ Projected / Inferred Pipeline'}</span>
+                    <span>{language === 'tr' ? '⏳ Tahmini Net Boru Hattı' : '⏳ Projected Net Pipeline'}</span>
                     <span>
                       {summary.projectedCount} {language === 'tr' ? 'tahmini' : 'inferred'}
                       {summary.grossOnlyCount > 0
@@ -871,8 +871,8 @@ export default function DividendView({
                   </div>
                   <div className="text-[11px] text-amber-800/80 dark:text-amber-400/80 mt-0.5">
                     {language === 'tr'
-                      ? 'Kesinleşen nakit akışından ayrı tutulur; sadece brütler ₺0 sayılır'
-                      : 'Separate from confirmed cash flow; gross-only entries count as 0'}
+                      ? 'Sadece brüt temettüler görünürlük için listelenir ancak ₺0 alacaklandırılabilir nakit sayılır.'
+                      : 'Gross-only dividends are included for visibility but contribute ₺0 creditable cash.'}
                   </div>
                 </div>
               </div>
