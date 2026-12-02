@@ -637,7 +637,9 @@ export default function PortfolioView({
   };
 
   const [deleteTarget, setDeleteTarget] = useState<{ positionId: string; symbol: string } | null>(null);
+  const [showPendingDrawer, setShowPendingDrawer] = useState(false);
   const cancelDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const confirmDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const lastDeleteTriggerRef = React.useRef<HTMLElement | null>(null);
 
   const closeDeleteSheet = () => {
@@ -650,15 +652,34 @@ export default function PortfolioView({
   };
 
   React.useEffect(() => {
-    if (!deleteTarget) return;
+    if (!deleteTarget && !showPendingDrawer) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    requestAnimationFrame(() => cancelDeleteBtnRef.current?.focus());
+    if (deleteTarget) {
+      requestAnimationFrame(() => cancelDeleteBtnRef.current?.focus());
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeDeleteSheet();
+        if (deleteTarget) {
+          closeDeleteSheet();
+        } else {
+          setShowPendingDrawer(false);
+        }
+        return;
+      }
+      if (deleteTarget && e.key === 'Tab') {
+        const first = cancelDeleteBtnRef.current;
+        const last = confirmDeleteBtnRef.current;
+        if (!first || !last) return;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -666,7 +687,7 @@ export default function PortfolioView({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [deleteTarget]);
+  }, [deleteTarget, showPendingDrawer]);
 
   const handleRemove = (positionId: string | undefined, symbol: string) => {
     if (!isGuest && !positionId) {
@@ -789,12 +810,14 @@ export default function PortfolioView({
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {totalPendingActions > 0 && (
-                <span
+                <button
+                  type="button"
                   data-testid="mobile-pending-actions-badge"
-                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700"
+                  onClick={() => setShowPendingDrawer(true)}
+                  className="min-h-[36px] px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700 cursor-pointer"
                 >
                   ⏳ {totalPendingActions} {language === 'tr' ? 'Bekleyen' : 'Pending'}
-                </span>
+                </button>
               )}
               {onAddHoldingClick && (
                 <button
@@ -848,6 +871,7 @@ export default function PortfolioView({
                 {language === 'tr' ? 'Vazgeç' : 'Cancel'}
               </button>
               <button
+                ref={confirmDeleteBtnRef}
                 type="button"
                 data-testid="confirm-delete-btn"
                 onClick={confirmDeleteTarget}
@@ -856,6 +880,106 @@ export default function PortfolioView({
                 {language === 'tr' ? 'Pozisyonu Sil' : 'Delete Position'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unified Pending-Actions Mobile Drawer */}
+      {showPendingDrawer && (
+        <div
+          data-testid="mobile-pending-drawer"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-pending-drawer-title"
+        >
+          <div className="w-full sm:max-w-md max-h-[80vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-gray-900 border-t sm:border border-gray-200 dark:border-gray-700 p-5 pb-8 sm:pb-5 shadow-2xl space-y-4">
+            <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="mobile-pending-drawer-title" className="text-base font-black text-gray-900 dark:text-white">
+                {language === 'tr' ? '⏳ Sunucu Onayı Bekleyen İşlemler' : '⏳ Pending Server Confirmation'}
+              </h3>
+              <button
+                type="button"
+                data-testid="close-pending-drawer-btn"
+                onClick={() => setShowPendingDrawer(false)}
+                className="min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+              >
+                {language === 'tr' ? 'Kapat' : 'Close'}
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {(pendingDeposits?.length || 0) > 0 && (
+                <div data-testid="drawer-pending-deposits" className="space-y-1">
+                  <div className="font-bold text-amber-800 dark:text-amber-300">
+                    {language === 'tr' ? `Nakit Yatırımları (${pendingDeposits.length})` : `Deposits (${pendingDeposits.length})`}
+                  </div>
+                  {pendingDeposits.map((d) => (
+                    <div key={d.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
+                      <span className="font-mono font-bold">{formatCurr(d.transfer.amount, d.transfer.currency)}</span>
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{d.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(pendingBuys?.length || 0) > 0 && (
+                <div data-testid="drawer-pending-buys" className="space-y-1">
+                  <div className="font-bold text-amber-800 dark:text-amber-300">
+                    {language === 'tr' ? `Alım Emirleri (${pendingBuys.length})` : `Buys (${pendingBuys.length})`}
+                  </div>
+                  {pendingBuys.map((b) => (
+                    <div key={b.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
+                      <span className="font-bold">{b.holding.symbol} +{b.holding.shares}</span>
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{b.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(pendingSells?.length || 0) > 0 && (
+                <div data-testid="drawer-pending-sells" className="space-y-1">
+                  <div className="font-bold text-amber-800 dark:text-amber-300">
+                    {language === 'tr' ? `Satış Emirleri (${pendingSells.length})` : `Sells (${pendingSells.length})`}
+                  </div>
+                  {pendingSells.map((s) => (
+                    <div key={s.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
+                      <span className="font-bold">{s.order.symbol} -{s.order.shares}</span>
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{s.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(pendingDeletes?.length || 0) > 0 && (
+                <div data-testid="drawer-pending-deletes" className="space-y-1">
+                  <div className="font-bold text-rose-800 dark:text-rose-300">
+                    {language === 'tr' ? `Pozisyon Silmeleri (${pendingDeletes.length})` : `Position Deletions (${pendingDeletes.length})`}
+                  </div>
+                  {pendingDeletes.map((del) => (
+                    <div key={del.clientOrderId} className="px-3 py-2 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 flex justify-between">
+                      <span className="font-bold">{del.target.symbol}</span>
+                      <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300">{del.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {onDrainQueue && (
+              <button
+                type="button"
+                data-testid="drawer-sync-now-btn"
+                onClick={() => {
+                  onDrainQueue();
+                  setShowPendingDrawer(false);
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+              >
+                {language === 'tr' ? 'Şimdi Eşitle' : 'Sync Now'}
+              </button>
+            )}
           </div>
         </div>
       )}
