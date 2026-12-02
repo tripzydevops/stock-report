@@ -64,6 +64,8 @@ import { usePendingBuys } from '../hooks/usePendingBuys';
 import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
 import { usePendingSells } from '../hooks/usePendingSells';
 import { addPendingSell, removePendingSell, getPendingSellSharesForSymbol } from '../lib/pendingSells';
+import { usePendingDeletes } from '../hooks/usePendingDeletes';
+import { addPendingDelete, removePendingDelete, isPositionPendingDelete } from '../lib/pendingDeletes';
 import { PortfolioMutation } from '../types/portfolioMutation';
 import {
   getOfflineMutationQueue,
@@ -2927,6 +2929,8 @@ export default function Home() {
         removePendingBuy(mutation.clientOrderId);
       } else if (mutation?.type === 'SELL') {
         removePendingSell(mutation.clientOrderId);
+      } else if (mutation?.type === 'DELETE_POSITION') {
+        removePendingDelete(mutation.clientOrderId);
       }
       const effectiveUserId = user?.id || ADMIN_USER_ID;
       try {
@@ -2980,6 +2984,7 @@ export default function Home() {
     portfolioActiveAction?.clientOrderId
   );
   const { pendingSells } = usePendingSells(!isDemoMode ? user?.id : null);
+  const { pendingDeletes } = usePendingDeletes(!isDemoMode ? user?.id : null);
 
   // Automatic retry scheduler for due offline mutations while online
   useEffect(() => {
@@ -3096,20 +3101,102 @@ export default function Home() {
     }
   };
 
-  const handleRemoveHolding = async (symbol: string) => {
+  const handleRemoveHolding = async (symbol: string, positionId?: string) => {
     const cleanSymUpper = symbol.replace('.IS', '').trim().toUpperCase();
-    const isSymbol = `${cleanSymUpper}.IS`;
+    const isTr = language === 'tr';
 
-    // 1. Immediately update portfolio, dividends, orders, auto-funded transfers, and cash balances
+    // Server-backed DELETE_POSITION: never remove confirmed holdings, orders, or transfers optimistically.
+    // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId; confirmed holdings update
+    // only after the server confirms deletion (while preserving historical orders & transfers).
+    if (!isDemoMode && user) {
+      const targetPos = portfolio.find((item) =>
+        positionId
+          ? item.id === positionId
+          : item.symbol.replace('.IS', '').trim().toUpperCase() === cleanSymUpper
+      );
+      const resolvedPositionId = positionId || targetPos?.id;
+
+      if (!resolvedPositionId) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} silinemedi: pozisyon kimliği (positionId) bulunamadı.`
+            : `Cannot delete ${cleanSymUpper}: explicit positionId is missing.`,
+          type: 'error',
+        });
+        return;
+      }
+
+      if (isPositionPendingDelete(user.id, resolvedPositionId)) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} için zaten sunucu onayı bekleyen bir silme isteği var.`
+            : `${cleanSymUpper} already has a deletion awaiting server confirmation.`,
+          type: 'info',
+        });
+        return;
+      }
+
+      const clientOrderId = generateClientOrderId();
+      addPendingDelete({
+        clientOrderId,
+        userId: user.id,
+        target: {
+          positionId: resolvedPositionId,
+          symbol: cleanSymUpper,
+          name: targetPos?.name || cleanSymUpper,
+          market: targetPos?.market || 'BIST',
+          shares: targetPos?.shares || 0,
+        },
+      });
+
+      const result = await executePortfolioMutation({
+        type: 'DELETE_POSITION',
+        clientOrderId,
+        body: {
+          positionId: resolvedPositionId,
+          symbol: cleanSymUpper,
+        },
+        optimisticRollback: () => removePendingDelete(clientOrderId),
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} silme işlemi reddedildi: ${reason}`
+            : `Delete ${cleanSymUpper} failed: ${reason}`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} silme isteği çevrimdışı kuyruğa alındı. Sunucu onaylayınca kaldırılacak.`
+            : `Delete ${cleanSymUpper} queued offline. Position stays visible until server confirms.`,
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} portföyden kaldırıldı (emir ve transfer geçmişi korundu).`
+            : `${cleanSymUpper} removed from portfolio (order and transfer history preserved).`,
+          type: 'success',
+        });
+      }
+      return;
+    }
+
+    // Guest / Demo mode: local-only removal (preserve historical orders/transfers)
     setPortfolio(prev => {
-      const updated = prev.filter(item => item.symbol.replace('.IS', '').trim().toUpperCase() !== cleanSymUpper);
+      const updated = prev.filter(item =>
+        positionId
+          ? item.id !== positionId
+          : item.symbol.replace('.IS', '').trim().toUpperCase() !== cleanSymUpper
+      );
       if (typeof window !== 'undefined') {
         try {
           localStorage.setItem(GUEST_PORTFOLIO_KEY, JSON.stringify(updated));
           localStorage.setItem('market_pulse_cached_portfolio', JSON.stringify(updated));
-          if (!user || isDemoMode) {
-            markGuestCustomized();
-          }
+          markGuestCustomized();
         } catch (e) {
           console.warn('Could not update guest portfolio on remove:', e);
         }
@@ -3117,67 +3204,6 @@ export default function Home() {
       return updated;
     });
     setDividends(prev => prev.filter(item => item.symbol.replace('.IS', '').trim().toUpperCase() !== cleanSymUpper));
-
-    const nextOrders = executedOrders.filter(
-      o => (o.symbol || '').replace('.IS', '').trim().toUpperCase() !== cleanSymUpper
-    );
-    const autoFundSuffix = `funded position ${cleanSymUpper}`;
-    const nextTransfers = transfers.filter(
-      t => !(t.notes && t.notes.toLowerCase().includes('auto-deposit') && t.notes.toLowerCase().includes(autoFundSuffix))
-    );
-
-    setExecutedOrders(nextOrders);
-    setTransfers(nextTransfers);
-    const recalculatedCash = calculateLedgerCash(nextOrders, nextTransfers, usdTryRate);
-    setCashBalance(recalculatedCash.availableCashTRY);
-    setCashBalanceUSD(recalculatedCash.availableCashUSD);
-
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify(nextOrders));
-        localStorage.setItem('market_pulse_cached_orders', JSON.stringify(nextOrders));
-        localStorage.setItem(GUEST_TRANSFERS_KEY, JSON.stringify(nextTransfers));
-        localStorage.setItem('marketpulse_cached_transfers', JSON.stringify(nextTransfers));
-      } catch (e) {
-        console.warn('Could not update cached orders/transfers on remove:', e);
-      }
-    }
-
-    // 2. Persist full cleanup in Supabase (position + orphaned orders + auto-funded shortfall deposits)
-    if (!isDemoMode && user) {
-      try {
-        const cleanSym = symbol.replace('.IS', '').trim();
-        const { data: assetData } = await supabase
-          .from('assets')
-          .select('id')
-          .or(`symbol.eq.${cleanSym},symbol.eq.${isSymbol}`)
-          .limit(1);
-
-        if (assetData && assetData.length > 0) {
-          await supabase
-            .from('portfolio_positions')
-            .delete()
-            .eq('asset_id', assetData[0].id)
-            .eq('user_id', user.id);
-        }
-
-        await supabase
-          .from('portfolio_orders')
-          .delete()
-          .eq('user_id', user.id)
-          .or(`symbol.eq.${cleanSymUpper},symbol.eq.${isSymbol}`);
-
-        await supabase
-          .from('portfolio_transfers')
-          .delete()
-          .eq('user_id', user.id)
-          .ilike('notes', `Auto-deposit (%): Funded position ${cleanSymUpper}`);
-
-        await loadData(false);
-      } catch (err) {
-        console.warn('Could not remove holding from Supabase:', err);
-      }
-    }
   };
 
   const handleAddTransfer = async (newTransfer: CapitalTransfer) => {
@@ -3345,6 +3371,7 @@ export default function Home() {
     removePendingDeposit(clientOrderId);
     removePendingBuy(clientOrderId);
     removePendingSell(clientOrderId);
+    removePendingDelete(clientOrderId);
     setSyncFeedback({
       message: language === 'tr' ? 'İşlem kuyruktan silindi.' : 'Action discarded.',
       type: 'info',
@@ -3357,6 +3384,7 @@ export default function Home() {
     failedIds.forEach((id) => {
       removePendingBuy(id);
       removePendingSell(id);
+      removePendingDelete(id);
     });
     discardAllPortfolioFailedActions();
     setSyncFeedback({
@@ -5772,6 +5800,7 @@ export default function Home() {
             pendingDeposits={pendingDeposits}
             pendingBuys={pendingBuys}
             pendingSells={pendingSells}
+            pendingDeletes={pendingDeletes}
             failedMutations={portfolioFailedActions}
             onRetryFailedMutation={handleRetryFailedMutation}
             onDiscardFailedMutation={handleDiscardFailedMutation}
