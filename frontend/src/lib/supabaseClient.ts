@@ -283,6 +283,7 @@ export interface MarketCatalyst {
   aiVerdict: 'Bullish' | 'Bearish' | 'Neutral';
   aiTakeaway: string;
   impactScore?: number | null;
+  source?: string;
   sourceUrl?: string;
   publishedAt: string;
   similarity?: number | null;

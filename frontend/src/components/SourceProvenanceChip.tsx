@@ -52,6 +52,9 @@ export function FreshnessIndicator({
   const freshness = formatFreshnessLabel(timestamp, Date.now(), language, sourceChip?.key || null);
   if (!freshness) return null;
 
+  const isOfficial = sourceChip?.key === 'KAP';
+  const showWarning = freshness.isStale && !isOfficial;
+
   return (
     <span
       data-testid={testId}
@@ -59,12 +62,12 @@ export function FreshnessIndicator({
       className={`inline-flex items-center px-1.5 py-0.5 rounded-md font-medium ${
         compact ? 'text-[9px]' : 'text-[10px]'
       } ${
-        freshness.isStale
+        showWarning
           ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50'
           : 'text-gray-500 dark:text-gray-400'
       }`}
     >
-      {freshness.isStale ? '⚠ ' : ''}
+      {showWarning ? '⚠ ' : ''}
       {freshness.label}
     </span>
   );

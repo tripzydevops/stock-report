@@ -8,6 +8,7 @@ import DividendAdvisorView from './DividendAdvisorView';
 import { useLanguage } from '../context/LanguageContext';
 import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
 import { DividendStatusBadge } from './DividendStatusBadge';
+import { ActionableEmptyState } from './ActionableEmptyState';
 import {
   classifyDividendTier,
   computeCreditablePayout,
@@ -880,40 +881,19 @@ export default function DividendView({
           })()}
 
           {monthGroups.length === 0 ? (
-            <div
-              data-testid="dividend-empty-state"
-              className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center space-y-3"
-            >
-              <div className="text-2xl">💧</div>
-              <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
-                {onlyConfirmed
-                  ? (language === 'tr' ? 'Kesinleşmiş temettü dağıtımı bulunamadı.' : 'No confirmed dividends match your filters.')
-                  : (language === 'tr' ? 'Yaklaşan temettü dağıtımı bulunamadı.' : 'No upcoming dividends match the active filters.')}
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-                {onlyConfirmed
-                  ? (language === 'tr'
-                      ? 'Tahmini (T+2) dağıtımları görmek için "Sadece Kesinleşenler" filtresini kapatabilirsiniz.'
-                      : 'Disable the Confirmed-only filter or switch to All Market to view projected dividend pipelines.')
-                  : (language === 'tr'
-                      ? 'Filtreleri sıfırlayarak tüm piyasadaki yaklaşan temettüleri görüntüleyebilirsiniz.'
-                      : 'Reset active filters to browse all upcoming market dividends.')}
-              </p>
-              <button
-                type="button"
-                data-testid="dividend-empty-reset-btn"
-                onClick={() => {
-                  setOnlyConfirmed(false);
-                  setSearchQuery('');
-                  setMarketFilter('ALL');
-                  setTimeframeFilter('ALL');
-                  setScope('ALL_MARKET');
-                }}
-                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                {language === 'tr' ? 'Filtreleri Sıfırla ve Tüm Piyasayı Göster' : 'Reset Filters & Show All Market'}
-              </button>
-            </div>
+            <ActionableEmptyState
+              variant={onlyConfirmed ? 'confirmed_only_empty' : 'no_data'}
+              language={language}
+              testId="dividend-empty-state"
+              actionTestId="dividend-empty-reset-btn"
+              onAction={() => {
+                setOnlyConfirmed(false);
+                setSearchQuery('');
+                setMarketFilter('ALL');
+                setTimeframeFilter('ALL');
+                setScope('ALL_MARKET');
+              }}
+            />
           ) : (
             monthGroups.map(group => {
               const groupPayoutDisplay = currencyMode === 'USD' ? (group.totalExpectedPayoutTRY / usdTryRate) : group.totalExpectedPayoutTRY;
