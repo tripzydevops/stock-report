@@ -33,7 +33,7 @@ interface PortfolioViewProps {
   cashBalanceUSD?: number;
   dateFilter?: DateRangeFilter;
   orbItems?: OpeningDirectionItem[];
-  onRemoveHolding?: (symbol: string, positionId?: string) => void;
+  onRemoveHolding?: (positionId: string, symbol: string) => void;
   onAddHoldingClick?: () => void;
   onTradeHolding?: (holding: PortfolioItem, initialTab?: 'BUY' | 'SELL') => void;
   onAddTransfer?: (transfer: CapitalTransfer) => void;
@@ -636,12 +636,15 @@ export default function PortfolioView({
     return `${symbol}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
-  const handleRemove = (symbol: string, positionId?: string) => {
+  const handleRemove = (positionId: string | undefined, symbol: string) => {
+    if (!isGuest && !positionId) {
+      return;
+    }
     const msg = language === 'tr'
       ? `${symbol} portföyünüzden silinsin mi? Geçmiş emir ve transfer kayıtlarınız korunacaktır.`
       : `Delete ${symbol} from your portfolio? Its historical orders and transfers will remain in your ledger.`;
     if (window.confirm(msg)) {
-      onRemoveHolding?.(symbol, positionId);
+      onRemoveHolding?.(positionId || '', symbol);
     }
   };
 
@@ -1957,7 +1960,7 @@ export default function PortfolioView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleRemove(item.symbol, item.id)}
+                      onClick={() => handleRemove(item.id, item.symbol)}
                       className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg cursor-pointer"
                       title="Sil"
                     >
@@ -2522,7 +2525,7 @@ export default function PortfolioView({
                               </button>
                               <button
                                 data-testid={`remove-holding-${item.symbol}`}
-                                onClick={() => handleRemove(item.symbol, item.id)}
+                                onClick={() => handleRemove(item.id, item.symbol)}
                                 className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                                 title="Sil"
                               >
@@ -2987,7 +2990,7 @@ export default function PortfolioView({
                                 <span>{item.isDividend ? (language === 'tr' ? 'Trade' : 'Swing') : (language === 'tr' ? 'Temettü' : 'Div')}</span>
                               </button>
                               <button
-                                onClick={() => handleRemove(item.symbol, item.id)}
+                                onClick={() => handleRemove(item.id, item.symbol)}
                                 className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                                 title={`Remove ${item.symbol} from portfolio`}
                               >

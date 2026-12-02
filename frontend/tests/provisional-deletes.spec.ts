@@ -260,6 +260,18 @@ test.describe('Provisional DELETE_POSITION (PENDING_SERVER_CONFIRMATION) & Rollb
     await expect(pendingPanel).toContainText('TCELL');
     await expect(page.getByTestId('open-trade-modal-TCELL')).toBeVisible();
 
+    // Duplicate-delete guard: clicking remove again while pending does not enqueue a second delete
+    page.once('dialog', async (dialog) => {
+      await dialog.accept();
+    });
+    await removeBtn.click();
+    await expect(page.locator('[data-testid^="pending-delete-row-"]')).toHaveCount(1);
+    const queuedCount = await page.evaluate(
+      (k) => JSON.parse(window.localStorage.getItem(k) || '[]').length,
+      QUEUE_KEY
+    );
+    expect(queuedCount).toBe(1);
+
     // Survives reload while offline
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
@@ -279,6 +291,9 @@ test.describe('Provisional DELETE_POSITION (PENDING_SERVER_CONFIRMATION) & Rollb
     expect(seenPositionIds[0]).toBe(SEED_POSITION_ID);
     expect(seenIdempotencyKeys[0]).toBeTruthy();
     await expect(page.getByTestId('pending-deletes-panel')).toBeHidden({ timeout: 15000 });
+    // Ledger preserved: position is removed on server refresh while spendable cash (from preserved transfer/order) stays intact
+    await expect(page.getByTestId('open-trade-modal-TCELL')).toBeHidden({ timeout: 15000 });
+    await expect(page.getByTestId('spendable-cash')).toHaveText('₺10,000.00', { timeout: 10000 });
 
     await context.close();
   });

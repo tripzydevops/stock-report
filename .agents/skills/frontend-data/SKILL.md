@@ -54,9 +54,12 @@ All historical views (Trade Signals, Outcomes, Orders, Transfers, Scorecards) mu
    - Navigation collapses into `MobileBottomNav` and drawer for screen width $< 768px$.
    - Tables horizontally scrollable on mobile (`overflow-x-auto`).
    - Cards flex-fluid: Use `flex-1 min-w-0` rather than rigid column widths to prevent squishing when sidebars collapse.
-3. **Optimistic Updates & Feedback:**
-   - When user triggers a trade, toggle, or transfer, immediately update local React state.
-   - Show clear feedback toasts with error recovery if the Supabase RPC/REST call fails.
-4. **Strict TypeScript:**
+3. **Provisional Portfolio Mutations (Financial Integrity):**
+   - Never mutate confirmed holdings, spendable cash, realized P&L, or historical orders/transfers optimistically for authenticated users.
+   - Route all portfolio mutations (`DEPOSIT`, `BUY`, `SELL`, `DELETE_POSITION`) through `executePortfolioMutation()` with a stable `clientOrderId` (sent as `Idempotency-Key`).
+   - Persist in-flight / offline actions in a separate local `PENDING_SERVER_CONFIRMATION` store (`pendingDeposits`, `pendingBuys`, `pendingSells`, `pendingDeletes`) reconciled against server truth on confirmation.
+   - Require explicit `positionId` (UUID) for `SELL` and `DELETE_POSITION` (never target by symbol alone), guard against oversells (`availableShares = confirmedShares - pendingSellShares`), and preserve historical `portfolio_orders` / `portfolio_transfers` on position deletion.
+   - Roll back provisional state immediately on deterministic 4xx failures (except `DEPOSIT`, which remains reviewable/discardable).
+4. **Strict TypeScript & Windows CLI:**
    - Never use `any` unless mapping raw untyped Supabase payloads.
-   - Run `npx tsc --noEmit` before committing any frontend code.
+   - On Windows PowerShell, run `npx.cmd tsc --noEmit` and `npm.cmd test` (not `npx`/`npm`) to avoid `.ps1` execution policy blocks.

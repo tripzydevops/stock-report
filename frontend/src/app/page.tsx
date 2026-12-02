@@ -3101,7 +3101,7 @@ export default function Home() {
     }
   };
 
-  const handleRemoveHolding = async (symbol: string, positionId?: string) => {
+  const handleRemoveHolding = async (positionId: string, symbol: string) => {
     const cleanSymUpper = symbol.replace('.IS', '').trim().toUpperCase();
     const isTr = language === 'tr';
 
@@ -3109,24 +3109,20 @@ export default function Home() {
     // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId; confirmed holdings update
     // only after the server confirms deletion (while preserving historical orders & transfers).
     if (!isDemoMode && user) {
-      const targetPos = portfolio.find((item) =>
-        positionId
-          ? item.id === positionId
-          : item.symbol.replace('.IS', '').trim().toUpperCase() === cleanSymUpper
-      );
-      const resolvedPositionId = positionId || targetPos?.id;
-
-      if (!resolvedPositionId) {
+      const trimmedPositionId = typeof positionId === 'string' ? positionId.trim() : '';
+      if (!trimmedPositionId) {
         setSyncFeedback({
           message: isTr
             ? `${cleanSymUpper} silinemedi: pozisyon kimliği (positionId) bulunamadı.`
-            : `Cannot delete ${cleanSymUpper}: explicit positionId is missing.`,
+            : `Cannot delete ${cleanSymUpper}: explicit positionId is required.`,
           type: 'error',
         });
         return;
       }
 
-      if (isPositionPendingDelete(user.id, resolvedPositionId)) {
+      const targetPos = portfolio.find((item) => item.id === trimmedPositionId);
+
+      if (isPositionPendingDelete(user.id, trimmedPositionId)) {
         setSyncFeedback({
           message: isTr
             ? `${cleanSymUpper} için zaten sunucu onayı bekleyen bir silme isteği var.`
@@ -3141,7 +3137,7 @@ export default function Home() {
         clientOrderId,
         userId: user.id,
         target: {
-          positionId: resolvedPositionId,
+          positionId: trimmedPositionId,
           symbol: cleanSymUpper,
           name: targetPos?.name || cleanSymUpper,
           market: targetPos?.market || 'BIST',
@@ -3153,7 +3149,7 @@ export default function Home() {
         type: 'DELETE_POSITION',
         clientOrderId,
         body: {
-          positionId: resolvedPositionId,
+          positionId: trimmedPositionId,
           symbol: cleanSymUpper,
         },
         optimisticRollback: () => removePendingDelete(clientOrderId),
