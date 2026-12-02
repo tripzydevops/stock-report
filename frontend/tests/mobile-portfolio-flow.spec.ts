@@ -31,7 +31,7 @@ test.describe('Mobile Portfolio Flow — Sticky Summary & Touch-Friendly Delete 
     // Mobile-first sticky summary bar is visible on 390px viewport
     const mobileSummary = page.getByTestId('mobile-portfolio-summary');
     await expect(mobileSummary).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId('mobile-quick-buy-btn')).toBeVisible();
+    await expect(page.getByTestId('mobile-quick-add-btn')).toBeVisible();
 
     // No horizontal overflow on mobile viewport
     const overflow = await page.evaluate(
@@ -39,22 +39,25 @@ test.describe('Mobile Portfolio Flow — Sticky Summary & Touch-Friendly Delete 
     );
     expect(overflow).toBeLessThanOrEqual(4);
 
-    // Clicking a mobile remove button opens the touch-friendly delete confirmation bottom sheet
-    const mobileRemoveBtn = page.locator('button[title="Sil"], button[title*="Remove"]').first();
-    if (await mobileRemoveBtn.isVisible().catch(() => false)) {
-      await mobileRemoveBtn.click();
-      await expect(page.getByTestId('delete-confirm-sheet')).toBeVisible({ timeout: 10000 });
-      await expect(page.getByTestId('delete-confirm-copy')).toContainText(/orders and transfers|emir ve transfer/i);
+    // Deterministically assert a mobile remove button is visible and opens the accessible delete sheet
+    const mobileRemoveBtn = page.locator('[data-testid^="mobile-remove-holding-"]').first();
+    await expect(mobileRemoveBtn).toBeVisible({ timeout: 15000 });
+    await mobileRemoveBtn.click();
 
-      // Verify touch-friendly height (>= 44px) on Cancel and Delete buttons
-      const cancelBox = await page.getByTestId('cancel-delete-btn').boundingBox();
-      const confirmBox = await page.getByTestId('confirm-delete-btn').boundingBox();
-      expect(cancelBox?.height || 0).toBeGreaterThanOrEqual(44);
-      expect(confirmBox?.height || 0).toBeGreaterThanOrEqual(44);
+    const sheet = page.getByTestId('delete-confirm-sheet');
+    await expect(sheet).toBeVisible({ timeout: 10000 });
+    await expect(sheet).toHaveAttribute('aria-labelledby', 'delete-confirm-title');
+    await expect(page.getByTestId('delete-confirm-copy')).toContainText(/orders and transfers|emir ve transfer/i);
 
-      await page.getByTestId('cancel-delete-btn').click();
-      await expect(page.getByTestId('delete-confirm-sheet')).toBeHidden({ timeout: 5000 });
-    }
+    // Verify touch-friendly height (>= 44px) on Cancel and Delete buttons
+    const cancelBox = await page.getByTestId('cancel-delete-btn').boundingBox();
+    const confirmBox = await page.getByTestId('confirm-delete-btn').boundingBox();
+    expect(cancelBox?.height || 0).toBeGreaterThanOrEqual(44);
+    expect(confirmBox?.height || 0).toBeGreaterThanOrEqual(44);
+
+    // Verify Escape closes the delete sheet
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden({ timeout: 5000 });
 
     await context.close();
   });

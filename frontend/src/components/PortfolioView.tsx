@@ -637,10 +637,43 @@ export default function PortfolioView({
   };
 
   const [deleteTarget, setDeleteTarget] = useState<{ positionId: string; symbol: string } | null>(null);
+  const cancelDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const lastDeleteTriggerRef = React.useRef<HTMLElement | null>(null);
+
+  const closeDeleteSheet = () => {
+    setDeleteTarget(null);
+    const trigger = lastDeleteTriggerRef.current;
+    lastDeleteTriggerRef.current = null;
+    if (trigger && typeof trigger.focus === 'function') {
+      requestAnimationFrame(() => trigger.focus());
+    }
+  };
+
+  React.useEffect(() => {
+    if (!deleteTarget) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => cancelDeleteBtnRef.current?.focus());
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDeleteSheet();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [deleteTarget]);
 
   const handleRemove = (positionId: string | undefined, symbol: string) => {
     if (!isGuest && !positionId) {
       return;
+    }
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      lastDeleteTriggerRef.current = document.activeElement;
     }
     setDeleteTarget({ positionId: positionId || '', symbol });
   };
@@ -648,7 +681,7 @@ export default function PortfolioView({
   const confirmDeleteTarget = () => {
     if (!deleteTarget) return;
     onRemoveHolding?.(deleteTarget.positionId, deleteTarget.symbol);
-    setDeleteTarget(null);
+    closeDeleteSheet();
   };
 
   const handleSaveTransfer = (e: React.FormEvent) => {
@@ -766,11 +799,11 @@ export default function PortfolioView({
               {onAddHoldingClick && (
                 <button
                   type="button"
-                  data-testid="mobile-quick-buy-btn"
+                  data-testid="mobile-quick-add-btn"
                   onClick={onAddHoldingClick}
                   className="min-h-[36px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  + {language === 'tr' ? 'Alım' : 'Buy'}
+                  + {language === 'tr' ? 'Ekle' : 'Add'}
                 </button>
               )}
             </div>
@@ -785,11 +818,12 @@ export default function PortfolioView({
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="delete-confirm-title"
         >
           <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-gray-900 border-t sm:border border-gray-200 dark:border-gray-700 p-5 pb-8 sm:pb-5 shadow-2xl space-y-4">
             <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto sm:hidden" />
             <div className="space-y-1.5">
-              <h3 className="text-base font-black text-gray-900 dark:text-white">
+              <h3 id="delete-confirm-title" className="text-base font-black text-gray-900 dark:text-white">
                 {language === 'tr'
                   ? `${deleteTarget.symbol} pozisyonunu sil?`
                   : `Delete ${deleteTarget.symbol} position?`}
@@ -805,9 +839,10 @@ export default function PortfolioView({
             </div>
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
               <button
+                ref={cancelDeleteBtnRef}
                 type="button"
                 data-testid="cancel-delete-btn"
-                onClick={() => setDeleteTarget(null)}
+                onClick={closeDeleteSheet}
                 className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
               >
                 {language === 'tr' ? 'Vazgeç' : 'Cancel'}
@@ -2056,6 +2091,7 @@ export default function PortfolioView({
                     </button>
                     <button
                       type="button"
+                      data-testid={`mobile-remove-holding-${item.symbol}`}
                       onClick={() => handleRemove(item.id, item.symbol)}
                       className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg cursor-pointer"
                       title="Sil"
