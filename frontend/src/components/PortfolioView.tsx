@@ -1,7 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
+import {
+  FileBarChart2,
+  Coins,
+  AlertTriangle,
+  Plus,
+  Briefcase,
+  Wallet,
+  TrendingUp,
+  Calculator,
+  Info,
+  ArrowRight,
+} from 'lucide-react';
 import { PortfolioItem, RealizedTrade, ExecutedOrder, CapitalTransfer, DividendAsset, OpeningDirectionItem } from '../lib/supabaseClient';
+import PortfolioCommandBento from './PortfolioCommandBento';
 import { calculateExitDate } from '../lib/tradeTiming';
 import { calculateSectorRisk } from '../lib/sectorRisk';
 import { useLanguage } from '../context/LanguageContext';
@@ -21,6 +34,7 @@ import type { PendingSellEntry } from '../lib/pendingSells';
 import type { PendingDeletePosition } from '../lib/pendingDeletes';
 import { SyncStateBanner } from './SyncStateBanner';
 import { ActionErrorCard } from './ActionErrorCard';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface PortfolioViewProps {
   portfolio: PortfolioItem[];
@@ -638,63 +652,35 @@ export default function PortfolioView({
 
   const [deleteTarget, setDeleteTarget] = useState<{ positionId: string; symbol: string } | null>(null);
   const [showPendingDrawer, setShowPendingDrawer] = useState(false);
+  const [drawerSyncState, setDrawerSyncState] = useState<'idle' | 'syncing' | 'reconciled' | 'partial' | 'failed'>('idle');
+  const deleteSheetRef = React.useRef<HTMLDivElement | null>(null);
   const cancelDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
-  const confirmDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
-  const lastDeleteTriggerRef = React.useRef<HTMLElement | null>(null);
+  const pendingDrawerRef = React.useRef<HTMLDivElement | null>(null);
+  const closePendingDrawerBtnRef = React.useRef<HTMLButtonElement | null>(null);
 
-  const closeDeleteSheet = () => {
-    setDeleteTarget(null);
-    const trigger = lastDeleteTriggerRef.current;
-    lastDeleteTriggerRef.current = null;
-    if (trigger && typeof trigger.focus === 'function') {
-      requestAnimationFrame(() => trigger.focus());
-    }
+  const closeDeleteSheet = () => setDeleteTarget(null);
+  const closePendingDrawer = () => {
+    setShowPendingDrawer(false);
+    setDrawerSyncState('idle');
   };
 
-  React.useEffect(() => {
-    if (!deleteTarget && !showPendingDrawer) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    if (deleteTarget) {
-      requestAnimationFrame(() => cancelDeleteBtnRef.current?.focus());
-    }
+  useModalFocusTrap({
+    isOpen: Boolean(deleteTarget),
+    containerRef: deleteSheetRef,
+    initialFocusRef: cancelDeleteBtnRef,
+    onClose: closeDeleteSheet,
+  });
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (deleteTarget) {
-          closeDeleteSheet();
-        } else {
-          setShowPendingDrawer(false);
-        }
-        return;
-      }
-      if (deleteTarget && e.key === 'Tab') {
-        const first = cancelDeleteBtnRef.current;
-        const last = confirmDeleteBtnRef.current;
-        if (!first || !last) return;
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [deleteTarget, showPendingDrawer]);
+  useModalFocusTrap({
+    isOpen: showPendingDrawer && !deleteTarget,
+    containerRef: pendingDrawerRef,
+    initialFocusRef: closePendingDrawerBtnRef,
+    onClose: closePendingDrawer,
+  });
 
   const handleRemove = (positionId: string | undefined, symbol: string) => {
     if (!isGuest && !positionId) {
       return;
-    }
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-      lastDeleteTriggerRef.current = document.activeElement;
     }
     setDeleteTarget({ positionId: positionId || '', symbol });
   };
@@ -837,6 +823,7 @@ export default function PortfolioView({
       {/* Touch-Friendly Delete Confirmation Bottom Sheet */}
       {deleteTarget && (
         <div
+          ref={deleteSheetRef}
           data-testid="delete-confirm-sheet"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
           role="dialog"
@@ -871,7 +858,6 @@ export default function PortfolioView({
                 {language === 'tr' ? 'Vazgeç' : 'Cancel'}
               </button>
               <button
-                ref={confirmDeleteBtnRef}
                 type="button"
                 data-testid="confirm-delete-btn"
                 onClick={confirmDeleteTarget}
@@ -887,11 +873,13 @@ export default function PortfolioView({
       {/* Unified Pending-Actions Mobile Drawer */}
       {showPendingDrawer && (
         <div
+          ref={pendingDrawerRef}
           data-testid="mobile-pending-drawer"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-pending-drawer-title"
+          aria-describedby="mobile-pending-drawer-description"
         >
           <div className="w-full sm:max-w-md max-h-[80vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-gray-900 border-t sm:border border-gray-200 dark:border-gray-700 p-5 pb-8 sm:pb-5 shadow-2xl space-y-4">
             <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto sm:hidden" />
@@ -900,14 +888,41 @@ export default function PortfolioView({
                 {language === 'tr' ? '⏳ Sunucu Onayı Bekleyen İşlemler' : '⏳ Pending Server Confirmation'}
               </h3>
               <button
+                ref={closePendingDrawerBtnRef}
                 type="button"
                 data-testid="close-pending-drawer-btn"
-                onClick={() => setShowPendingDrawer(false)}
+                onClick={closePendingDrawer}
                 className="min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
               >
                 {language === 'tr' ? 'Kapat' : 'Close'}
               </button>
             </div>
+            <p id="mobile-pending-drawer-description" className="text-[11px] text-gray-500 dark:text-gray-400">
+              {language === 'tr'
+                ? 'Bu işlemler yerelde saklanır ve onaylı bakiye/portföyünüzü güncellemek için sunucu onayı gerektirir.'
+                : 'These actions are saved locally and require server confirmation before updating confirmed holdings or cash.'}
+            </p>
+            {drawerSyncState !== 'idle' && (
+              <div
+                data-testid="drawer-sync-status"
+                role="status"
+                className={`px-3 py-2 rounded-lg text-xs font-bold ${
+                  drawerSyncState === 'reconciled'
+                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : drawerSyncState === 'failed'
+                    ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                    : 'bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
+                }`}
+              >
+                {drawerSyncState === 'syncing'
+                  ? (language === 'tr' ? 'Eşitleniyor…' : 'Syncing…')
+                  : drawerSyncState === 'reconciled'
+                  ? (language === 'tr' ? 'Tüm bekleyen işlemler onaylandı.' : 'All pending actions reconciled.')
+                  : drawerSyncState === 'failed'
+                  ? (language === 'tr' ? 'Eşitleme başarısız; işlemler kuyrukta kaldı.' : 'Sync failed; actions remain queued.')
+                  : (language === 'tr' ? 'Bazı işlemler hâlâ onay bekliyor.' : 'Some actions still pending.')}
+              </div>
+            )}
 
             <div className="space-y-3 text-xs">
               {(pendingDeposits?.length || 0) > 0 && (
@@ -971,13 +986,26 @@ export default function PortfolioView({
               <button
                 type="button"
                 data-testid="drawer-sync-now-btn"
-                onClick={() => {
-                  onDrainQueue();
-                  setShowPendingDrawer(false);
+                disabled={drawerSyncState === 'syncing'}
+                onClick={async () => {
+                  setDrawerSyncState('syncing');
+                  try {
+                    await onDrainQueue();
+                    const remaining =
+                      (pendingDeposits?.length || 0) +
+                      (pendingBuys?.length || 0) +
+                      (pendingSells?.length || 0) +
+                      (pendingDeletes?.length || 0);
+                    setDrawerSyncState(remaining === 0 ? 'reconciled' : 'partial');
+                  } catch {
+                    setDrawerSyncState('failed');
+                  }
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
               >
-                {language === 'tr' ? 'Şimdi Eşitle' : 'Sync Now'}
+                {drawerSyncState === 'syncing'
+                  ? (language === 'tr' ? 'Eşitleniyor…' : 'Syncing…')
+                  : (language === 'tr' ? 'Şimdi Eşitle' : 'Sync Now')}
               </button>
             )}
           </div>
@@ -1372,22 +1400,22 @@ export default function PortfolioView({
         )}
       </div>
 
-      {/* Top Portfolio Summary KPI Cards (5 Pillars of Wealth) - Compact 2-Col Grid on Mobile */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
-        {/* Card 1: Total Account Value (Full Width on Mobile) */}
+      {/* Top Portfolio Summary KPI Cards (Institutional Verdict Row) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        {/* Card 1: Total Account Value */}
         <div
-          className={`col-span-2 lg:col-span-1 bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-5 border transition-all ${
+          className={`col-span-2 lg:col-span-1 bg-white dark:bg-[#111827] rounded-xl p-4 border transition-colors ${
             portfolioSubTab === 'holdings'
-              ? 'border-blue-500 ring-2 ring-blue-500/30 shadow-md'
-              : 'border-gray-200 dark:border-gray-700 shadow-sm hover:border-blue-300 dark:hover:border-blue-800'
+              ? 'border-blue-500/70'
+              : 'border-slate-200 dark:border-[#1E293B] hover:border-slate-300 dark:hover:border-slate-700'
           } flex flex-col justify-between`}
         >
           <div>
-            <div className="flex justify-between items-center text-xs font-semibold text-gray-500 uppercase tracking-wider gap-2">
+            <div className="flex justify-between items-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider gap-2">
               <button
                 type="button"
                 onClick={() => selectPortfolioSubTab('holdings')}
-                className="text-left hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                className="text-left hover:text-blue-500 transition-colors cursor-pointer focus:outline-none rounded"
               >
                 {language === 'tr' ? 'Toplam Portföy Değeri' : 'Total Account Value'}
               </button>
@@ -1395,24 +1423,24 @@ export default function PortfolioView({
                 <button
                   type="button"
                   onClick={() => setIsPortfolioBriefOpen(true)}
-                  className="px-2 py-0.5 text-[10px] font-black rounded-md bg-purple-100 hover:bg-purple-200 dark:bg-purple-950 dark:hover:bg-purple-900 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition-colors flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 transition-colors flex items-center gap-1 cursor-pointer"
                   title="View Whole Portfolio Executive Brief"
                 >
-                  <span>📊</span>
+                  <FileBarChart2 className="w-3 h-3" strokeWidth={1.75} />
                   <span>Brief</span>
                 </button>
-                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-700 p-0.5">
+                <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-[#1E293B] p-0.5">
                   <button
                     type="button"
                     onClick={() => setCurrencyMode('TRY')}
-                    className={`px-2 py-0.5 text-xs font-bold rounded-md cursor-pointer ${currencyMode === 'TRY' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+                    className={`px-2 py-0.5 text-[11px] font-semibold rounded-md cursor-pointer ${currencyMode === 'TRY' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
                   >
                     TRY
                   </button>
                   <button
                     type="button"
                     onClick={() => setCurrencyMode('USD')}
-                    className={`px-2 py-0.5 text-xs font-bold rounded-md cursor-pointer ${currencyMode === 'USD' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+                    className={`px-2 py-0.5 text-[11px] font-semibold rounded-md cursor-pointer ${currencyMode === 'USD' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
                   >
                     USD
                   </button>
@@ -1422,18 +1450,18 @@ export default function PortfolioView({
             <button
               type="button"
               onClick={() => selectPortfolioSubTab('holdings')}
-              className="mt-1.5 sm:mt-2 text-2xl font-black text-gray-900 dark:text-white text-left w-full cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+              className="mt-2 text-xl sm:text-2xl font-semibold font-mono num-tabular text-slate-900 dark:text-slate-100 text-left w-full cursor-pointer hover:text-blue-500 transition-colors focus:outline-none rounded"
             >
               {formatCurr(totalValDisplay)}
             </button>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100 dark:border-gray-750 flex flex-wrap items-center justify-between gap-1">
-            <div>
-              {language === 'tr' ? 'Hisseler:' : 'Equity:'} <span className="font-semibold text-gray-700 dark:text-gray-300">{formatCurr(totalStockDisplay)}</span> • {language === 'tr' ? 'Nakit:' : 'Cash:'} <span data-testid="spendable-cash">{formatCurr(cashDisplay)}</span>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-1">
+            <div className="font-mono num-tabular">
+              {language === 'tr' ? 'Hisse:' : 'Equity:'} <span className="font-semibold text-slate-700 dark:text-slate-200">{formatCurr(totalStockDisplay)}</span> · {language === 'tr' ? 'Nakit:' : 'Cash:'} <span data-testid="spendable-cash">{formatCurr(cashDisplay)}</span>
             </div>
             {totalAnnualDivTRY > 0 && (
               <div
-                className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1"
+                className="text-emerald-500 font-medium font-mono num-tabular flex items-center gap-1"
                 title={
                   excludedDivCount > 0
                     ? (language === 'tr'
@@ -1442,10 +1470,10 @@ export default function PortfolioView({
                     : (language === 'tr' ? 'Öngörülen 12 Aylık Net Temettü Nakit Akışı' : 'Projected 12-Month Net Passive Dividend Income')
                 }
               >
-                <span>💰</span>
-                <span>+{formatCurr(totalAnnualDivDisplay)}/{language === 'tr' ? 'yıl temettü' : 'yr div'}</span>
+                <Coins className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>+{formatCurr(totalAnnualDivDisplay)}/{language === 'tr' ? 'yıl' : 'yr'}</span>
                 {excludedDivCount > 0 && (
-                  <span className="text-[9px] font-normal text-amber-600 dark:text-amber-400">
+                  <span className="text-[9px] font-normal text-amber-500">
                     ({excludedDivCount} {language === 'tr' ? 'hariç' : 'excl.'})
                   </span>
                 )}
@@ -1455,110 +1483,114 @@ export default function PortfolioView({
         </div>
 
         {/* Card 2: Net Capital Deposited (Principal Put In) */}
-        <div className="col-span-1 bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col justify-between">
+        <div className="col-span-1 bg-white dark:bg-[#111827] rounded-xl p-4 border border-slate-200 dark:border-[#1E293B] flex flex-col justify-between">
           <div>
-            <div className="flex justify-between items-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="flex justify-between items-center text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider gap-1">
               <span className="truncate flex items-center gap-1.5">
                 <span>{language === 'tr' ? 'Yatırılan Sermaye' : 'Total Deposited'}</span>
                 {consolidatedInferredFundingTRY > 0 && (
-                  <span 
-                    className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800 cursor-help"
+                  <span
+                    className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-600 dark:text-amber-400 border border-amber-500/25 cursor-help"
                     title={language === 'tr'
                       ? 'Nakit bakiyesi yetersizken girilen alış emirlerini dengelemek için varsayılan tahmini fonlamayı içerir; kullanıcı onaylı banka transferi değildir.'
                       : 'Includes inferred auto-funding to balance stock buys when cash was short; not a confirmed bank transfer.'}
                   >
-                    {language === 'tr' ? 'Tahmini Fonlama Dahil' : 'Incl. Inferred'}
+                    {language === 'tr' ? 'Tahmini Dahil' : 'Incl. Inferred'}
                   </span>
                 )}
               </span>
               <button
+                type="button"
                 onClick={() => setIsDepositModalOpen(true)}
-                className="text-[10px] sm:text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                className="text-[11px] font-semibold text-blue-500 hover:underline shrink-0 inline-flex items-center gap-0.5 cursor-pointer"
                 title={language === 'tr' ? "Sermaye girişi veya çekimi kaydet" : "Record new capital deposit or withdrawal"}
               >
-                <span>+ Yatır</span>
+                <Plus className="w-3 h-3" strokeWidth={2} />
+                <span>{language === 'tr' ? 'Yatır' : 'Deposit'}</span>
               </button>
             </div>
-            <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-gray-900 dark:text-white truncate">
+            <div className="mt-2 text-lg sm:text-2xl font-semibold font-mono num-tabular text-slate-900 dark:text-slate-100 truncate">
               {formatCurr(totalDepositedDisplay)}
             </div>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-gray-500 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-gray-100 dark:border-gray-750 flex justify-between items-center">
-            <span className="truncate">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1E293B] flex justify-between items-center gap-1">
+            <span className="truncate font-mono num-tabular">
               {consolidatedTotalWithdrawalsTRY > 0 ? (
-                language === 'tr' 
-                  ? `Net: ${formatCurr(netDepositedDisplay)} (Çekilen: ${formatCurr(totalWithdrawnDisplay)})`
-                  : `Net: ${formatCurr(netDepositedDisplay)} (Out: ${formatCurr(totalWithdrawnDisplay)})`
+                language === 'tr'
+                  ? `Net: ${formatCurr(netDepositedDisplay)}`
+                  : `Net: ${formatCurr(netDepositedDisplay)}`
               ) : consolidatedInferredFundingTRY > 0 ? (
-                language === 'tr' 
-                  ? `Kayıtlı: ${formatCurr(currencyMode === 'USD' ? consolidatedRecordedDepositsTRY / usdTryRate : consolidatedRecordedDepositsTRY)} • Tahmini: ${formatCurr(currencyMode === 'USD' ? consolidatedInferredFundingTRY / usdTryRate : consolidatedInferredFundingTRY)}`
-                  : `Recorded: ${formatCurr(currencyMode === 'USD' ? consolidatedRecordedDepositsTRY / usdTryRate : consolidatedRecordedDepositsTRY)} • Inferred: ${formatCurr(currencyMode === 'USD' ? consolidatedInferredFundingTRY / usdTryRate : consolidatedInferredFundingTRY)}`
+                language === 'tr'
+                  ? `Kayıtlı: ${formatCurr(currencyMode === 'USD' ? consolidatedRecordedDepositsTRY / usdTryRate : consolidatedRecordedDepositsTRY)}`
+                  : `Recorded: ${formatCurr(currencyMode === 'USD' ? consolidatedRecordedDepositsTRY / usdTryRate : consolidatedRecordedDepositsTRY)}`
               ) : (
-                language === 'tr' ? 'Net Ana Para' : 'Capital'
+                language === 'tr' ? 'Net Ana Para' : 'Principal'
               )}
             </span>
             <button
+              type="button"
               onClick={() => setShowTransfers(!showTransfers)}
-              className="text-[9px] sm:text-[10px] text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+              className="text-[10px] text-blue-500 hover:underline shrink-0 cursor-pointer"
             >
-              {showTransfers ? (language === 'tr' ? 'Gizle' : 'Hide') : (language === 'tr' ? 'Gör' : 'Inflows')}
+              {showTransfers ? (language === 'tr' ? 'Gizle' : 'Hide') : (language === 'tr' ? 'Detay' : 'Inflows')}
             </button>
           </div>
         </div>
 
         {/* Card 3: True Lifetime Return (All-Time ROI vs Money Put In) */}
-        <div className="col-span-1 bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col justify-between">
+        <div className="col-span-1 bg-white dark:bg-[#111827] rounded-xl p-4 border border-slate-200 dark:border-[#1E293B] flex flex-col justify-between">
           <div>
-            <div className="flex justify-between items-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="flex justify-between items-center text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider gap-1">
               <span className="truncate">{language === 'tr' ? 'Net Getiri' : 'Net ROI'}</span>
-              <span className={`text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 py-0.5 rounded shrink-0 ${
-                trueRoiAmountTRY >= 0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-400' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-400'
+              <span className={`font-mono num-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                trueRoiAmountTRY >= 0 ? 'bg-emerald-500/12 text-emerald-500' : 'bg-rose-500/12 text-rose-500'
               }`}>
-                {trueRoiPercent >= 0 ? '+' : ''}{trueRoiPercent.toFixed(1)}%
+                {trueRoiPercent >= 0 ? '▲ +' : '▼ '}{trueRoiPercent.toFixed(1)}%
               </span>
             </div>
-            <div className={`mt-1 sm:mt-2 text-base sm:text-2xl font-black truncate ${trueRoiAmountTRY >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+            <div className={`mt-2 text-lg sm:text-2xl font-semibold font-mono num-tabular truncate ${trueRoiAmountTRY >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
               {trueRoiAmountTRY >= 0 ? '+' : ''}{formatCurr(trueRoiDisplay)}
             </div>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-gray-500 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-gray-100 dark:border-gray-750 truncate">
-            {language === 'tr' ? 'Yatırılan: ' : 'vs '}<span className="font-semibold">{formatCurr(consolidatedTotalWithdrawalsTRY > 0 ? netDepositedDisplay : totalDepositedDisplay)}</span>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1E293B] truncate font-mono num-tabular">
+            {language === 'tr' ? 'Baz: ' : 'vs '}<span className="font-semibold text-slate-700 dark:text-slate-300">{formatCurr(consolidatedTotalWithdrawalsTRY > 0 ? netDepositedDisplay : totalDepositedDisplay)}</span>
           </div>
         </div>
 
         {/* Card 4: Dry Powder / Cash Balance */}
         <div
-          className={`col-span-1 bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border transition-all ${
+          className={`col-span-1 bg-white dark:bg-[#111827] rounded-xl p-4 border transition-colors ${
             portfolioSubTab === 'ledger'
-              ? 'border-emerald-500 ring-2 ring-emerald-500/30 shadow-md'
-              : 'border-gray-200 dark:border-gray-700 shadow-sm hover:border-emerald-300 dark:hover:border-emerald-800'
+              ? 'border-emerald-500/70'
+              : 'border-slate-200 dark:border-[#1E293B] hover:border-slate-300 dark:hover:border-slate-700'
           } flex flex-col justify-between`}
         >
           <div>
-            <div className="flex justify-between items-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider gap-1">
+            <div className="flex justify-between items-center text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider gap-1">
               <button
                 type="button"
                 onClick={() => selectPortfolioSubTab('ledger')}
-                className="truncate text-left hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded"
+                className="truncate text-left hover:text-emerald-500 transition-colors cursor-pointer focus:outline-none rounded"
               >
                 {language === 'tr' ? 'Nakit (Boşta)' : 'Cash Balance'}
               </button>
               <button
                 type="button"
                 onClick={() => setIsDepositModalOpen(true)}
-                className="text-[10px] sm:text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                className="text-[11px] font-semibold text-blue-500 hover:underline shrink-0 cursor-pointer inline-flex items-center gap-0.5"
                 title={language === 'tr' ? "Nakit yatır veya çek" : "Transfer cash"}
               >
-                <span>+ Transfer</span>
+                <Plus className="w-3 h-3" strokeWidth={2} />
+                <span>Transfer</span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => selectPortfolioSubTab('ledger')}
-              className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-blue-600 dark:text-blue-400 truncate text-left w-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded"
+              className="mt-2 text-lg sm:text-2xl font-semibold font-mono num-tabular text-blue-500 truncate text-left w-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none rounded"
             >
               {ledgerCash.isLedgerEmpty ? (
-                <span className="text-xs sm:text-sm font-semibold text-slate-400">
+                <span className="text-xs sm:text-sm font-medium text-slate-400 font-sans">
                   {language === 'tr' ? 'Nakit Kaydı Yok' : 'No Cash History'}
                 </span>
               ) : (
@@ -1566,41 +1598,42 @@ export default function PortfolioView({
               )}
             </button>
             {hasUsAssets && (
-              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[11px] font-mono">
-                <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800" title="TRY Cüzdanı">
-                  🇹🇷 ₺{cashValTRY.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[10px] font-mono num-tabular">
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B0F17] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1E293B]" title="TRY Cüzdanı">
+                  TRY ₺{cashValTRY.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold" title="USD Cüzdanı">
-                  🇺🇸 ${cashValUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 font-semibold" title="USD Cüzdanı">
+                  USD ${cashValUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             )}
             {(ledgerCash.totalDividendsReceivedTRY > 0 || ledgerCash.totalDividendsReceivedUSD > 0) && (
-              <div className="mt-1.5 flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold" title={language === 'tr' ? 'Nakit cüzdana eklenen toplam net temettü kazancı' : 'Net dividends credited into cash wallet'}>
-                <span>💰</span>
+              <div className="mt-1.5 flex items-center gap-1 text-[10px] text-emerald-500 font-medium font-mono num-tabular" title={language === 'tr' ? 'Nakit cüzdana eklenen toplam net temettü kazancı' : 'Net dividends credited into cash wallet'}>
+                <Coins className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                 <span>
                   {currencyMode === 'USD'
-                    ? `+$${((ledgerCash.totalDividendsReceivedTRY / usdTryRate) + ledgerCash.totalDividendsReceivedUSD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${language === 'tr' ? 'Alınan Temettü' : 'Dividends Paid'}`
-                    : `+₺${(ledgerCash.totalDividendsReceivedTRY + (ledgerCash.totalDividendsReceivedUSD * usdTryRate)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${language === 'tr' ? 'Alınan Temettü' : 'Dividends Paid'}`}
+                    ? `+$${((ledgerCash.totalDividendsReceivedTRY / usdTryRate) + ledgerCash.totalDividendsReceivedUSD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${language === 'tr' ? 'Temettü' : 'Dividends'}`
+                    : `+₺${(ledgerCash.totalDividendsReceivedTRY + (ledgerCash.totalDividendsReceivedUSD * usdTryRate)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${language === 'tr' ? 'Temettü' : 'Dividends'}`}
                 </span>
               </div>
             )}
           </div>
-          <div className="text-[10px] sm:text-[11px] text-gray-500 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-gray-100 dark:border-gray-750 flex justify-between items-center">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1E293B] flex justify-between items-center">
             {ledgerCash.isLedgerEmpty ? (
-              <span className="text-[10px] text-amber-500/90 font-medium">
+              <span className="text-[10px] text-amber-500 font-medium">
                 {language === 'tr' ? 'Nakit transferi ekleyin' : 'Add cash transfer'}
               </span>
             ) : !ledgerCash.hasRecordHistory ? (
-              <span className="text-[10px] text-amber-500/90 font-medium" title={language === 'tr' ? 'Nakit transfer geçmişi bulunmadığı için emirlerden türetildi' : 'Inferred from executed orders'}>
-                {language === 'tr' ? '⚠️ Emirlerden Türetildi' : '⚠️ Inferred From Orders'}
+              <span className="text-[10px] text-amber-500 font-medium inline-flex items-center gap-1" title={language === 'tr' ? 'Nakit transfer geçmişi bulunmadığı için emirlerden türetildi' : 'Inferred from executed orders'}>
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>{language === 'tr' ? 'Emirlerden Türetildi' : 'Inferred From Orders'}</span>
               </span>
             ) : (
-              <span>
+              <span className="font-mono num-tabular">
                 {totalValTRY > 0 ? ((cashValTRY / totalValTRY) * 100).toFixed(0) : 0}% {language === 'tr' ? 'likit' : 'liquid'}
               </span>
             )}
-            <span className="text-[9px] text-gray-400 font-mono">
+            <span className="text-[10px] text-slate-400 font-mono num-tabular">
               {ledgerCash.isLedgerEmpty ? '—' : formatCurr(cashDisplay)}
             </span>
           </div>
@@ -1608,18 +1641,18 @@ export default function PortfolioView({
 
         {/* Card 5: Realized Profit / Losses */}
         <div
-          className={`col-span-1 bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border transition-all ${
+          className={`col-span-1 bg-white dark:bg-[#111827] rounded-xl p-4 border transition-colors ${
             portfolioSubTab === 'realized'
-              ? 'border-purple-500 ring-2 ring-purple-500/30 shadow-md'
-              : 'border-gray-200 dark:border-gray-700 shadow-sm hover:border-purple-300 dark:hover:border-purple-800'
+              ? 'border-indigo-500/70'
+              : 'border-slate-200 dark:border-[#1E293B] hover:border-slate-300 dark:hover:border-slate-700'
           } flex flex-col justify-between`}
         >
           <div>
-            <div className="flex justify-between items-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider gap-1">
+            <div className="flex justify-between items-center text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider gap-1">
               <button
                 type="button"
                 onClick={() => selectPortfolioSubTab('realized')}
-                className="truncate text-left hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded"
+                className="truncate text-left hover:text-indigo-500 transition-colors cursor-pointer focus:outline-none rounded"
               >
                 {language === 'tr' ? 'Kapatılan Kâr' : 'Realized'}
               </button>
@@ -1629,7 +1662,7 @@ export default function PortfolioView({
                   selectPortfolioSubTab('realized');
                   setShowRealized(true);
                 }}
-                className="text-[10px] sm:text-[11px] text-purple-600 dark:text-purple-400 hover:underline font-bold cursor-pointer shrink-0"
+                className="text-[11px] text-indigo-500 hover:underline font-semibold cursor-pointer shrink-0"
               >
                 {portfolioSubTab === 'realized' ? (language === 'tr' ? 'Aktif' : 'Active') : (language === 'tr' ? 'Geçmiş' : 'History')}
               </button>
@@ -1637,42 +1670,43 @@ export default function PortfolioView({
             <button
               type="button"
               onClick={() => selectPortfolioSubTab('realized')}
-              className={`mt-1 sm:mt-2 text-base sm:text-2xl font-black truncate text-left w-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded ${totalRealizedPnlTRY > 0 ? 'text-emerald-500' : totalRealizedPnlTRY < 0 ? 'text-rose-500' : 'text-gray-900 dark:text-white'}`}
+              className={`mt-2 text-lg sm:text-2xl font-semibold font-mono num-tabular truncate text-left w-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none rounded ${totalRealizedPnlTRY > 0 ? 'text-emerald-500' : totalRealizedPnlTRY < 0 ? 'text-rose-500' : 'text-slate-900 dark:text-slate-100'}`}
             >
               {totalRealizedPnlTRY > 0 ? '+' : ''}{formatCurr(totalRealizedDisplay)}
             </button>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-gray-500 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-gray-100 dark:border-gray-750 truncate flex items-center justify-between">
-            <span>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1E293B] truncate flex items-center justify-between">
+            <span className="font-mono num-tabular">
               {realizedTrades.length > 0
-                ? (language === 'tr' ? `${realizedTrades.length} İşlem Kapatıldı` : `${realizedTrades.length} Trades Locked`)
+                ? (language === 'tr' ? `${realizedTrades.length} İşlem` : `${realizedTrades.length} Trades`)
                 : (language === 'tr' ? 'İşlem Yok' : 'None Yet')}
             </span>
             <button
               type="button"
               onClick={() => selectPortfolioSubTab('realized')}
-              className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
+              className="text-[10px] font-semibold text-indigo-500 hover:underline cursor-pointer inline-flex items-center gap-0.5"
             >
-              ➔ {language === 'tr' ? 'Defter' : 'Journal'}
+              <span>{language === 'tr' ? 'Defter' : 'Journal'}</span>
+              <ArrowRight className="w-3 h-3" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Portfolio Sub-Navigation Strip (4 Strategic Pillars) */}
-      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-gray-100/90 dark:bg-gray-800/90 border border-gray-200/80 dark:border-gray-700/80 overflow-x-auto no-scrollbar shadow-xs touch-pan-x">
+      {/* Portfolio Sub-Navigation Strip (Clean Institutional Segmented Bar) */}
+      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-[#1E293B] overflow-x-auto no-scrollbar touch-pan-x">
         <button
           type="button"
           onClick={() => selectPortfolioSubTab('holdings')}
-          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap cursor-pointer min-h-[44px] ${
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             portfolioSubTab === 'holdings'
-              ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              ? 'bg-white dark:bg-[#111827] text-blue-600 dark:text-blue-400 border border-slate-200 dark:border-[#1E293B] font-semibold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
           }`}
         >
-          <span className="text-sm">💼</span>
+          <Briefcase className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
           <span>{language === 'tr' ? 'Varlıklarım & Kademeler' : 'Holdings & Lots'}</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${portfolioSubTab === 'holdings' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+          <span className={`font-mono num-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded ${portfolioSubTab === 'holdings' ? 'bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-200 dark:bg-[#161F30] text-slate-600 dark:text-slate-300'}`}>
             {cleanPortfolio.length}
           </span>
         </button>
@@ -1680,15 +1714,15 @@ export default function PortfolioView({
         <button
           type="button"
           onClick={() => selectPortfolioSubTab('ledger')}
-          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap cursor-pointer min-h-[44px] ${
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             portfolioSubTab === 'ledger'
-              ? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              ? 'bg-white dark:bg-[#111827] text-emerald-600 dark:text-emerald-400 border border-slate-200 dark:border-[#1E293B] font-semibold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
           }`}
         >
-          <span className="text-sm">💰</span>
+          <Wallet className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
           <span>{language === 'tr' ? 'Kasa & Nakit Defteri' : 'Cash Ledger'}</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${portfolioSubTab === 'ledger' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+          <span className={`font-mono num-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded ${portfolioSubTab === 'ledger' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' : 'bg-slate-200 dark:bg-[#161F30] text-slate-600 dark:text-slate-300'}`}>
             {effectiveTransfers.length + effectiveOrders.length}
           </span>
         </button>
@@ -1696,15 +1730,15 @@ export default function PortfolioView({
         <button
           type="button"
           onClick={() => selectPortfolioSubTab('realized')}
-          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap cursor-pointer min-h-[44px] ${
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             portfolioSubTab === 'realized'
-              ? 'bg-white dark:bg-gray-900 text-purple-600 dark:text-purple-400 shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              ? 'bg-white dark:bg-[#111827] text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-[#1E293B] font-semibold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
           }`}
         >
-          <span className="text-sm">📈</span>
+          <TrendingUp className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
           <span>{language === 'tr' ? 'Gerçekleşen K/Z Günlüğü' : 'Realized Journal'}</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${portfolioSubTab === 'realized' ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+          <span className={`font-mono num-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded ${portfolioSubTab === 'realized' ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300' : 'bg-slate-200 dark:bg-[#161F30] text-slate-600 dark:text-slate-300'}`}>
             {effectiveRealizedTrades.length}
           </span>
         </button>
@@ -1712,15 +1746,15 @@ export default function PortfolioView({
         <button
           type="button"
           onClick={() => selectPortfolioSubTab('dca')}
-          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap cursor-pointer min-h-[44px] ${
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             portfolioSubTab === 'dca'
-              ? 'bg-white dark:bg-gray-900 text-amber-600 dark:text-amber-400 shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              ? 'bg-white dark:bg-[#111827] text-amber-600 dark:text-amber-400 border border-slate-200 dark:border-[#1E293B] font-semibold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
           }`}
         >
-          <span className="text-sm">🧮</span>
+          <Calculator className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
           <span>{language === 'tr' ? 'DCA Başa Baş Motoru' : 'DCA Breakeven Engine'}</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${portfolioSubTab === 'dca' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+          <span className={`font-mono num-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded ${portfolioSubTab === 'dca' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300' : 'bg-slate-200 dark:bg-[#161F30] text-slate-600 dark:text-slate-300'}`}>
             {dcaEligibleHoldings.length > 0 ? `${dcaEligibleHoldings.length} Kademe` : 'Lab'}
           </span>
         </button>
@@ -1728,16 +1762,30 @@ export default function PortfolioView({
 
       {/* SUB-TAB 1: HOLDINGS & TRANCHES */}
       {portfolioSubTab === 'holdings' && (
-        <div className="space-y-6 animate-in fade-in duration-200">
+        <div className="space-y-4 animate-in fade-in duration-200">
+          {/* Portfolio Performance & Allocation Bento Row */}
+          <PortfolioCommandBento
+            portfolio={cleanPortfolio}
+            orders={orders}
+            totalValDisplay={totalValDisplay}
+            totalStockDisplay={totalStockDisplay}
+            cashDisplay={cashDisplay}
+            totalCostDisplay={totalCostDisplay}
+            currencyMode={currencyMode}
+            usdTryRate={usdTryRate}
+            sectorProfiles={sectorRisk.profiles}
+            language={language}
+          />
+
           {/* Beginner Mode Friendly Guide Card */}
       {isSimpleMode && (
-        <div className="p-4 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs flex items-start gap-3 shadow-xs">
-          <span className="text-xl shrink-0">💡</span>
+        <div className="p-3.5 rounded-xl bg-blue-500/8 border border-blue-500/20 text-xs flex items-start gap-3">
+          <Info className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" strokeWidth={1.75} />
           <div className="space-y-1">
-            <div className="font-black text-blue-900 dark:text-blue-200 text-sm">
+            <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs">
               {language === 'tr' ? 'Yeni Başlayanlar İçin Portföy Özeti' : 'Beginner Portfolio Guide'}
             </div>
-            <p className="text-blue-800/90 dark:text-blue-300/90 leading-relaxed">
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
               {language === 'tr'
                 ? 'Portföyünüzdeki geçici düşüşler borsa geneli (BIST 100) düzeltmesinden kaynaklanmaktadır. TURSG ve ISMEN gibi hisseleriniz düzenli nakit temettü üretir. Bu hisselerde panik satışı yapmayın; fiyat düştükçe temettü verimi artar ve kademeli alım (DCA) fırsatı doğar. Stop-loss seviyesini aşan al-sat hisselerinde ise piyasa tepki verdiğinde çıkış düşünülebilir.'
                 : 'Short-term portfolio drawdowns reflect the broader BIST 100 index correction. Strong dividend payers like TURSG and ISMEN continue to generate cash. Never panic sell dividend compounders on dips; as prices drop, dividend yields expand.'}
