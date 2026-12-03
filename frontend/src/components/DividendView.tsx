@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Globe,
   Briefcase,
@@ -13,12 +13,14 @@ import {
   FlaskConical,
   Table2,
   Zap,
+  TrendingUp,
 } from 'lucide-react';
 import { DividendAsset } from '../lib/supabaseClient';
 import DividendPortfolioLab from './DividendPortfolioLab';
 import DividendRaindropCalendar from './DividendRaindropCalendar';
 import DividendAdvisorView from './DividendAdvisorView';
 import DividendIncomeBento from './DividendIncomeBento';
+import DividendStrategyV1 from './DividendStrategyV1';
 import { useLanguage } from '../context/LanguageContext';
 import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
 import { DividendStatusBadge } from './DividendStatusBadge';
@@ -145,7 +147,33 @@ export default function DividendView({
 }: DividendViewProps) {
   const { t, language } = useLanguage();
   const [currencyMode, setCurrencyMode] = useState<'TRY' | 'USD'>('TRY');
-  const [viewMode, setViewMode] = useState<'raindrop' | 'schedule' | 'table' | 'advisor' | 'lab'>('schedule');
+  const [viewMode, setViewMode] = useState<'raindrop' | 'schedule' | 'table' | 'advisor' | 'lab' | 'strategy'>('schedule');
+  const [syncHealth, setSyncHealth] = useState<{
+    healthStatus: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+    ageHours: number | null;
+    reviewQueueCount: number;
+    consecutiveFailures: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/sync/dividends/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.healthStatus) {
+          setSyncHealth({
+            healthStatus: data.healthStatus,
+            ageHours: typeof data.ageHours === 'number' ? data.ageHours : null,
+            reviewQueueCount: Number(data.reviewQueueCount) || 0,
+            consecutiveFailures: Number(data.consecutiveFailures) || 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [scope, setScope] = useState<'ALL_MARKET' | 'PORTFOLIO_ONLY'>('ALL_MARKET');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframePreset>('ALL');
@@ -834,6 +862,45 @@ export default function DividendView({
         </div>
       )}
 
+      {/* Compact Operational Sync Telemetry Strip */}
+      {syncHealth && (
+        <div
+          data-testid="dividend-sync-health-strip"
+          className="px-4 py-2 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              data-testid="dividend-sync-health-badge"
+              className={`px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider ${
+                syncHealth.healthStatus === 'HEALTHY'
+                  ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                  : syncHealth.healthStatus === 'DEGRADED'
+                  ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                  : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
+              }`}
+            >
+              {syncHealth.healthStatus}
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 font-medium">
+              {syncHealth.ageHours !== null
+                ? language === 'tr'
+                  ? `Son senkron: ${syncHealth.ageHours.toFixed(1)}s önce`
+                  : `Last sync: ${syncHealth.ageHours.toFixed(1)}h ago`
+                : language === 'tr'
+                ? 'Senkron geçmişi bekleniyor'
+                : 'Awaiting first recorded sync run'}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+            <span data-testid="dividend-sync-review-count">
+              {language === 'tr'
+                ? `Brüt=Net İnceleme: ${syncHealth.reviewQueueCount}`
+                : `Review Queue: ${syncHealth.reviewQueueCount}`}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* View Switcher Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white dark:bg-[#0F1624] p-4 rounded-xl border border-slate-200 dark:border-[#1E293B]">
         <div>
@@ -907,6 +974,19 @@ export default function DividendView({
           >
             <FlaskConical className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>{t.dividend.tabLab}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="dividend-tab-strategy"
+            onClick={() => setViewMode('strategy')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+              viewMode === 'strategy'
+                ? 'bg-blue-600 text-white font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>{language === 'tr' ? 'Strateji v1' : 'Strategy v1'}</span>
           </button>
         </div>
       </div>
@@ -1580,6 +1660,18 @@ export default function DividendView({
         <DividendPortfolioLab
           usdTryRate={usdTryRate}
           liveDividendAssets={effectiveAssets}
+          onImportCandidate={onImportCandidate}
+          onSelectTicker={onSelectTicker}
+        />
+      )}
+
+      {/* VIEW 5: CASH-FLOW DIVIDEND STRATEGY V1 */}
+      {viewMode === 'strategy' && (
+        <DividendStrategyV1
+          portfolioAssets={dividendAssets}
+          marketCandidates={allMarketDividends || effectiveAssets}
+          usdTryRate={usdTryRate}
+          currencyMode={currencyMode}
           onImportCandidate={onImportCandidate}
           onSelectTicker={onSelectTicker}
         />

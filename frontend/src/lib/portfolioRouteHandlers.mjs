@@ -107,9 +107,17 @@ export async function handlePortfolioTransfer(request, options = {}) {
 
     if (rpcError) {
       if (rpcError.message?.includes('INSUFFICIENT_CASH')) {
+        const balMatch = rpcError.message.match(/Available balance\s*\(?([0-9]+(?:\.[0-9]+)?)\)?/i);
+        const parsedAvailable = balMatch ? Number(balMatch[1]) : 0;
         return Response.json(
-          { error: rpcError.message, code: 'INSUFFICIENT_CASH' },
-          { status: 400 }
+          {
+            error: rpcError.message,
+            code: 'INSUFFICIENT_CASH',
+            currency,
+            availableCash: Math.max(0, Number.isFinite(parsedAvailable) ? parsedAvailable : 0),
+            requestedAmount: rawAmount,
+          },
+          { status: 409 }
         );
       }
 
@@ -145,9 +153,11 @@ export async function handlePortfolioTransfer(request, options = {}) {
               {
                 error: `INSUFFICIENT_CASH: Available balance (${Math.max(0, runningCash).toFixed(2)} ${currency}) is insufficient for withdrawal of ${rawAmount.toFixed(2)} ${currency}.`,
                 code: 'INSUFFICIENT_CASH',
+                currency,
                 availableCash: Math.max(0, runningCash),
+                requestedAmount: rawAmount,
               },
-              { status: 400 }
+              { status: 409 }
             );
           }
         }

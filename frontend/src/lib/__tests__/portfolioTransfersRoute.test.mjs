@@ -259,7 +259,7 @@ test('POST /api/portfolio/transfers: Invalid date (future or malformed) returns 
   }
 });
 
-test('POST /api/portfolio/transfers: Withdrawal exceeding available balance returns HTTP 400 INSUFFICIENT_CASH', async () => {
+test('POST /api/portfolio/transfers: Withdrawal exceeding available balance returns HTTP 409 INSUFFICIENT_CASH', async () => {
   const mockDb = createMockSupabase({
     transfers: [
       {
@@ -286,11 +286,52 @@ test('POST /api/portfolio/transfers: Withdrawal exceeding available balance retu
   const res = await handlePortfolioTransfer(req, { authSupabase: mockDb });
   const json = await res.json();
 
-  assert.equal(res.status, 400);
+  assert.equal(res.status, 409);
   assert.equal(json.code, 'INSUFFICIENT_CASH');
+  assert.equal(json.currency, 'TRY');
+  assert.equal(json.availableCash, 5000);
   assert.match(json.error, /INSUFFICIENT_CASH/i);
   // Transfer table must still only have the initial seed deposit
   assert.equal(mockDb._getTables().portfolio_transfers.length, 1);
+});
+
+test('POST /api/portfolio/transfers: Serialized withdrawal race prevents combined overdraw', async () => {
+  const mockDb = createMockSupabase({
+    transfers: [
+      {
+        id: 'tx-seed-race-1',
+        user_id: 'user-test-uuid',
+        transfer_type: 'DEPOSIT',
+        amount: 10000,
+        currency: 'TRY',
+      },
+    ],
+  });
+
+  const makeReq = (amount, key) =>
+    new Request('http://localhost/api/portfolio/transfers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify({
+        transferType: 'WITHDRAWAL',
+        amount,
+        currency: 'TRY',
+        transferDate: '2026-12-03',
+      }),
+    });
+
+  const [resA, resB] = await Promise.all([
+    handlePortfolioTransfer(makeReq(7000, 'race-w-1'), { authSupabase: mockDb }),
+    handlePortfolioTransfer(makeReq(6000, 'race-w-2'), { authSupabase: mockDb }),
+  ]);
+
+  const statuses = [resA.status, resB.status].sort();
+  assert.deepEqual(statuses, [201, 409]);
+  const failedRes = resA.status === 409 ? resA : resB;
+  const failedJson = await failedRes.json();
+  assert.equal(failedJson.code, 'INSUFFICIENT_CASH');
+  assert.equal(failedJson.availableCash, 3000);
+  assert.equal(mockDb._getTables().portfolio_transfers.length, 2);
 });
 
 // ==========================================

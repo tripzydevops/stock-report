@@ -85,6 +85,8 @@ import { calculateExitDate } from '../lib/tradeTiming';
 import { usePortfolioMutation } from '../hooks/usePortfolioMutation';
 import { usePendingDeposits } from '../hooks/usePendingDeposits';
 import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '../lib/pendingDeposits';
+import { usePendingWithdrawals } from '../hooks/usePendingWithdrawals';
+import { addPendingWithdrawal, removePendingWithdrawal, canReserveWithdrawal } from '../lib/pendingWithdrawals';
 import { usePendingBuys } from '../hooks/usePendingBuys';
 import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
 import { usePendingSells } from '../hooks/usePendingSells';
@@ -2957,6 +2959,8 @@ export default function Home() {
       // for the full market-data reload in loadData(false).
       if (mutation?.type === 'DEPOSIT') {
         removePendingDeposit(mutation.clientOrderId);
+      } else if (mutation?.type === 'WITHDRAW') {
+        removePendingWithdrawal(mutation.clientOrderId);
       } else if (mutation?.type === 'BUY') {
         removePendingBuy(mutation.clientOrderId);
       } else if (mutation?.type === 'SELL') {
@@ -3011,6 +3015,7 @@ export default function Home() {
     !isDemoMode ? user?.id : null,
     portfolioFailedActions.map((a) => a.clientOrderId)
   );
+  const { pendingWithdrawals } = usePendingWithdrawals(!isDemoMode ? user?.id : null);
   const { pendingBuys } = usePendingBuys(
     !isDemoMode ? user?.id : null,
     portfolioActiveAction?.clientOrderId
@@ -3297,6 +3302,74 @@ export default function Home() {
       return;
     }
 
+    // Server-backed WITHDRAWAL: reserve cash locally while waiting for confirmation;
+    // never deduct confirmed spendable cash or ledger optimistically.
+    if (!isDemoMode && user && newTransfer.transferType === 'WITHDRAWAL') {
+      const isTr = language === 'tr';
+      const targetCurr = (newTransfer.currency || 'TRY').toUpperCase() === 'USD' ? 'USD' : 'TRY';
+      const confirmedCashForCurrency = targetCurr === 'USD' ? cashBalanceUSD : cashBalance;
+      const reservation = canReserveWithdrawal(
+        user.id,
+        targetCurr,
+        newTransfer.amount,
+        confirmedCashForCurrency
+      );
+      if (!reservation.allowed) {
+        const sym = targetCurr === 'USD' ? '$' : '₺';
+        setSyncFeedback({
+          message: isTr
+            ? `Çekim reddedildi: bekleyen çekim rezervi (${sym}${reservation.pendingWithdrawalAmount.toFixed(2)}) sonrası kullanılabilir bakiye ${sym}${reservation.availableCash.toFixed(2)}.`
+            : `Withdrawal blocked: only ${sym}${reservation.availableCash.toFixed(2)} ${targetCurr} available (${sym}${reservation.pendingWithdrawalAmount.toFixed(2)} reserved pending confirmation).`,
+          type: 'error',
+        });
+        return;
+      }
+
+      const clientOrderId = generateClientOrderId();
+      const body = {
+        transferType: 'WITHDRAWAL' as const,
+        amount: newTransfer.amount,
+        currency: targetCurr,
+        transferDate: newTransfer.transferDate,
+        notes: newTransfer.notes,
+      };
+      addPendingWithdrawal({
+        clientOrderId,
+        userId: user.id,
+        transfer: body,
+      });
+
+      const result = await executePortfolioMutation({
+        type: 'WITHDRAW',
+        clientOrderId,
+        body,
+        optimisticRollback: () => removePendingWithdrawal(clientOrderId),
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `Sunucu çekimi reddetti (${reason}). Çekim rezervasyonu geri alındı.`
+            : `Withdrawal rejected by server (${reason}). Reservation rolled back.`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? 'Çekim yerel olarak kuyruğa alındı; sunucu onaylayana kadar onaylı bakiye değişmez.'
+            : 'Withdrawal queued locally — confirmed balance updates after server confirmation.',
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr ? 'Çekim sunucu tarafından onaylandı.' : 'Withdrawal confirmed by server.',
+          type: 'success',
+        });
+      }
+      return;
+    }
+
     const prevTransfers = [...transfers];
     const updatedTrans = [newTransfer, ...transfers];
     setTransfers(updatedTrans);
@@ -3452,6 +3525,40 @@ export default function Home() {
           notes: String(body.notes || ''),
         },
       });
+    } else if (failedTarget?.type === 'WITHDRAW' && !isDemoMode && user) {
+      const body = (failedTarget.body || {}) as Record<string, unknown>;
+      const targetCurr = String(body.currency || 'TRY').toUpperCase() === 'USD' ? 'USD' : 'TRY';
+      const requestedAmount = Number(body.amount);
+      const confirmedCashForCurrency = targetCurr === 'USD' ? cashBalanceUSD : cashBalance;
+      const reservation = canReserveWithdrawal(
+        user.id,
+        targetCurr,
+        requestedAmount,
+        confirmedCashForCurrency,
+        { excludeClientOrderId: failedTarget.clientOrderId }
+      );
+      if (!reservation.allowed) {
+        const isTr = language === 'tr';
+        const sym = targetCurr === 'USD' ? '$' : '₺';
+        setSyncFeedback({
+          message: isTr
+            ? `Çekim tekrarı reddedildi: kullanılabilir bakiye ${sym}${reservation.availableCash.toFixed(2)}.`
+            : `Cannot retry withdrawal of ${sym}${requestedAmount}: only ${sym}${reservation.availableCash.toFixed(2)} available.`,
+          type: 'error',
+        });
+        return;
+      }
+      addPendingWithdrawal({
+        clientOrderId: failedTarget.clientOrderId,
+        userId: user.id,
+        transfer: {
+          transferType: 'WITHDRAWAL',
+          amount: requestedAmount,
+          currency: targetCurr,
+          transferDate: String(body.transferDate || new Date().toISOString().slice(0, 10)),
+          notes: String(body.notes || ''),
+        },
+      });
     }
     retryPortfolioMutation(mutation.clientOrderId);
   };
@@ -3459,6 +3566,7 @@ export default function Home() {
   const handleDiscardFailedMutation = (clientOrderId: string) => {
     discardPortfolioMutation(clientOrderId);
     removePendingDeposit(clientOrderId);
+    removePendingWithdrawal(clientOrderId);
     removePendingBuy(clientOrderId);
     removePendingSell(clientOrderId);
     removePendingDelete(clientOrderId);
@@ -3472,6 +3580,7 @@ export default function Home() {
     const failedIds = portfolioFailedActions.map((a) => a.clientOrderId);
     removePendingDeposits(failedIds);
     failedIds.forEach((id) => {
+      removePendingWithdrawal(id);
       removePendingBuy(id);
       removePendingSell(id);
       removePendingDelete(id);
@@ -5369,6 +5478,7 @@ export default function Home() {
             offlineQueueCount={portfolioOfflineQueueCount}
             mutationStatus={portfolioMutationStatus}
             pendingDeposits={pendingDeposits}
+            pendingWithdrawals={pendingWithdrawals}
             pendingBuys={pendingBuys}
             pendingSells={pendingSells}
             pendingDeletes={pendingDeletes}

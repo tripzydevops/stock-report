@@ -30,6 +30,7 @@ import { deriveDividendsFromPortfolio } from '../lib/dividendForecastMath';
 import Pagination from './Pagination';
 import { PortfolioMutation, PortfolioActionStatus } from '../types/portfolioMutation';
 import type { PendingDepositEntry } from '../lib/pendingDeposits';
+import type { PendingWithdrawalEntry } from '../lib/pendingWithdrawals';
 import type { PendingBuyEntry } from '../lib/pendingBuys';
 import type { PendingSellEntry } from '../lib/pendingSells';
 import type { PendingDeletePosition } from '../lib/pendingDeletes';
@@ -67,6 +68,7 @@ interface PortfolioViewProps {
   offlineQueueCount?: number;
   mutationStatus?: PortfolioActionStatus;
   pendingDeposits?: PendingDepositEntry[];
+  pendingWithdrawals?: PendingWithdrawalEntry[];
   pendingBuys?: PendingBuyEntry[];
   pendingSells?: PendingSellEntry[];
   pendingDeletes?: PendingDeletePosition[];
@@ -158,6 +160,7 @@ export default function PortfolioView({
   offlineQueueCount = 0,
   mutationStatus,
   pendingDeposits = [],
+  pendingWithdrawals = [],
   pendingBuys = [],
   pendingSells = [],
   pendingDeletes = [],
@@ -815,6 +818,11 @@ export default function PortfolioView({
     [pendingDeposits, transferFilterType]
   );
 
+  const visiblePendingWithdrawals = React.useMemo(
+    () => (pendingWithdrawals || []).filter(() => transferFilterType === 'ALL' || transferFilterType === 'WITHDRAWAL'),
+    [pendingWithdrawals, transferFilterType]
+  );
+
   const renderPendingDepositBadge = (p: PendingDepositEntry) => {
     const rejected = p.status === 'REJECTED';
     const label = rejected
@@ -863,6 +871,7 @@ export default function PortfolioView({
       {(() => {
         const totalPendingActions =
           (pendingDeposits?.length || 0) +
+          (pendingWithdrawals?.length || 0) +
           (pendingBuys?.length || 0) +
           (pendingSells?.length || 0) +
           (pendingDeletes?.length || 0);
@@ -1040,6 +1049,20 @@ export default function PortfolioView({
                     <div key={d.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
                       <span className="font-mono font-bold">{formatCurr(d.transfer.amount, d.transfer.currency)}</span>
                       <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{d.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(pendingWithdrawals?.length || 0) > 0 && (
+                <div data-testid="drawer-pending-withdrawals" className="space-y-1">
+                  <div className="font-bold text-amber-800 dark:text-amber-300">
+                    {language === 'tr' ? `Nakit Çekimleri (${pendingWithdrawals.length})` : `Withdrawals (${pendingWithdrawals.length})`}
+                  </div>
+                  {pendingWithdrawals.map((w) => (
+                    <div key={w.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
+                      <span className="font-mono font-bold">-{formatCurr(w.transfer.amount, w.transfer.currency)}</span>
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{w.status}</span>
                     </div>
                   ))}
                 </div>
@@ -3821,7 +3844,32 @@ export default function PortfolioView({
                   </div>
                 </div>
               ))}
-              {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 ? (
+              {visiblePendingWithdrawals.map((w) => (
+                <div
+                  key={`pending-w-${w.clientOrderId}`}
+                  id={`pending-withdrawal-m-${w.clientOrderId}`}
+                  data-testid={`pending-withdrawal-card-${w.clientOrderId}`}
+                  data-status={w.status}
+                  className="rounded-xl p-3 border space-y-1.5 bg-amber-50/70 dark:bg-amber-950/20 border-amber-300/70 dark:border-amber-800/60"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-400">
+                      ↑ ÇIKIŞ (Withdrawal)
+                    </span>
+                    <span className="font-black text-sm text-gray-500 dark:text-gray-400 italic">
+                      -{w.transfer.currency === 'USD' ? '$' : '₺'}{w.transfer.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    ⏳ {language === 'tr' ? 'Sunucu onayı bekleniyor (Rezerve)' : 'Pending server confirmation (Reserved)'}
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-gray-500">
+                    <span>{w.transfer.notes || (language === 'tr' ? 'Kasa çekimi' : 'Capital withdrawal')}</span>
+                    <span className="font-mono text-[11px]">{w.transfer.transferDate}</span>
+                  </div>
+                </div>
+              ))}
+              {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 && visiblePendingWithdrawals.length === 0 ? (
                 <div className="py-6 text-center text-gray-500 text-xs">
                   {language === 'tr' ? 'Filtreye uygun transfer kaydı bulunamadı.' : 'No transfers recorded yet.'}
                 </div>
@@ -3888,7 +3936,34 @@ export default function PortfolioView({
                       <td className="px-5 py-3.5 text-right whitespace-nowrap font-mono text-xs">{p.transfer.transferDate}</td>
                     </tr>
                   ))}
-                  {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 ? (
+                  {visiblePendingWithdrawals.map((w) => (
+                    <tr
+                      key={`pending-w-${w.clientOrderId}`}
+                      id={`pending-withdrawal-${w.clientOrderId}`}
+                      data-testid={`pending-withdrawal-row-${w.clientOrderId}`}
+                      data-status={w.status}
+                      className="bg-amber-50/60 dark:bg-amber-950/20"
+                    >
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <div className="flex flex-col gap-1">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-400 w-fit">
+                            ↑ ÇIKIŞ (Withdrawal)
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold w-fit bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                            ⏳ {language === 'tr' ? 'Sunucu onayı bekleniyor' : 'Pending server confirmation'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-black text-gray-500 dark:text-gray-400 whitespace-nowrap italic">
+                        -{w.transfer.currency === 'USD' ? '$' : '₺'}{w.transfer.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-gray-600 dark:text-gray-300">
+                        {w.transfer.notes || (language === 'tr' ? 'Kasa çekimi' : 'Capital withdrawal')}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap font-mono text-xs">{w.transfer.transferDate}</td>
+                    </tr>
+                  ))}
+                  {filteredTransfers.length === 0 && visiblePendingDeposits.length === 0 && visiblePendingWithdrawals.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="px-5 py-6 text-center text-gray-500">
                         {language === 'tr' ? 'Filtreye uygun transfer kaydı bulunamadı.' : 'No transfers recorded yet.'}
@@ -4311,6 +4386,7 @@ export default function PortfolioView({
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
+                    data-testid="transfer-type-deposit"
                     onClick={() => setModalTransferType('DEPOSIT')}
                     className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
                       modalTransferType === 'DEPOSIT'
@@ -4322,6 +4398,7 @@ export default function PortfolioView({
                   </button>
                   <button
                     type="button"
+                    data-testid="transfer-type-withdrawal"
                     onClick={() => setModalTransferType('WITHDRAWAL')}
                     className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
                       modalTransferType === 'WITHDRAWAL'
@@ -4421,6 +4498,53 @@ export default function PortfolioView({
                   className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+
+              {modalTransferType === 'WITHDRAWAL' && (() => {
+                const confirmedModalCash = Number(modalCurrency === 'USD' ? cashBalanceUSD : cashBalanceTRY) || 0;
+                const reservedModalCash = (pendingWithdrawals || [])
+                  .filter(
+                    (w) =>
+                      w.status === 'PENDING_SERVER_CONFIRMATION' &&
+                      (w.transfer?.currency || 'TRY').toUpperCase() === modalCurrency
+                  )
+                  .reduce((sum, w) => sum + (Number(w.transfer?.amount) || 0), 0);
+                const availModalCash = Math.max(0, Number((confirmedModalCash - reservedModalCash).toFixed(2)));
+                const parsedWithdrawAmt = parseFloat(modalAmount) || 0;
+                const sym = modalCurrency === 'USD' ? '$' : '₺';
+                return (
+                  <div className="space-y-2">
+                    <div
+                      data-testid="withdrawal-reservation-banner"
+                      className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"
+                    >
+                      <div className="flex items-center justify-between font-bold">
+                        <span>⏳ {language === 'tr' ? 'Çekilebilir Bakiye' : 'Withdrawable Cash'}</span>
+                        <span data-testid="withdrawal-available-cash" className="font-mono font-black">
+                          {sym}{availModalCash.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      {reservedModalCash > 0 && (
+                        <div className="text-[11px] opacity-90 mt-0.5">
+                          {language === 'tr'
+                            ? `Onaylı: ${sym}${confirmedModalCash.toFixed(2)} · Rezerve bekleyen: ${sym}${reservedModalCash.toFixed(2)}`
+                            : `Confirmed: ${sym}${confirmedModalCash.toFixed(2)} · Reserved pending: ${sym}${reservedModalCash.toFixed(2)}`}
+                        </div>
+                      )}
+                    </div>
+                    {parsedWithdrawAmt > availModalCash + 1e-6 && (
+                      <div
+                        data-testid="withdrawal-insolvency-warning"
+                        className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
+                      >
+                        ⚠️{' '}
+                        {language === 'tr'
+                          ? `Çekim tutarı çekilebilir bakiyeyi (${sym}${availModalCash.toFixed(2)}) aşıyor.`
+                          : `Requested withdrawal exceeds available cash (${sym}${availModalCash.toFixed(2)}).`}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="flex gap-2 pt-2">
                 <button

@@ -1,0 +1,75 @@
+name: Dividend Sync & Operational Monitor
+
+on:
+  schedule:
+    # Twice daily Mon-Fri (07:00 UTC = 10:00 TRT BIST open; 16:00 UTC = 19:00 TRT post-BIST/US session)
+    - cron: '0 7 * * 1-5'
+    - cron: '0 16 * * 1-5'
+  workflow_dispatch:
+
+concurrency:
+  group: dividend-sync-monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dividend-sync-and-monitor:
+    name: Scrape, Verify & Monitor BIST/US Dividends
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright Browsers
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Chromium for BIST Scraper
+        working-directory: frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install chromium --with-deps
+          else
+            npx playwright install-deps chromium
+          fi
+
+      - name: Run BIST Playwright Scraper & Record Telemetry
+        working-directory: frontend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: node scripts/scrape_bist_dividends_playwright.mjs
+
+      - name: Run Live Scraper Smoke Guard
+        working-directory: frontend
+        run: node scripts/smoke_live_scraper.mjs
+
+      - name: Evaluate Operational Sync Health
+        if: always()
+        working-directory: frontend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: node scripts/check_dividend_monitor.mjs
