@@ -935,6 +935,14 @@ ${cleanSym} is a designated long-term dividend compounder (Current: ${curr}${ass
                       {language === 'tr' ? 'Stop Mesafesi:' : 'Stop Dist:'} <strong className="text-gray-900 dark:text-gray-200">-%{stopDist}%</strong>
                     </span>
                   )}
+                  {entry > 0 && stop > 0 && target1 > entry && entry > stop && (
+                    <span>
+                      {language === 'tr' ? 'Risk/Ödül:' : 'Risk/Reward:'}{' '}
+                      <strong className="text-emerald-600 dark:text-emerald-400">
+                        1R : {((target1 - entry) / (entry - stop)).toFixed(2)}R
+                      </strong>
+                    </span>
+                  )}
                   {riskData?.atr_14 && (
                     <span>
                       ATR(14): <strong className="text-gray-900 dark:text-gray-200">{curr}{Number(riskData.atr_14).toFixed(2)}</strong>
@@ -996,7 +1004,9 @@ ${cleanSym} is a designated long-term dividend compounder (Current: ${curr}${ass
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-center">
                     <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
-                      <span className="text-[10px] text-amber-700 dark:text-amber-300 uppercase font-bold">⚡ 1. Personal TP (%3-4)</span>
+                      <span className="text-[10px] text-amber-700 dark:text-amber-300 uppercase font-bold">
+                        {language === 'tr' ? '⚡ 1. T0 Kâr (%3-4)' : '⚡ 1. T0 Personal TP (%3-4)'}
+                      </span>
                       <p className="font-bold text-amber-700 dark:text-amber-300 mt-0.5">{curr}{target0.toFixed(2)}</p>
                       <span className="text-[10px] text-gray-500 dark:text-gray-400 block mt-0.5">Quick turnover (1-3 sessions)</span>
                     </div>

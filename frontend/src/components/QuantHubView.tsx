@@ -485,7 +485,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
         <div className="bg-gradient-to-br from-amber-500/10 via-blue-500/5 to-purple-500/10 border-2 border-amber-500/30 dark:border-amber-400/20 rounded-2xl p-5 shadow-lg relative">
           <button
             onClick={() => setShowGuide(false)}
-            className="absolute top-4 right-4 text-xs font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-white cursor-pointer px-2 py-1 rounded-md bg-white/60 dark:bg-gray-800"
+            className="absolute top-4 right-4 text-xs font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-white cursor-pointer px-2 py-1 rounded-md bg-white/60 dark:bg-[#0F1624]"
           >
             ✕ Kapat
           </button>
@@ -504,7 +504,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             {/* Guide Card 1 */}
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-amber-200 dark:border-amber-800/50 shadow-sm flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#0F1624] p-4 rounded-xl border border-amber-200 dark:border-amber-800/50 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 font-black text-amber-700 dark:text-amber-400 mb-1.5">
                   <span className="text-base">📈</span>
@@ -520,7 +520,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
             </div>
 
             {/* Guide Card 2 */}
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-blue-200 dark:border-blue-800/50 shadow-sm flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#0F1624] p-4 rounded-xl border border-blue-200 dark:border-blue-800/50 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 font-black text-blue-700 dark:text-blue-400 mb-1.5">
                   <span className="text-base">📊</span>
@@ -536,7 +536,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
             </div>
 
             {/* Guide Card 3 */}
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-purple-200 dark:border-purple-800/50 shadow-sm flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#0F1624] p-4 rounded-xl border border-purple-200 dark:border-purple-800/50 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 font-black text-purple-700 dark:text-purple-400 mb-1.5">
                   <span className="text-base">⚖️</span>
@@ -556,8 +556,8 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
       {/* GLOSSARY MODAL */}
       {showGlossary && (
-        <div className="bg-white dark:bg-gray-800 border-2 border-indigo-500/40 rounded-2xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-700">
+        <div className="bg-white dark:bg-[#0F1624] border-2 border-indigo-500/40 rounded-2xl p-5 shadow-xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#1E293B]">
             <h4 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
               <span>📚</span>
               <span>Terimler Sözlüğü: Basit Halk Diliyle Kantitatif Terimler</span>
@@ -571,7 +571,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="p-3 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B]">
               <strong className="text-indigo-600 dark:text-indigo-400 block mb-1">
                 Z-Skoru ve Standart Sapma (σ - Sigma):
               </strong>
@@ -583,7 +583,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               </p>
             </div>
 
-            <div className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="p-3 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B]">
               <strong className="text-indigo-600 dark:text-indigo-400 block mb-1">
                 Yarı-Ömür (Half-Life - Gün):
               </strong>
@@ -592,7 +592,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               </p>
             </div>
 
-            <div className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="p-3 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B]">
               <strong className="text-indigo-600 dark:text-indigo-400 block mb-1">
                 Korelasyon (r Katsayısı):
               </strong>
@@ -601,7 +601,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               </p>
             </div>
 
-            <div className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="p-3 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B]">
               <strong className="text-indigo-600 dark:text-indigo-400 block mb-1">
                 # Dilim (Percentile Rank - Desil):
               </strong>
@@ -628,7 +628,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                   : 'Market-neutral arbitrage: when pair ratio deviates, execute opposing legs to profit from mean reversion.'}
               </p>
             </div>
-            <div className="text-xs font-mono text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700">
+            <div className="text-xs font-mono text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-[#0F1624] px-3 py-1.5 rounded-lg border border-gray-200 dark:border-[#1E293B]">
               {language === 'tr' ? 'Pencere: 60 Günlük Hareketli Rasyo' : 'Lookback: 60-Day Rolling Ratio'}
             </div>
           </div>
@@ -641,7 +641,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
           </div>
 
           {/* Pairs Filter & Search Toolbar */}
-          <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 bg-white dark:bg-gray-800 p-3 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xs">
+          <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 bg-white dark:bg-[#0F1624] p-3 rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-2xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {([
                 { id: 'ALL', tr: `Tümü (${pairs.length})`, en: `All (${pairs.length})` },
@@ -671,7 +671,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               value={pairSearch}
               onChange={(e) => setPairSearch(e.target.value)}
               placeholder={language === 'tr' ? 'Çift veya sektör ara (AKBNK)...' : 'Search pair or sector...'}
-              className="w-full sm:w-56 px-3 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full sm:w-56 px-3 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-[#0A0F1A] border border-gray-200 dark:border-[#1E293B] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -705,12 +705,12 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               return (
                 <div
                   key={p.pair_id}
-                  className={`bg-white dark:bg-gray-800 rounded-2xl p-5 border shadow-md transition-all hover:shadow-lg flex flex-col justify-between ${
+                  className={`bg-white dark:bg-[#0F1624] rounded-2xl p-5 border shadow-md transition-all hover:shadow-lg flex flex-col justify-between ${
                     isLongA || isShortA
                       ? 'border-emerald-500/60 ring-2 ring-emerald-500/20'
                       : isWatch
                       ? 'border-amber-500/40'
-                      : 'border-gray-200 dark:border-gray-700'
+                      : 'border-gray-200 dark:border-[#1E293B]'
                   }`}
                 >
                   <div>
@@ -735,7 +735,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                             ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 animate-pulse'
                             : isWatch
                             ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-                            : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            : 'bg-slate-50 dark:bg-[#0A0F1A] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-[#1E293B]'
                         }`}
                       >
                         {p.action}
@@ -747,10 +747,10 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                     </p>
 
                     {/* Z-SCORE SPREAD GAUGE BAR */}
-                    <div className="mb-4 bg-gray-50 dark:bg-gray-900/60 p-3 rounded-xl border border-gray-100 dark:border-gray-700">
+                    <div className="mb-4 bg-gray-50 dark:bg-[#0A0F1A]/60 p-3 rounded-xl border border-gray-100 dark:border-[#1E293B]">
                       <div className="flex justify-between text-[11px] font-mono text-gray-500 dark:text-gray-400 mb-1.5">
                         <span className="text-emerald-600 font-bold">-2.0σ (Al {p.leg_a})</span>
-                        <span className="font-bold text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-800 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700">
+                        <span className="font-bold text-gray-800 dark:text-gray-200 bg-white dark:bg-[#0F1624] px-2 py-0.5 rounded border border-gray-200 dark:border-[#1E293B]">
                           Mevcut Makas: {p.z_score >= 0 ? '+' : ''}{p.z_score.toFixed(2)}σ
                         </span>
                         <span className="text-rose-600 font-bold">+2.0σ (Al {p.leg_b})</span>
@@ -773,7 +773,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                     </div>
 
                     {/* Price & Ratio Breakdown */}
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono py-2 bg-gray-50/50 dark:bg-gray-900/30 rounded-xl mb-3">
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono py-2 bg-gray-50/50 dark:bg-[#0A0F1A]/30 rounded-xl mb-3">
                       <div>
                         <span className="text-[10px] text-gray-500 block">{p.leg_a} Fiyat</span>
                         <span className="font-bold text-gray-900 dark:text-white">₺{p.current_price_a.toFixed(2)}</span>
@@ -807,7 +807,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-gray-100 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="pt-3 border-t border-gray-100 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
                       <span>⏱️ Kapanma Süresi:</span>
                       <strong className="text-gray-900 dark:text-white font-mono">~{p.half_life_days} gün</strong>
@@ -837,7 +837,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
       {/* SUB-TAB 2: CROSS-SECTIONAL FACTOR RANKING */}
       {activeSubTab === 'factors' && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-lg space-y-4">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] p-5 shadow-lg space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
@@ -858,7 +858,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
           </div>
 
           {/* Quick Decision Actionable Box */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B] text-xs">
             <div className="flex items-start gap-2">
               <span className="text-base">🟢</span>
               <div>
@@ -957,7 +957,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 placeholder={language === 'tr' ? '🔍 Sembol Ara (THYAO, SASA, ODINE...)' : '🔍 Search Symbol...'}
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                className="w-full sm:w-64 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full sm:w-64 bg-gray-50 dark:bg-[#0A0F1A] border border-gray-300 dark:border-[#1E293B] rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               {searchQuery && (
                 <button
@@ -1014,7 +1014,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 dark:bg-gray-900/60 text-gray-600 dark:text-gray-300 font-mono uppercase border-b border-gray-200 dark:border-gray-700">
+              <thead className="bg-gray-50 dark:bg-[#0A0F1A]/60 text-gray-600 dark:text-gray-300 font-mono uppercase border-b border-gray-200 dark:border-[#1E293B]">
                 <tr>
                   <th
                     className="py-3 px-3 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
@@ -1055,7 +1055,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                   <th className="py-3 px-3">Kurumsal Faktör Sınıfı</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60 font-mono">
+              <tbody className="divide-y divide-gray-100 dark:divide-[#1E293B]/60 font-mono">
                 {paginatedFactors.map((item, idx) => {
                   const isTopDecile = item.percentile_rank >= 90;
                   const isBottom = item.percentile_rank <= 20;
@@ -1064,7 +1064,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                   return (
                     <tr
                       key={item.symbol}
-                      className={`hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors ${
+                      className={`hover:bg-gray-50 dark:hover:bg-[#162238]/40 transition-colors ${
                         isTopDecile ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                       }`}
                     >
@@ -1109,7 +1109,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                               ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                               : isBottom
                               ? 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
-                              : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
+                              : 'bg-gray-100 dark:bg-[#0F1624] text-gray-700 dark:text-gray-300'
                           }`}
                         >
                           {item.factor_tier}
@@ -1123,7 +1123,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
           </div>
 
           {/* PAGINATION CONTROLS */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-gray-700 text-xs">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-[#1E293B] text-xs">
             <div className="text-gray-500 dark:text-gray-400">
               Gösterilen: <strong>{paginatedFactors.length}</strong> / Toplam: <strong>{filteredFactors.length}</strong> Hisse (Evren: {factors.length})
             </div>
@@ -1134,7 +1134,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 <select
                   value={pageSize}
                   onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-                  className="bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-gray-800 dark:text-gray-200"
+                  className="bg-gray-50 dark:bg-[#0A0F1A] border border-gray-300 dark:border-[#1E293B] rounded-lg px-2 py-1 text-xs font-mono font-bold text-gray-800 dark:text-gray-200"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -1171,7 +1171,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
       {/* SUB-TAB 3: INSTITUTIONAL POSITION SIZING LAB */}
       {activeSubTab === 'sizing' && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 shadow-lg space-y-6">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] p-6 shadow-lg space-y-6">
           <div>
             <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
               <span>⚖️</span>
@@ -1194,7 +1194,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 p-4 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200 dark:border-gray-700">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 p-4 bg-gray-50 dark:bg-[#0A0F1A]/60 rounded-xl border border-gray-200 dark:border-[#1E293B]">
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">
                 {language === 'tr' ? 'Giriş Fiyatı (₺)' : 'Entry Price (₺)'}
@@ -1203,7 +1203,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 type="number"
                 value={entryPrice}
                 onChange={(e) => setEntryPrice(Math.max(1, Number(e.target.value)))}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
+                className="w-full bg-white dark:bg-[#0F1624] border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
               />
             </div>
             <div>
@@ -1214,7 +1214,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 type="number"
                 value={stopLoss}
                 onChange={(e) => setStopLoss(Math.max(0.1, Number(e.target.value)))}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
+                className="w-full bg-white dark:bg-[#0F1624] border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
               />
             </div>
             <div>
@@ -1225,7 +1225,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 type="number"
                 value={riskBudget}
                 onChange={(e) => setRiskBudget(Math.max(10, Number(e.target.value)))}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
+                className="w-full bg-white dark:bg-[#0F1624] border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
               />
             </div>
             <div>
@@ -1236,7 +1236,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 type="number"
                 value={fixedCapital}
                 onChange={(e) => setFixedCapital(Math.max(100, Number(e.target.value)))}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
+                className="w-full bg-white dark:bg-[#0F1624] border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
               />
             </div>
             <div>
@@ -1264,7 +1264,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                   setAccountSize(Math.max(100, Number(e.target.value)));
                   setIsAccountSizeManuallyEdited(true);
                 }}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
+                className="w-full bg-white dark:bg-[#0F1624] border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-gray-900 dark:text-white"
               />
             </div>
           </div>
@@ -1277,7 +1277,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Box 1 */}
-            <div className="bg-gray-50 dark:bg-gray-900 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 flex flex-col justify-between">
+            <div className="bg-gray-50 dark:bg-[#0A0F1A] rounded-2xl p-5 border border-gray-200 dark:border-[#1E293B] flex flex-col justify-between">
               <div>
                 <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block mb-1">
                   Bireysel Yaklaşım (Amatör)
@@ -1290,15 +1290,15 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 </p>
 
                 <div className="mt-5 space-y-2.5 font-mono text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Alınacak Lot:</span>
                     <strong className="text-gray-900 dark:text-white">{retailShares} Adet</strong>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Pozisyon Tutarı:</span>
                     <strong className="text-gray-900 dark:text-white">₺{retailPositionVal}</strong>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Stop Olursa Zarar:</span>
                     <strong className="text-rose-600 font-bold">₺{retailEffectiveRisk}</strong>
                   </div>
@@ -1345,7 +1345,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
             </div>
 
             {/* Box 3 */}
-            <div className="bg-gray-50 dark:bg-gray-900 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 flex flex-col justify-between">
+            <div className="bg-gray-50 dark:bg-[#0A0F1A] rounded-2xl p-5 border border-gray-200 dark:border-[#1E293B] flex flex-col justify-between">
               <div>
                 <span className="text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider block mb-1">
                   AQR Volatilite Hedefleme
@@ -1358,15 +1358,15 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
                 </p>
 
                 <div className="mt-5 space-y-2.5 font-mono text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Portföy Ağırlığı:</span>
                     <strong className="text-purple-600 dark:text-purple-400">%{(targetVolWeight * 100).toFixed(1)}</strong>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Pozisyon Tutarı:</span>
                     <strong className="text-gray-900 dark:text-white">₺{volPositionVal}</strong>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-gray-800">
+                  <div className="flex justify-between py-1.5 border-b border-gray-200 dark:border-[#1E293B]">
                     <span className="text-gray-500">Alınacak Lot:</span>
                     <strong className="text-gray-900 dark:text-white">{volShares} Adet</strong>
                   </div>

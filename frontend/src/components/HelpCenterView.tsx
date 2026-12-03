@@ -295,7 +295,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={language === 'tr' ? 'Örn: Kademeli Alım, Posizyon Hesapla, YZ Analiz, Temettü...' : 'Search: DCA, Position Calculator, AI Blueprint, Dividends...'}
-                className="w-full pl-11 pr-10 py-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm font-semibold shadow-lg focus:outline-none focus:ring-4 focus:ring-white/30 transition-all border border-white/20"
+                className="w-full pl-11 pr-10 py-3.5 rounded-2xl bg-white/95 dark:bg-[#0A0F1A]/95 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm font-semibold shadow-lg focus:outline-none focus:ring-4 focus:ring-white/30 transition-all border border-white/20"
               />
               {searchQuery && (
                 <button
@@ -323,7 +323,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shadow-xs active:scale-95 ${
                 isSelected
                   ? 'bg-blue-600 text-white shadow-blue-500/30 ring-2 ring-blue-400/30'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
+                  : 'bg-white dark:bg-[#0A0F1A] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
               }`}
             >
               <span>{cat.icon}</span>
@@ -355,7 +355,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/50 border border-slate-200/70 dark:border-[#1E293B]/60 space-y-2">
             <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-blue-500/30">
               1
             </div>
@@ -376,7 +376,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </button>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/50 border border-slate-200/70 dark:border-[#1E293B]/60 space-y-2">
             <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-emerald-500/30">
               2
             </div>
@@ -397,7 +397,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </button>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/50 border border-slate-200/70 dark:border-[#1E293B]/60 space-y-2">
             <div className="w-8 h-8 rounded-xl bg-purple-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-purple-500/30">
               3
             </div>
@@ -597,7 +597,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs">✓</span>
                   <span className="font-bold text-slate-900 dark:text-white">
@@ -611,7 +611,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs">🎯</span>
                   <span className="font-bold text-slate-900 dark:text-white">
@@ -625,7 +625,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-xs">🛡️</span>
                   <span className="font-bold text-slate-900 dark:text-white">
@@ -700,28 +700,28 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="font-bold text-blue-600 dark:text-blue-400">1. Hızlı Bakış (Brief)</div>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr' ? 'Giriş, stop, hedefler, 10-yıldızlı güven skoru ve çok günlük kurumsal akümülasyon durumu.' : 'Entry, stop, targets, 10-star setup score, and multi-day accumulation badge.'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="font-bold text-emerald-600 dark:text-emerald-400">2. YZ Kurulumu & Planı</div>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr' ? 'Onaylanan teknik tetikleyiciler listesi, tezi bozan geçersizlik kuralı ve kademeli kâr alma adımları.' : 'Itemized technical trigger checklist, invalidation rule, and multi-tier scale-out steps.'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="font-bold text-purple-600 dark:text-purple-400">3. KAP & Piyasa Bağlamı</div>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr' ? 'Hisseyle ilgili son KAP bildirimleri, endeks trend rejimi (Bullish/Bearish) ve XU100/SPY göreceli gücü.' : 'Recent KAP company filings, index regime status (Bullish/Bearish), and relative strength.'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="font-bold text-amber-600 dark:text-amber-400">4. AI Asistanı (Gemini)</div>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr' ? 'Hisseye özel doğal dilde senaryo soruları sorabileceğiniz interaktif yapay zeka danışmanı.' : 'Conversational agent powered by Gemini for scenario analysis and custom risk queries.'}
@@ -748,7 +748,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-emerald-600 dark:text-emerald-400">1. Kademe: %50 Kâr Al (Hedef 1)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold">+6% – +12%</span>
@@ -760,7 +760,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-blue-600 dark:text-blue-400">2. Başabaş Kalkanı (Breakeven Shield)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold">Free Trade</span>
@@ -772,7 +772,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-purple-600 dark:text-purple-400">3. Kademe: Trend Koşucusu (Hedef 2)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold">+18% – +30%</span>
@@ -848,7 +848,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-2">
                 <span className="font-bold text-rose-600 dark:text-rose-400 block">Senaryo A: Hisseyi Temettüye Taşımak</span>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr'
@@ -857,7 +857,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-2">
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 block">Senaryo B: Dağıtım Öncesi Satıp Sonrası Geri Almak</span>
                 <p className="text-slate-600 dark:text-slate-400">
                   {language === 'tr'
@@ -910,25 +910,25 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 block">🟢 Açılış Gap Oranı</span>
                 <span className="text-slate-500">Pozitif açılış boşluğu (%0.5 – %2.5) kurumsal alıcı iştahını doğrular.</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-bold text-amber-600 dark:text-amber-400 block">🔥 Hacim Çarpanı &ge; 1.5x</span>
                 <span className="text-slate-500">İlk 15 dakikalık hacmin 20 günlük seans açılış ortalamasını katlaması.</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-bold text-blue-600 dark:text-blue-400 block">⚡ 15D Zirve Kırılımı</span>
                 <span className="text-slate-500">10:15 tavanının üzerinde kalıcı mum kapanışı yukarı yönü garantiler.</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-bold text-indigo-600 dark:text-indigo-400 block">💼 Portföyüm Filtresi</span>
                 <span className="text-slate-500">Kendi elinizdeki hisselerden kaçının seans açılışında kırdığını tek tıkla süzün.</span>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] text-xs space-y-2">
               <span className="font-bold text-slate-900 dark:text-white block">
                 {language === 'tr' ? 'Portföy Kartlarında Anlık 10:00 Açılış Rozetleri:' : 'Real-Time 10:00 AM Opening Badges on Portfolio Cards:'}
               </span>
@@ -958,15 +958,15 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 block">💎 Pay Geri Alımları (Buybacks)</span>
                 <p className="text-slate-500">Şirket yönetiminin hisseyi ucuz bulup kendi hisselerini piyasadan toplaması en güçlü pozitif taban desteğidir.</p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <span className="font-bold text-blue-600 dark:text-blue-400 block">🏗️ Yeni İş İlişkileri & İhaleler</span>
                 <p className="text-slate-500">Ciroya ve net kâra doğrudan katkı sağlayan yüksek tutarlı yurt içi ve yurt dışı sözleşme onayları.</p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <span className="font-bold text-purple-600 dark:text-purple-400 block">🧠 pgvector Semantik Tarama</span>
                 <p className="text-slate-500">Tam kelime eşleşmesi aramadan "fabrika kapasite artışı" veya "ihale" yazdığınızda anlamsal olarak ilgili tüm bildirimleri getirir.</p>
               </div>
@@ -987,15 +987,15 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B]">
                 <span className="font-bold text-slate-900 dark:text-white block mb-1">Tranche 1: %33</span>
                 <span className="text-slate-500">İlk sinyal teyidinde pozisyon açma</span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B]">
                 <span className="font-bold text-slate-900 dark:text-white block mb-1">Tranche 2: %33</span>
                 <span className="text-slate-500">Destek testinde maliyet düşürme</span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B]">
                 <span className="font-bold text-slate-900 dark:text-white block mb-1">Tranche 3: %34</span>
                 <span className="text-slate-500">Aşırı iskontolu dip dönüşünde alım</span>
               </div>
@@ -1074,8 +1074,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-2">
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E293B] pb-2">
                   <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
                     <span>🇹🇷</span>
                     <span>Borsa İstanbul (BIST 100) — En İyi Stratejiler</span>
@@ -1085,7 +1085,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                   </span>
                 </div>
                 <div className="space-y-2">
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">🚀 Momentum Breakout</span>
                       <span className="text-[11px] text-slate-500">20 Günlük Zirve Kırılımı + Hacim</span>
@@ -1096,7 +1096,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">🛡️ Trend Pullback Reclaim</span>
                       <span className="text-[11px] text-slate-500">Düzeltme & EMA20 Geri Kazanımı</span>
@@ -1107,7 +1107,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">⚓ Anchored VWAP Bounce</span>
                       <span className="text-[11px] text-slate-500">60G Kurumsal Dip Testi</span>
@@ -1118,7 +1118,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">⚡ High Tight Flag (HTF)</span>
                       <span className="text-[11px] text-slate-500">+%60+ Yükseliş Sonrası Dar Bayrak</span>
@@ -1131,8 +1131,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-2">
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F1624]/60 border border-slate-200 dark:border-[#1E293B] space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E293B] pb-2">
                   <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
                     <span>🇺🇸</span>
                     <span>ABD Borsaları (Midas / US) — En İyi Stratejiler</span>
@@ -1142,7 +1142,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                   </span>
                 </div>
                 <div className="space-y-2">
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">🛡️ Trend Pullback Reclaim</span>
                       <span className="text-[11px] text-slate-500">ABD'nin #1 Numaralı Trend Motoru</span>
@@ -1153,7 +1153,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">🪤 Liquidity Sweep Reclaim</span>
                       <span className="text-[11px] text-slate-500">20G Stop Avı & Kurumsal Emilim</span>
@@ -1164,7 +1164,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">🎯 Connors RSI-2 Rebound</span>
                       <span className="text-[11px] text-slate-500">Stage-2'de Panik Dip Dönüşü (RSI2 &le; 10)</span>
@@ -1175,7 +1175,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between items-center p-2 rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-100 dark:border-slate-800">
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">📐 Minervini VCP Pattern</span>
                       <span className="text-[11px] text-slate-500">Oynaklık Daralması & Dar Pivot Kırılımı</span>

@@ -1,7 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --color-canvas-dark: #0A0F1A;
+  --color-surface-dark: #0F1624;
+  --color-elevated-dark: #162238;
+  --color-border-dark: #1E293B;
   --color-gray-750: #262e3d;
   --color-gray-850: #161f30;
   --color-slate-750: #243044;
@@ -12,6 +18,9 @@
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+  .num-tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -38,7 +47,7 @@ html, body {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #1E293B;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -46,12 +55,5 @@ html, body {
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
-
-/* Smooth Transitions */
-* {
-  transition-property: background-color, border-color, color, fill, stroke;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 150ms;
+  background: #334155;
 }

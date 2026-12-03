@@ -836,7 +836,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </span>
 
               {/* Multi-User Identity Badge */}
-              <div className="flex items-center gap-1.5 bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-1.5 bg-white/90 dark:bg-[#0F1624]/90 border border-slate-200 dark:border-[#1E293B] rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
                 <span>{user ? '👤' : '📱'}</span>
                 <span>
                   {user
@@ -867,7 +867,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               <button
                 type="button"
                 onClick={onOpenScreener}
-                className="flex items-center gap-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
+                className="flex items-center gap-1.5 bg-white dark:bg-[#0F1624] hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#1E293B] font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
               >
                 <span>🎯</span>
                 <span>{language === 'tr' ? 'Tarayıcı & Sinyaller' : 'Signals & Screener'}</span>
@@ -885,7 +885,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               onClick={fetchData}
               disabled={loading}
               title="Yenile"
-              className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
             >
               <svg className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -909,7 +909,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                 onFocus={() => setIsQuickAddFocused(true)}
                 onKeyDown={handleQuickAddKeyDown}
                 placeholder={language === 'tr' ? 'Hızlı Varlık Ekle (Örn: Borusan, THY, ZBJ, Apple, TI2 yazın)...' : 'Quick add by name/symbol (e.g. Borusan, THY, Apple, ZBJ)...'}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 pl-9 text-xs sm:text-sm text-slate-900 dark:text-white font-bold placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs"
+                className="w-full bg-white dark:bg-[#0A0F1A] border border-slate-300 dark:border-[#1E293B] rounded-xl py-2 px-3 pl-9 text-xs sm:text-sm text-slate-900 dark:text-white font-bold placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs"
                 autoComplete="off"
                 spellCheck="false"
               />
@@ -949,8 +949,8 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
           {/* Floating Autocomplete Dropdown */}
           {isQuickAddFocused && quickAddSymbol.trim().length > 0 && quickSuggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
-              <div className="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B]/80 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
+              <div className="px-3.5 py-2 bg-slate-50/80 dark:bg-[#0F1624]/60 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5">
                   <span className="text-blue-500">🔍</span>
                   <span>{language === 'tr' ? `Önerilen Varlıklar (${quickSuggestions.length})` : `Suggested Assets (${quickSuggestions.length})`}</span>
@@ -988,7 +988,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                             <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-white tracking-wide">
                               {cleanSym}
                             </span>
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0F1624] text-slate-600 dark:text-slate-300 shrink-0">
                               {typeLabel}
                             </span>
                           </div>
@@ -1039,7 +1039,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                   );
                 })}
               </div>
-              <div className="px-3.5 py-1.5 bg-slate-50/50 dark:bg-slate-800/30 text-[10px] text-slate-400 text-center">
+              <div className="px-3.5 py-1.5 bg-slate-50/50 dark:bg-[#0F1624]/30 text-[10px] text-slate-400 text-center">
                 {language === 'tr'
                   ? '💡 İpucu: Şirket adı (örn. Borusan, Şişecam, Apple) veya fon adı (Para Piyasası) ile arayabilirsiniz.'
                   : '💡 Tip: You can search by company name (e.g. Apple, Ford) or fund name.'}
@@ -1058,7 +1058,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
             type="button"
             onClick={() => handleAddStarterPack('BIST')}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-slate-700/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#0F1624] dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-[#1E293B]/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
           >
             <span>🇹🇷</span>
             <span>BIST 30</span>
@@ -1068,7 +1068,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
             type="button"
             onClick={() => handleAddStarterPack('TEFAS')}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-slate-700/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#0F1624] dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-[#1E293B]/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
           >
             <span>🏦</span>
             <span>TEFAS Fonlar</span>
@@ -1078,7 +1078,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
             type="button"
             onClick={() => handleAddStarterPack('US')}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-slate-700/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#0F1624] dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 border border-slate-200/80 dark:border-[#1E293B]/80 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs disabled:opacity-50"
           >
             <span>🇺🇸</span>
             <span>ABD Devleri</span>
@@ -1113,7 +1113,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                         ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-950 dark:text-amber-200 border-amber-500 ring-1 ring-amber-400'
                         : isToday
                         ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 border-rose-400'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-amber-200 dark:border-amber-800'
+                        : 'bg-white dark:bg-[#0F1624] text-slate-800 dark:text-slate-200 border-amber-200 dark:border-amber-800'
                     }`}
                   >
                     <span className="font-black">{item.symbol.replace('.IS', '')}</span>
@@ -1179,7 +1179,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
         {/* Aggregate Metrics Ribbon */}
         {items.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800/60">
-            <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
+            <div className="bg-white/80 dark:bg-[#0A0F1A]/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
               <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 {language === 'tr' ? 'Toplam Takip' : 'Total Tracked'}
               </span>
@@ -1188,7 +1188,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </span>
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
+            <div className="bg-white/80 dark:bg-[#0A0F1A]/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
               <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 {language === 'tr' ? 'Ortalama Seans Farkı (Açılıştan)' : 'Avg Session Change (From Open)'}
               </span>
@@ -1197,7 +1197,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </span>
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
+            <div className="bg-white/80 dark:bg-[#0A0F1A]/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
               <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 {language === 'tr' ? 'Günün Lideri' : 'Top Gainer'}
               </span>
@@ -1213,7 +1213,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </div>
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
+            <div className="bg-white/80 dark:bg-[#0A0F1A]/60 backdrop-blur-xs p-2 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
               <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 {language === 'tr' ? 'Fiyat Alarmları' : 'Price Alerts'}
               </span>
@@ -1227,7 +1227,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
       </div>
 
       {/* 2. Filter Pills & Search & View Mode Switcher */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Market Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
@@ -1244,7 +1244,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                   marketFilter === tab.id
                     ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-[#0F1624]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -1257,7 +1257,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
           {/* View Mode & Sort */}
           <div className="flex items-center gap-2 self-end sm:self-auto">
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center bg-slate-100 dark:bg-[#0F1624] rounded-xl p-1 border border-slate-200 dark:border-[#1E293B]">
               <button
                 onClick={() => setViewMode('cards')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
@@ -1289,7 +1289,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                 setSortField(f as any);
                 setSortAsc(a === 'true');
               }}
-              className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 py-1.5 px-2.5 focus:outline-hidden"
+              className="bg-slate-100 dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 py-1.5 px-2.5 focus:outline-hidden"
             >
               <option value="date-false">{language === 'tr' ? 'Son Eklenenler' : 'Recently Added'}</option>
               <option value="change-false">{language === 'tr' ? 'En Çok Yükselen' : 'Top Gainers'}</option>
@@ -1323,7 +1323,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
       {/* 3. Empty State & Cold-Start Onboarding */}
       {filteredItems.length === 0 && !loading && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-10 text-center space-y-4">
+        <div className="bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-10 text-center space-y-4">
           <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center text-3xl mx-auto">
             ⭐
           </div>
@@ -1347,7 +1347,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               <button
                 onClick={() => handleAddStarterPack('BIST')}
                 disabled={isSubmitting}
-                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-[#0F1624]/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
               >
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900 dark:text-white group-hover:text-blue-600">
                   <span>🇹🇷</span>
@@ -1359,7 +1359,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               <button
                 onClick={() => handleAddStarterPack('TEFAS')}
                 disabled={isSubmitting}
-                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-[#0F1624]/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
               >
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900 dark:text-white group-hover:text-blue-600">
                   <span>🏦</span>
@@ -1371,7 +1371,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               <button
                 onClick={() => handleAddStarterPack('US')}
                 disabled={isSubmitting}
-                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50 dark:bg-[#0F1624]/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left space-y-1 cursor-pointer group"
               >
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900 dark:text-white group-hover:text-blue-600">
                   <span>🇺🇸</span>
@@ -1409,12 +1409,12 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
             return (
               <div
                 key={item.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-700/60 transition-all flex flex-col justify-between space-y-3 group relative"
+                className="bg-white dark:bg-[#0A0F1A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-700/60 transition-all flex flex-col justify-between space-y-3 group relative"
               >
                 {/* Card Top: Asset Identity & Price Badge */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg font-black shrink-0 border border-slate-200/50 dark:border-slate-700/50">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#0F1624] flex items-center justify-center text-lg font-black shrink-0 border border-slate-200/50 dark:border-[#1E293B]/50">
                       {flag}
                     </div>
                     <div className="min-w-0">
@@ -1422,7 +1422,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                         <span className="text-base font-black text-slate-900 dark:text-white tracking-tight">
                           {cleanSym}
                         </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#0F1624] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#1E293B]">
                           {badgeType}
                         </span>
                         {divCountdown && (
@@ -1481,7 +1481,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                           {isPositive ? '+' : ''}{item.dailyChangePercent.toFixed(2)}%
                         </span>
                       ) : (
-                        <span className="text-xs font-medium px-2 py-0.5 rounded-lg font-mono bg-slate-100 dark:bg-slate-800 text-slate-400">
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-lg font-mono bg-slate-100 dark:bg-[#0F1624] text-slate-400">
                           -
                         </span>
                       )}
@@ -1543,7 +1543,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
                 {/* User Thesis Notes */}
                 {item.notes ? (
-                  <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-2.5 text-xs text-slate-700 dark:text-slate-300 italic flex items-start gap-1.5">
+                  <div className="bg-slate-50 dark:bg-[#0F1624]/40 border border-slate-200/50 dark:border-[#1E293B]/50 rounded-xl p-2.5 text-xs text-slate-700 dark:text-slate-300 italic flex items-start gap-1.5">
                     <span className="shrink-0 text-slate-400 not-italic">📝</span>
                     <span className="line-clamp-2">{item.notes}</span>
                   </div>
@@ -1572,7 +1572,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                         setEditAlertAbove(item.alertAbove ? String(item.alertAbove) : '');
                         setEditAlertBelow(item.alertBelow ? String(item.alertBelow) : '');
                       }}
-                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#0F1624] dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                       title="Alarm & Not Düzenle"
                     >
                       <span>🔔</span>
@@ -1629,11 +1629,11 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
       {/* 5. Dense Table View */}
       {viewMode === 'table' && filteredItems.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr className="bg-slate-50 dark:bg-[#0F1624]/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4">{language === 'tr' ? 'Varlık / Sembol' : 'Symbol / Asset'}</th>
                   <th className="py-3 px-4">{language === 'tr' ? 'Son Fiyat' : 'Price'}</th>
                   <th className="py-3 px-4">{language === 'tr' ? 'Seans Farkı (Açılıştan)' : 'Session Change (From Open)'}</th>
@@ -1664,7 +1664,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                           <div>
                             <div className="font-black text-slate-900 dark:text-white font-mono flex items-center gap-1.5 flex-wrap">
                               <span>{cleanSym}</span>
-                              <span className="text-[9px] px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">
+                              <span className="text-[9px] px-1 rounded bg-slate-100 dark:bg-[#0F1624] text-slate-500 font-bold">
                                 {badgeType}
                               </span>
                               {divCountdown && (
@@ -1719,7 +1719,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                               {isPositive ? '+' : ''}{item.dailyChangePercent.toFixed(2)}%
                             </span>
                           ) : (
-                            <span className="font-medium font-mono px-2 py-0.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 text-slate-400">
+                            <span className="font-medium font-mono px-2 py-0.5 rounded-lg text-xs bg-slate-100 dark:bg-[#0F1624] text-slate-400">
                               -
                             </span>
                           )}
@@ -1830,7 +1830,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
       {/* 6. Detailed Add Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
+          <div className="bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <span>⭐</span>
@@ -1838,7 +1838,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#0F1624] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -1854,11 +1854,11 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                   value={modalSearch}
                   onChange={e => setModalSearch(e.target.value)}
                   placeholder={language === 'tr' ? 'Örn: THYAO, TURSG, NVDA, SPY, TI2, TTE...' : 'e.g. THYAO, NVDA, SPY, TI2...'}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
 
                 {modalSearch.trim().length > 0 && !selectedAssetForAdd && (
-                  <div className="mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-700 shadow-lg">
+                  <div className="mt-1 max-h-48 overflow-y-auto bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl divide-y divide-slate-100 dark:divide-slate-700 shadow-lg">
                     {searchAssets(catalog, modalSearch, 8).map(c => (
                       <button
                         key={c.id || c.symbol}
@@ -1933,7 +1933,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                     value={addAlertBelow}
                     onChange={e => setAddAlertBelow(e.target.value)}
                     placeholder="Örn: 280.00"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
                   />
                 </div>
 
@@ -1947,7 +1947,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                     value={addAlertAbove}
                     onChange={e => setAddAlertAbove(e.target.value)}
                     placeholder="Örn: 320.00"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -1962,7 +1962,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                   value={addNotes}
                   onChange={e => setAddNotes(e.target.value)}
                   placeholder={language === 'tr' ? 'Neden takip ediyorsunuz? (örn: 50 günlük ortalamadan tepki alımı planlanıyor, temettü verimi yüksek)...' : 'Why are you watching this asset?...'}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden"
                 />
               </div>
 
@@ -1970,7 +1970,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 cursor-pointer"
                 >
                   {language === 'tr' ? 'İptal' : 'Cancel'}
                 </button>
@@ -1990,7 +1990,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
       {/* 7. Edit Alerts & Notes Modal */}
       {editingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4">
+          <div className="bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <span>🔔</span>
@@ -1998,7 +1998,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
               </h3>
               <button
                 onClick={() => setEditingItem(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#0F1624] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -2016,7 +2016,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                     value={editAlertBelow}
                     onChange={e => setEditAlertBelow(e.target.value)}
                     placeholder="Seviye"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
 
@@ -2030,7 +2030,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                     value={editAlertAbove}
                     onChange={e => setEditAlertAbove(e.target.value)}
                     placeholder="Seviye"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -2044,7 +2044,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                   value={editNotes}
                   onChange={e => setEditNotes(e.target.value)}
                   placeholder="Yatırım planı..."
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-[#1E293B] rounded-xl py-2 px-3 text-xs text-slate-900 dark:text-white"
                 />
               </div>
 
@@ -2052,7 +2052,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
                 <button
                   type="button"
                   onClick={() => setEditingItem(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-600 dark:text-slate-400"
                 >
                   {language === 'tr' ? 'İptal' : 'Cancel'}
                 </button>

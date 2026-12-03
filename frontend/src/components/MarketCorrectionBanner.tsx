@@ -16,17 +16,17 @@ export default function MarketCorrectionBanner({
   onNavigateToTab,
 }: MarketCorrectionBannerProps) {
   const { language } = useLanguage();
-  const [isDismissed, setIsDismissed] = useState<boolean>(false);
+  const [isDismissed, setIsDismissed] = useState<boolean>(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [activeMarketTab, setActiveMarketTab] = useState<'US' | 'BIST'>('US');
 
-  // Load persistence from localStorage
+  // Load persistence from localStorage (defaults to compact collapsed strip)
   useEffect(() => {
     try {
       const saved = localStorage.getItem('marketpulse_correction_dismissed');
-      setIsDismissed(saved === 'true');
+      setIsDismissed(saved !== 'false');
     } catch {
-      setIsDismissed(false);
+      setIsDismissed(true);
     }
   }, []);
 
@@ -42,7 +42,7 @@ export default function MarketCorrectionBanner({
   const handleRestore = () => {
     setIsDismissed(false);
     try {
-      localStorage.removeItem('marketpulse_correction_dismissed');
+      localStorage.setItem('marketpulse_correction_dismissed', 'false');
     } catch {
       // Ignore storage errors
     }

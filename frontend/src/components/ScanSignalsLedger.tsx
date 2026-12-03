@@ -106,8 +106,8 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
   return (
     <div className="space-y-6">
       {/* 1. Header & Live System Metrics */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm p-5">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-gray-100 dark:border-gray-750">
+      <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-sm p-5">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-gray-100 dark:border-[#1E293B]">
           <div>
             <h2 className="text-xl font-black text-gray-900 dark:text-white flex items-center gap-2">
               <span>🔬</span>
@@ -126,7 +126,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
 
         {/* 4 Summary Metric Tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
-          <div className="bg-gray-50 dark:bg-gray-750 p-3.5 rounded-xl border border-gray-200/70 dark:border-gray-700">
+          <div className="bg-gray-50 dark:bg-[#162238] p-3.5 rounded-xl border border-gray-200/70 dark:border-[#1E293B]">
             <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Total Scanned</span>
             <div className="text-xl font-black text-gray-900 dark:text-white mt-1">
               {totalSignals} Setups
@@ -161,7 +161,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
       </div>
 
       {/* 2. Interactive Filter Toolbar */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm p-4 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
+      <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-sm p-4 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
         {/* Status Buttons with touch scroll on mobile */}
         <div className="overflow-x-auto touch-pan-x no-scrollbar pb-1 -mx-1 px-1">
           <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-700 p-1 text-xs shrink-0 whitespace-nowrap">
@@ -218,7 +218,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
                 onClick={() => setMarketFilter(m)}
                 className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
                   marketFilter === m
-                    ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-bold shadow-sm'
+                    ? 'bg-white dark:bg-[#0F1624] text-gray-900 dark:text-white font-bold shadow-sm'
                     : 'text-gray-500 hover:text-gray-900'
                 }`}
               >
@@ -231,7 +231,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
           <select
             value={strategyFilter}
             onChange={(e) => setStrategyFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-650 text-gray-900 dark:text-white focus:outline-none"
+            className="px-2.5 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-[#162238] border border-gray-200 dark:border-gray-650 text-gray-900 dark:text-white focus:outline-none"
           >
             {uniqueStrategies.map(strat => (
               <option key={strat} value={strat}>
@@ -246,15 +246,15 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
             placeholder="Search symbol..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-650 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none w-32 sm:w-40"
+            className="px-3 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-[#162238] border border-gray-200 dark:border-gray-650 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none w-32 sm:w-40"
           />
         </div>
       </div>
 
       {/* 3. Detailed Trade Audit: Mobile Cards + Desktop Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-sm overflow-hidden">
         {/* Mobile View: Compact Signal Cards (md:hidden) */}
-        <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-750 p-2.5 space-y-2.5">
+        <div className="md:hidden divide-y divide-gray-100 dark:divide-[#1E293B] p-2.5 space-y-2.5">
           {filteredSignals.length === 0 ? (
             <div className="py-8 text-center text-gray-500 dark:text-gray-400 text-xs">
               No trade signals match the selected filter criteria.
@@ -271,7 +271,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
                 <div
                   key={sig.id}
                   onClick={() => setActiveModalSignal(sig)}
-                  className="bg-gray-50/70 dark:bg-gray-850/80 rounded-xl p-3 border border-gray-200/60 dark:border-gray-700 hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-pointer space-y-2"
+                  className="bg-gray-50/70 dark:bg-[#111A2E]/80 rounded-xl p-3 border border-gray-200/60 dark:border-[#1E293B] hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-pointer space-y-2"
                 >
                   {/* Top row: Symbol, Market, Status Badge, Return % */}
                   <div className="flex items-start justify-between gap-2">
@@ -321,15 +321,15 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
 
                   {/* 3-box key metric pills */}
                   <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
-                    <div className="bg-white dark:bg-gray-800 p-2 rounded-lg border border-gray-200/60 dark:border-gray-700">
+                    <div className="bg-white dark:bg-[#0F1624] p-2 rounded-lg border border-gray-200/60 dark:border-[#1E293B]">
                       <div className="text-[10px] text-gray-400 font-semibold uppercase">Giriş</div>
                       <div className="font-bold text-gray-900 dark:text-white mt-0.5">{currSym}{sig.entryPrice.toFixed(2)}</div>
                     </div>
-                    <div className="bg-white dark:bg-gray-800 p-2 rounded-lg border border-gray-200/60 dark:border-gray-700">
+                    <div className="bg-white dark:bg-[#0F1624] p-2 rounded-lg border border-gray-200/60 dark:border-[#1E293B]">
                       <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase">Hedef</div>
                       <div className="font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{currSym}{sig.targetPrice.toFixed(2)}</div>
                     </div>
-                    <div className="bg-white dark:bg-gray-800 p-2 rounded-lg border border-gray-200/60 dark:border-gray-700">
+                    <div className="bg-white dark:bg-[#0F1624] p-2 rounded-lg border border-gray-200/60 dark:border-[#1E293B]">
                       <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold uppercase">Stop</div>
                       <div className="font-bold text-rose-600 dark:text-rose-400 mt-0.5">{currSym}{sig.stopLoss.toFixed(2)}</div>
                     </div>
@@ -359,7 +359,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
         {/* Desktop View: Full Table (hidden md:block) */}
         <div className="hidden md:block overflow-x-auto touch-pan-x">
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-900/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700">
+            <thead className="bg-gray-50 dark:bg-[#0A0F1A]/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-[#1E293B]">
               <tr>
                 <th className="px-5 py-3 whitespace-nowrap">Asset</th>
                 <th className="px-5 py-3 whitespace-nowrap">Strategy</th>
@@ -374,7 +374,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
                 <th className="px-5 py-3 text-center whitespace-nowrap">AI Thesis</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="divide-y divide-gray-200 dark:divide-[#1E293B]">
               {filteredSignals.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="px-5 py-10 text-center text-gray-500 dark:text-gray-400">
@@ -391,7 +391,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
                   return (
                     <tr 
                       key={sig.id} 
-                      className="hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors cursor-pointer group"
+                      className="hover:bg-gray-50 dark:hover:bg-[#162238] transition-colors cursor-pointer group"
                       onClick={() => setActiveModalSignal(sig)}
                     >
                       {/* Asset */}
@@ -542,8 +542,8 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
       {/* 4. Detailed Signal Modal Dialog */}
       {activeModalSignal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-lg w-full p-6 border border-gray-200 dark:border-gray-700 shadow-2xl relative">
-            <div className="flex justify-between items-center pb-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="bg-white dark:bg-[#0F1624] rounded-2xl max-w-lg w-full p-6 border border-gray-200 dark:border-[#1E293B] shadow-2xl relative">
+            <div className="flex justify-between items-center pb-4 border-b border-gray-100 dark:border-[#1E293B]">
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => {
@@ -576,7 +576,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
               </div>
 
               {/* Levels grid */}
-              <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-750 border border-gray-200/60 dark:border-gray-700 text-center">
+              <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-gray-50 dark:bg-[#162238] border border-gray-200/60 dark:border-[#1E293B] text-center">
                 <div>
                   <span className="text-[10px] text-gray-500 uppercase font-semibold">Entry Price</span>
                   <p className="font-black text-gray-900 dark:text-white mt-0.5">
@@ -598,7 +598,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
               </div>
 
               {/* Result callout */}
-              <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-700 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800">
+              <div className="p-3 rounded-xl border border-gray-200 dark:border-[#1E293B] flex justify-between items-center bg-gray-50/50 dark:bg-[#0F1624]">
                 <div>
                   <span className="text-xs text-gray-500">Trade Outcome:</span>
                   <p className="text-sm font-bold text-gray-900 dark:text-white">
@@ -624,7 +624,7 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
                 </p>
               </div>
 
-              <div className="text-[11px] text-gray-400 flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
+              <div className="text-[11px] text-gray-400 flex justify-between pt-2 border-t border-gray-100 dark:border-[#1E293B]">
                 <span>Trigger Date: {activeModalSignal.signalDate}</span>
                 <span>
                   {activeModalSignal.closedAt 

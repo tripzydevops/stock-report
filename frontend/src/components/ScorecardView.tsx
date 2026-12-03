@@ -76,11 +76,11 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
     <div className="space-y-6">
       {/* Top Level System KPIs (Responsive 2x2 on Mobile, 4 Cols on Desktop) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-xs">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-[#1E293B] shadow-xs">
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">
             {isFiltered ? (language === 'tr' ? 'Dönem İçi İşlemler' : 'Period Trades') : t.scorecard.totalTrades}
           </span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-blue-600 dark:text-blue-400 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-blue-600 dark:text-blue-400 truncate">
             {isFiltered ? effectiveScannedSignals.length.toLocaleString() : totalTrades.toLocaleString()} {language === 'tr' ? 'İşlem' : 'Trades'}
           </div>
           <div className="text-[10px] sm:text-xs text-emerald-500 font-semibold mt-0.5 sm:mt-1 truncate">
@@ -88,11 +88,11 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-xs">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-[#1E293B] shadow-xs">
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">
             {isFiltered ? (language === 'tr' ? 'Dönem Kazanma Oranı' : 'Period Win Rate') : t.scorecard.winRate}
           </span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-emerald-500 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-emerald-500 truncate">
             {isFiltered ? `${periodWinRate.toFixed(1)}%` : `${weightedWinRate.toFixed(1)}%`}
           </div>
           <div className="text-[10px] sm:text-xs text-gray-500 mt-0.5 sm:mt-1 truncate">
@@ -100,9 +100,9 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-xs">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-[#1E293B] shadow-xs">
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">{t.scorecard.topStrategy}</span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-purple-600 dark:text-purple-400 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-purple-600 dark:text-purple-400 truncate">
             {topStrategy ? `${topStrategy.winRate.toFixed(1)}%` : '—'}
           </div>
           <div className="text-[10px] sm:text-xs text-gray-500 mt-0.5 sm:mt-1 truncate">
@@ -110,11 +110,11 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-xs">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-3.5 sm:p-5 border border-gray-200 dark:border-[#1E293B] shadow-xs">
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">
             {isFiltered ? (language === 'tr' ? 'Dönem Kâr Faktörü' : 'Period Profit Factor') : t.scorecard.profitFactor}
           </span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-emerald-500 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-emerald-500 truncate">
             {isFiltered ? periodProfitFactor : lifetimeProfitFactor}
           </div>
           <div className="text-[10px] sm:text-xs text-emerald-500 font-semibold mt-0.5 sm:mt-1 truncate">
@@ -124,8 +124,8 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
       </div>
 
       {/* Strategy Comparison Breakdown */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-700 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+      <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-[#1E293B] flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">{t.scorecard.title}</h3>
             <p className="text-xs text-gray-500 mt-0.5">
@@ -172,7 +172,7 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
         </div>
 
         {/* Mobile View: Strategy Cards */}
-        <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-750">
+        <div className="md:hidden divide-y divide-gray-100 dark:divide-[#1E293B]">
           {filteredStrategies.map((stat, idx) => (
             <div key={idx} className="p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
@@ -231,7 +231,7 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
         {/* Desktop View: Full Strategy Table */}
         <div className="hidden md:block overflow-x-auto touch-pan-x">
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-900/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700">
+            <thead className="bg-gray-50 dark:bg-[#0A0F1A]/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-[#1E293B]">
               <tr>
                 <th className="px-5 py-3 whitespace-nowrap">{language === 'tr' ? 'Strateji Adı' : 'Strategy Name'}</th>
                 <th className="px-5 py-3 text-right whitespace-nowrap">{language === 'tr' ? 'Örneklem Sayısı' : 'Sample Size'}</th>
@@ -243,9 +243,9 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
                 <th className="px-5 py-3 text-right whitespace-nowrap">{language === 'tr' ? 'Beklenti (R)' : 'Expectancy'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="divide-y divide-gray-200 dark:divide-[#1E293B]">
               {filteredStrategies.map((stat, idx) => (
-                <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors">
+                <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-[#162238] transition-colors">
                   <td className="px-5 py-4 font-bold text-gray-900 dark:text-white whitespace-nowrap">
                     {stat.strategy}
                   </td>
@@ -297,7 +297,7 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
 
       {/* Rationale & Edge Guide */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-5 border border-gray-200 dark:border-[#1E293B] shadow-sm">
           <h4 className="font-bold text-gray-900 dark:text-white flex items-center space-x-2">
             <span>🎯</span>
             <span>{language === 'tr' ? '50 EMA Geri Çekilmeleri Boğa Piyasasında Neden Başarılıdır?' : 'Why 50 EMA Pullbacks Outperform in Bull Markets'}</span>
@@ -309,7 +309,7 @@ export default function ScorecardView({ strategies, scannedSignals = [], onSelec
           </p>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-5 border border-gray-200 dark:border-[#1E293B] shadow-sm">
           <h4 className="font-bold text-gray-900 dark:text-white flex items-center space-x-2">
             <span>🛡️</span>
             <span>{language === 'tr' ? 'Zarar Kes Uygulaması ve Düşüş Yönetimi' : 'Stop-Loss Execution vs Holding Through Drawdowns'}</span>

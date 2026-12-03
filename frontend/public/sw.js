@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marketpulse-cache-v5';
+const CACHE_NAME = 'marketpulse-cache-v6';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -35,6 +35,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    return;
+  }
 
   // For Cacheable API routes (Assets, Regime, Dividends, Catalysts):
   // Network-first with background cache update; falls back to cached response if offline

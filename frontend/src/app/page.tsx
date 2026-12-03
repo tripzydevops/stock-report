@@ -1,11 +1,35 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Menu,
+  Search,
+  Calendar,
+  ChevronDown,
+  RefreshCw,
+  Sparkles,
+  Plus,
+  WifiOff,
+  Activity,
+  Droplets,
+  Globe,
+  ShieldCheck,
+  History,
+  SlidersHorizontal,
+  AlertTriangle,
+  CheckCircle2,
+  Bot,
+  Clock,
+  TrendingUp,
+} from 'lucide-react';
 import NavigationTabs, { TabId } from '../components/NavigationTabs';
 import SidebarNav from '../components/SidebarNav';
+import NavIcon from '../components/NavIcon';
+import TradeSignalsWorkspace from '../components/TradeSignalsWorkspace';
+import { NavIconName } from '../config/navigation';
 import { RegimeStatus } from '../lib/regime';
 import MarketCorrectionBanner from '../components/MarketCorrectionBanner';
-import TradeCard, { TradeSignal } from '../components/TradeCard';
+import type { TradeSignal } from '../components/TradeCard';
 import AssetTable from '../components/AssetTable';
 import PositionCalculator from '../components/PositionCalculator';
 import PositionCalculatorModal from '../components/PositionCalculatorModal';
@@ -77,18 +101,18 @@ import {
   generateClientOrderId,
 } from '../lib/portfolioMutationStorage';
 
-const TAB_TITLES: Record<TabId, { icon: string; tr: string; en: string }> = {
-  signals: { icon: '🎯', tr: 'Sinyaller', en: 'Signals' },
-  assistant: { icon: '🤖', tr: 'AI Asistan', en: 'AI Copilot' },
-  watchlist: { icon: '⭐', tr: 'Takip Listem & Radar', en: 'Watchlist & Favorites' },
-  catalysts: { icon: '⚡', tr: 'KAP', en: 'KAP' },
-  quant: { icon: '🏛️', tr: 'Quant', en: 'Quant' },
-  portfolio: { icon: '💼', tr: 'Portföy', en: 'Portfolio' },
-  dividend: { icon: '💰', tr: 'Temettü', en: 'Dividend' },
-  forecast: { icon: '🔮', tr: 'Projeksiyon', en: 'Forecast' },
-  scorecard: { icon: '📈', tr: 'Karne', en: 'Scorecard' },
-  orb: { icon: '🔔', tr: 'Açılış', en: 'Opening' },
-  help: { icon: '📖', tr: 'Rehber & SSS', en: 'Guide & FAQ' },
+const TAB_TITLES: Record<TabId, { icon: string; iconName: NavIconName; tr: string; en: string }> = {
+  signals: { icon: '🎯', iconName: 'crosshair', tr: 'Sinyaller', en: 'Signals' },
+  assistant: { icon: '🤖', iconName: 'sparkles', tr: 'AI Asistan', en: 'AI Copilot' },
+  watchlist: { icon: '⭐', iconName: 'bookmark', tr: 'Takip Listem & Radar', en: 'Watchlist & Favorites' },
+  catalysts: { icon: '⚡', iconName: 'zap', tr: 'KAP', en: 'KAP' },
+  quant: { icon: '🏛️', iconName: 'git-compare', tr: 'Quant', en: 'Quant' },
+  portfolio: { icon: '💼', iconName: 'briefcase', tr: 'Portföy', en: 'Portfolio' },
+  dividend: { icon: '💰', iconName: 'droplets', tr: 'Temettü', en: 'Dividend' },
+  forecast: { icon: '🔮', iconName: 'trending-up', tr: 'Projeksiyon', en: 'Forecast' },
+  scorecard: { icon: '📈', iconName: 'bar-chart', tr: 'Karne', en: 'Scorecard' },
+  orb: { icon: '🔔', iconName: 'activity', tr: 'Açılış', en: 'Opening' },
+  help: { icon: '📖', iconName: 'book-open', tr: 'Rehber & SSS', en: 'Guide & FAQ' },
 };
 
 const INITIAL_SIGNALS: TradeSignal[] = [
@@ -1479,15 +1503,20 @@ export default function Home() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setGeminiApiKey(localStorage.getItem('gemini_api_key') || '');
+      const normalizeTabAlias = (raw?: string | null): TabId => {
+        const val = raw?.trim().toLowerCase();
+        if (val === 'dividends') return 'dividend';
+        return val as TabId;
+      };
       const params = new URLSearchParams(window.location.search);
-      const queryTab = params.get('tab')?.trim().toLowerCase() as TabId;
-      const hash = window.location.hash.replace('#', '').trim().toLowerCase() as TabId;
+      const queryTab = normalizeTabAlias(params.get('tab'));
+      const hash = normalizeTabAlias(window.location.hash.replace('#', ''));
       if (VALID_TABS.includes(queryTab)) {
         setActiveTab(queryTab);
       } else if (VALID_TABS.includes(hash)) {
         setActiveTab(hash);
       } else {
-        const savedTab = localStorage.getItem('market_pulse_active_tab') as TabId;
+        const savedTab = normalizeTabAlias(localStorage.getItem('market_pulse_active_tab'));
         if (VALID_TABS.includes(savedTab)) {
           setActiveTab(savedTab);
         }
@@ -4649,7 +4678,7 @@ export default function Home() {
   }, [language, bistRegime, usRegime]);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#070b13] text-slate-900 dark:text-slate-100 flex antialiased selection:bg-blue-500/20">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0A0F1A] text-slate-900 dark:text-slate-100 flex antialiased selection:bg-blue-500/20">
       {/* Left Navigation Sidebar */}
       <SidebarNav
         activeTab={activeTab}
@@ -4670,136 +4699,189 @@ export default function Home() {
 
       {/* Right Main Content Canvas */}
       <div className="flex-1 flex flex-col min-w-0 max-w-full min-h-screen overflow-x-hidden">
-        {/* Sleek Top Header Bar */}
-        <header className="h-14 sm:h-16 bg-white/95 dark:bg-[#070b13]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-          {/* Left: Mobile Hamburger Trigger + Current Active Page Title & Subtitle */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+        {/* Single Compact 52px Institutional Top Utility Bar */}
+        <header className="h-13 bg-white/95 dark:bg-[#0A0F1A]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1A2234] px-3 sm:px-5 flex items-center justify-between gap-3 sticky top-0 z-30">
+          {/* Left: Mobile Hamburger + Mobile Title (sr-only on desktop) + Desktop Omnibar & Macro Chips */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="md:hidden w-9.5 h-9.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center font-bold text-lg active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs"
+              className="md:hidden w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#0F1624] text-slate-700 dark:text-slate-300 flex items-center justify-center transition-colors duration-150 cursor-pointer border border-slate-200 dark:border-[#1E293B] shrink-0"
               title="Menüyü Aç"
               aria-label="Menüyü Aç"
             >
-              ☰
+              <Menu className="w-4 h-4" strokeWidth={1.75} />
             </button>
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-              <span className="text-lg sm:text-2xl shrink-0">{TAB_TITLES[activeTab]?.icon}</span>
-              <div className="min-w-0">
-                <h1 className="text-xs sm:text-base font-black text-slate-900 dark:text-white tracking-tight leading-tight truncate">
-                  {language === 'tr' ? TAB_TITLES[activeTab]?.tr : TAB_TITLES[activeTab]?.en}
-                </h1>
-                <p className="text-[10px] text-slate-400 hidden sm:block truncate">
-                  {activeTab === 'signals' && (language === 'tr' ? 'Algoritmik Alım Fırsatları & Kademeli Alım Bölgeleri' : 'Algorithmic Buy Opportunities & DCA Zones')}
-                  {activeTab === 'assistant' && (language === 'tr' ? 'Otonom Piyasa & Portföy Danışmanı, Canlı Haber & 6 Aylık Senaryo Motoru' : 'Autonomous Market & Portfolio Copilot, Live News & 6-Month Scenario Engine')}
-                  {activeTab === 'watchlist' && (language === 'tr' ? 'Portföyden Bağımsız BIST, ABD ve TEFAS Takip Listesi & Fiyat Alarmları' : 'Independent BIST, US & TEFAS Watchlist with Price Alerts')}
-                  {activeTab === 'portfolio' && (language === 'tr' ? 'Canlı Portföy, Maliyetler ve Risk Kontrolü' : 'Live Portfolio, Cost Basis & Risk Controls')}
-                  {activeTab === 'dividend' && (language === 'tr' ? 'Pasif Nakit Akışı, Temettü Takvimi ve AI Danışmanı' : 'Passive Cashflow, Dividend Calendar & AI Advisor')}
-                  {activeTab === 'forecast' && (language === 'tr' ? 'Kartopu Büyüme Simülatörü ve DRIP Lab' : 'Snowball Growth Simulator & DRIP Lab')}
-                  {activeTab === 'catalysts' && (language === 'tr' ? 'Canlı KAP Bildirimleri & Şirket Haberleri' : 'Live KAP Filings & Corporate Catalysts')}
-                  {activeTab === 'quant' && (language === 'tr' ? 'Eşbütünleşme (Cointegration) & Pair Trading' : 'Statistical Arbitrage & Pair Trading')}
-                  {activeTab === 'scorecard' && (language === 'tr' ? '1,173 Geçmiş Trade İstatistiği ve Başarı Oranları' : 'Historical Trade Statistics & Win Rates')}
-                  {activeTab === 'orb' && (language === 'tr' ? '15-Dakikalık Açılış Kırılımları ve Seans Yönü' : 'Opening Range Breakouts & Volume Anomalies')}
-                  {activeTab === 'help' && (language === 'tr' ? 'Kullanım Rehberi, Kademeli Alım (DCA) Kuralları & SSS' : 'Platform User Guide, Staggered DCA Rules & Knowledge Base')}
-                </p>
+
+            <div className="flex items-center gap-2 min-w-0 md:sr-only">
+              <div className="w-7 h-7 rounded-lg bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/20 flex items-center justify-center shrink-0">
+                <NavIcon
+                  name={TAB_TITLES[activeTab]?.iconName || 'crosshair'}
+                  className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400"
+                />
               </div>
+              <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100 tracking-tight leading-tight truncate">
+                {language === 'tr' ? TAB_TITLES[activeTab]?.tr : TAB_TITLES[activeTab]?.en}
+              </h1>
             </div>
+
+            {/* Desktop Omnibar (Cmd+K) */}
+            <button
+              type="button"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              className="hidden md:flex items-center justify-between gap-3 w-64 lg:w-72 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0F1624] hover:bg-slate-100 dark:hover:bg-[#162238] text-slate-500 dark:text-slate-400 text-xs transition-colors duration-150 cursor-pointer shrink-0"
+              title={language === 'tr' ? 'Hızlı Komut & Hisse Ara (Cmd+K)' : 'Command Bar & Quick Search (Cmd+K)'}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.75} />
+                <span className="truncate">
+                  {language === 'tr' ? 'Hisse, sinyal, KAP ara...' : 'Search tickers, signals, KAP...'}
+                </span>
+              </span>
+              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] text-slate-500 dark:text-slate-400 shrink-0">
+                ⌘K
+              </kbd>
+            </button>
+
+            {/* BIST 100 Regime Chip */}
+            {bistRegime && (
+              <div className="hidden lg:flex items-center gap-1.5 bg-slate-100 dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-lg px-2.5 py-1 text-xs shrink-0">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">BIST 100</span>
+                <span className={`text-[11px] font-semibold ${
+                  bistRegime.status === 'Bullish' ? 'text-emerald-500' :
+                  bistRegime.status === 'Bearish' ? 'text-rose-400' : 'text-amber-400'
+                }`}>
+                  {language === 'tr'
+                    ? (bistRegime.status === 'Bullish' ? '▲ Boğa' : bistRegime.status === 'Bearish' ? '▼ Ayı' : '▶ Nötr')
+                    : (bistRegime.status === 'Bullish' ? '▲ Bull' : bistRegime.status === 'Bearish' ? '▼ Bear' : '▶ Neutral')}
+                </span>
+              </div>
+            )}
+
+            {/* US Regime Chip (SPY) */}
+            {usRegime && (
+              <div className="hidden xl:flex items-center gap-1.5 bg-slate-100 dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-lg px-2.5 py-1 text-xs shrink-0">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">SPY</span>
+                <span className={`text-[11px] font-semibold ${
+                  usRegime.status === 'Bullish' ? 'text-emerald-500' :
+                  usRegime.status === 'Bearish' ? 'text-rose-400' : 'text-amber-400'
+                }`}>
+                  {language === 'tr'
+                    ? (usRegime.status === 'Bullish' ? '▲ Boğa' : usRegime.status === 'Bearish' ? '▼ Ayı' : '▶ Nötr')
+                    : (usRegime.status === 'Bullish' ? '▲ Bull' : usRegime.status === 'Bearish' ? '▼ Bear' : '▶ Neutral')}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Right: Sync Action + Date Filter Trigger & Actions */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {/* Highly Visible Live Sync Button (Mobile & Desktop) */}
+          {/* Right: Simple/Pro + Date Filter + Live Sync + Copilot + Add Asset */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Segmented Simple | Pro Toggle */}
+            <div
+              role="group"
+              aria-label={language === 'tr' ? 'Görünüm Modu' : 'Display Mode'}
+              className="hidden sm:flex items-center bg-slate-100 dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-0.5 rounded-lg shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => { if (!isSimpleMode) handleToggleSimpleMode(); }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                  isSimpleMode
+                    ? 'bg-white dark:bg-[#162238] text-slate-900 dark:text-white font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {language === 'tr' ? 'Basit' : 'Simple'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { if (isSimpleMode) handleToggleSimpleMode(); }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                  !isSimpleMode
+                    ? 'bg-blue-600 text-white font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                Pro
+              </button>
+            </div>
+
+            {/* Date Filter Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsDateFilterExpanded(prev => !prev)}
+              className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 ${
+                dateFilter.preset !== 'ALL'
+                  ? 'bg-blue-500/12 text-blue-600 dark:text-blue-400 border-blue-500/35'
+                  : isDateFilterExpanded
+                    ? 'bg-slate-200 dark:bg-[#162238] text-slate-900 dark:text-white border-slate-300 dark:border-[#334155]'
+                    : 'bg-slate-100 dark:bg-[#0F1624] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1E293B] hover:bg-slate-200 dark:hover:bg-[#162238]'
+              }`}
+              title={language === 'tr' ? 'Tarih Aralığını Filtrele' : 'Filter by Date Range'}
+            >
+              <Calendar className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="text-[11px] hidden lg:inline">{formatFilterDisplay(dateFilter, language)}</span>
+              <ChevronDown
+                className={`w-3 h-3 opacity-70 transition-transform duration-150 ${isDateFilterExpanded ? 'rotate-180' : ''}`}
+                strokeWidth={2}
+              />
+            </button>
+
+            {/* Calm Live Sync Status Button */}
             <button
               type="button"
               onClick={() => handleTriggerSync(false)}
               disabled={isRefreshing}
               data-testid="mobile-sync-btn"
-              className={`flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50 select-none shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer disabled:opacity-50 select-none shrink-0 ${
                 isRefreshing
-                  ? 'bg-blue-500/15 dark:bg-blue-500/25 text-blue-700 dark:text-blue-300 border-blue-400 dark:border-blue-600 ring-2 ring-blue-400/30'
-                  : 'bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300/80 dark:border-emerald-700/80 hover:bg-emerald-500/20 active:bg-emerald-500/25'
+                  ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
+                  : 'bg-slate-100 dark:bg-[#0F1624] text-emerald-600 dark:text-emerald-400 border-slate-200 dark:border-[#1E293B] hover:bg-slate-200 dark:hover:bg-[#162238]'
               }`}
               title={language === 'tr' ? 'Piyasa Verilerini Canlı Senkronize Et' : 'Sync Live Market Data'}
               aria-label={language === 'tr' ? 'Piyasa Verilerini Senkronize Et' : 'Sync Market Data'}
             >
-              <svg
-                className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              <span className="text-[10px] sm:text-[11px] font-black tracking-tight hidden xs:inline sm:inline">
-                {isRefreshing
-                  ? (language === 'tr' ? 'Yenileniyor...' : 'Syncing...')
-                  : (language === 'tr' ? 'Yenile' : 'Sync')}
-              </span>
-              {!isRefreshing && (
-                <span className="relative flex h-1.5 w-1.5 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
-                </span>
+              {isRefreshing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" strokeWidth={2} />
+              ) : (
+                <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
               )}
+              <span className="text-[11px] font-semibold">
+                {isRefreshing
+                  ? (language === 'tr' ? 'Yenileniyor' : 'Syncing')
+                  : (language === 'tr' ? 'Canlı' : 'Live')}
+              </span>
             </button>
 
-            {/* Global Command Palette Trigger (Cmd+K) */}
-            <button
-              type="button"
-              onClick={() => setIsCommandPaletteOpen(true)}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer active:scale-95 shrink-0"
-              title={language === 'tr' ? 'Hızlı Komut & Hisse Ara (Cmd+K)' : 'Command Bar & Quick Search (Cmd+K)'}
-            >
-              <span>🔍</span>
-              <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">
-                ⌘K
-              </kbd>
-            </button>
-
-            {/* Ambient AI Copilot Quick Header Pill -> Slide-Over Drawer */}
+            {/* Ambient AI Copilot Quick Drawer Trigger */}
             <button
               type="button"
               onClick={() => setIsCoPilotDrawerOpen(prev => !prev)}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 ${
+              className={`flex items-center justify-center w-8 h-8 rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 ${
                 isCoPilotDrawerOpen || activeTab === 'assistant'
-                  ? 'bg-purple-600 text-white border-purple-500 shadow-purple-500/20 ring-2 ring-purple-400/30'
-                  : 'bg-purple-50/80 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900/40'
+                  ? 'bg-blue-600 text-white border-blue-500'
+                  : 'bg-slate-100 dark:bg-[#0F1624] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1E293B] hover:bg-slate-200 dark:hover:bg-[#162238]'
               }`}
-              title={language === 'tr' ? 'AI Piyasa Asistanı Çekmecesi' : 'AI Market Copilot Drawer'}
+              title="AI Copilot"
+              aria-label="AI Copilot"
             >
-              <span className="text-sm">🤖</span>
-              <span className="hidden sm:inline font-black">AI Copilot</span>
+              <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
 
+            {/* Subtle Add Asset Button */}
             <button
               type="button"
-              onClick={() => setIsDateFilterExpanded(prev => !prev)}
-              className={`flex items-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 ${
-                dateFilter.preset !== 'ALL'
-                  ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 border-blue-400 dark:border-blue-700 ring-2 ring-blue-400/20'
-                  : isDateFilterExpanded
-                    ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-300 dark:border-slate-600'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-              title={language === 'tr' ? 'Tarih Aralığını Filtrele' : 'Filter by Date Range'}
-            >
-              <span className="text-xs">📅</span>
-              <span className="text-[11px] hidden sm:inline">{formatFilterDisplay(dateFilter, language)}</span>
-              <span className="text-[9px] opacity-70 ml-0.5">{isDateFilterExpanded ? '▲' : '▼'}</span>
-            </button>
-
-            <button
               onClick={() => setIsModalOpen(true)}
-              className="flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm shadow-blue-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
-              title="Yeni Takip Edilen Varlık Ekle"
+              className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#0F1624] hover:bg-slate-200 dark:hover:bg-[#162238] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#1E293B] transition-colors duration-150 cursor-pointer shrink-0"
+              title={language === 'tr' ? 'Yeni Takip Edilen Varlık Ekle' : 'Add Asset'}
+              aria-label={language === 'tr' ? 'Varlık Ekle' : 'Add Asset'}
             >
-              <span className="font-black text-sm leading-none">+</span>
-              <span className="hidden sm:inline sm:ml-1">{language === 'tr' ? 'Varlık Ekle' : 'Add Asset'}</span>
+              <Plus className="w-4 h-4" strokeWidth={2} />
             </button>
           </div>
         </header>
 
-        {/* Primary Hub & Sub-Navigation Strip (Single Owner for Hubs + Sub-Tabs on Mobile & Desktop) */}
+        {/* Mobile-Only Hub & Sub-Navigation Strip (Hidden on Desktop where SidebarNav owns navigation) */}
         <NavigationTabs
           activeTab={activeTab}
           onTabChange={handleTabChange}
@@ -4812,13 +4894,13 @@ export default function Home() {
           onToggleSimpleMode={handleToggleSimpleMode}
         />
 
-        {/* Floating Sync Notification Toast */}
+        {/* Calm Bottom-Right Sync Notification Toast */}
         {syncFeedback && (
-          <div className="fixed top-18 right-4 sm:right-8 z-50 animate-bounce duration-300 pointer-events-none">
-            <div className={`px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl border flex items-center space-x-2 backdrop-blur-md ${
-              syncFeedback.type === 'success' ? 'bg-emerald-950/90 text-emerald-200 border-emerald-700 shadow-emerald-950/50' :
-              syncFeedback.type === 'info' ? 'bg-blue-950/90 text-blue-200 border-blue-700 shadow-blue-950/50' :
-              'bg-rose-950/90 text-rose-200 border-rose-700 shadow-rose-950/50'
+          <div className="fixed bottom-20 md:bottom-5 right-4 sm:right-6 z-50 pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className={`px-3.5 py-2.5 rounded-xl text-xs font-medium shadow-xl border flex items-center gap-2 backdrop-blur-md ${
+              syncFeedback.type === 'success' ? 'bg-emerald-950/95 text-emerald-200 border-emerald-700/80' :
+              syncFeedback.type === 'info' ? 'bg-slate-900/95 text-slate-200 border-slate-700' :
+              'bg-rose-950/95 text-rose-200 border-rose-700/80'
             }`}>
               <span data-testid="sync-feedback-toast">{syncFeedback.message}</span>
             </div>
@@ -4827,9 +4909,9 @@ export default function Home() {
 
         {/* Offline / Cellular Network Transition Notice */}
         {isOffline && (
-          <div className="mx-2 sm:mx-6 lg:mx-8 mb-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-medium flex items-center justify-between gap-2 shadow-xs">
+          <div className="mx-2 sm:mx-6 lg:mx-8 mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-medium flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0">📡</span>
+              <WifiOff className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span className="truncate">
                 {language === 'tr'
                   ? 'Hücresel Veri / Çevrimdışı Mod: Cihaz önbelleğindeki son veriler gösteriliyor.'
@@ -4839,7 +4921,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => handleTriggerSync(false)}
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold text-amber-700 dark:text-amber-300 transition-colors cursor-pointer text-[11px]"
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-semibold text-amber-700 dark:text-amber-300 transition-colors cursor-pointer text-[11px]"
             >
               {language === 'tr' ? 'Tekrar Dene' : 'Retry'}
             </button>
@@ -4868,836 +4950,260 @@ export default function Home() {
 
         {/* TAB 1: SIGNALS & SCANNER */}
         {activeTab === 'signals' && (
-          <div className="space-y-6">
-            {/* Executive Quick Stats Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    {language === 'tr' ? 'Aktif Sinyal Havuzu' : 'Active Alpha Signals'}
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="text-xl font-black text-slate-900 dark:text-white font-mono">
-                      {signals.length}
-                    </span>
-                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      {signals.filter(s => s.market === 'BIST').length} BIST · {signals.filter(s => s.market === 'US').length} US
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-400">
-                    {language === 'tr' ? 'Kademeli alım & momentum fırsatları' : 'DCA dip & momentum setups'}
+          <div className="space-y-3.5">
+            {/* Single Compact Signals Status & Control Strip (Leads directly into 35/65 Split-Workspace) */}
+            <div className="py-2 px-3.5 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-center flex-wrap gap-3">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-3.5 h-3.5 text-blue-500" strokeWidth={1.75} />
+                  <span className="font-semibold text-slate-900 dark:text-white">{t.signals.title}</span>
+                  <span className="font-mono num-tabular text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-slate-300">
+                    {signals.length} ({signals.filter(s => s.market === 'BIST').length} BIST · {signals.filter(s => s.market === 'US').length} US)
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center text-lg font-black shrink-0">
-                  ⚡
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('dividend')}
+                  className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-emerald-500 hover:underline cursor-pointer font-mono num-tabular"
+                  title={language === 'tr' ? 'Temettü Portföyü ve Kartopu Projeksiyonunu Aç' : 'Open Dividend Portfolio & Projections'}
+                >
+                  <Droplets className="w-3 h-3" strokeWidth={1.75} />
+                  <span>{language === 'tr' ? 'Temettü Verimi:' : 'Div Yield:'} {discountedDividendMetrics.yieldStr}</span>
+                </button>
               </div>
 
-              <div 
-                onClick={() => handleTabChange('dividend')}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleTabChange('dividend'); }}
-                title={language === 'tr' ? 'Temettü Portföyü ve Kartopu Projeksiyonunu Aç' : 'Open Dividend Portfolio & Projections'}
-                className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex items-center justify-between cursor-pointer hover:border-emerald-500/40 hover:bg-emerald-500/5 transition-all group"
-              >
-                <div>
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider group-hover:text-emerald-500 transition-colors">
-                    {language === 'tr' ? 'İskontolu Temettü Verimi' : 'Dividend Accumulation'}
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                      {discountedDividendMetrics.yieldStr}
+              <div className="flex items-center flex-wrap gap-2">
+                {pipelineHealth && (
+                  <button
+                    type="button"
+                    onClick={handleRunPipelineSelfHeal}
+                    disabled={isHealingPipeline}
+                    className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                      pipelineHealth.status === 'OPTIMAL'
+                        ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25 hover:bg-emerald-500/15'
+                        : pipelineHealth.status === 'NEEDS_ATTENTION'
+                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/15'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/25 hover:bg-rose-500/15'
+                    }`}
+                    title={language === 'tr' ? 'Otonom Algoritmik Tarayıcı Sağlığı & Otomatik Teşhis' : 'Autonomous Screener Health & Self-Diagnosis'}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${
+                      pipelineHealth.status === 'OPTIMAL' ? 'bg-emerald-500' :
+                      pipelineHealth.status === 'NEEDS_ATTENTION' ? 'bg-amber-500' : 'bg-rose-500'
+                    }`} />
+                    <span className="num-tabular">
+                      {isHealingPipeline
+                        ? (language === 'tr' ? 'Tarayıcı Çalışıyor...' : 'Scanner Running...')
+                        : pipelineHealth.status === 'OPTIMAL'
+                        ? (language === 'tr' ? `Tarayıcı Aktif (${pipelineHealth.openSignalsCount})` : `Scanner Active (${pipelineHealth.openSignalsCount})`)
+                        : (language === 'tr' ? 'Tarayıcıyı Teşhis Et' : 'Diagnose Scanner')}
                     </span>
-                  </div>
-                  <span className="text-[10px] text-slate-400">
-                    {language === 'tr'
-                      ? `${discountedDividendMetrics.symbolsStr} ${discountedDividendMetrics.isInBuyZone ? 'alım bölgesinde' : 'temettü odağında'}`
-                      : `${discountedDividendMetrics.symbolsStr} ${discountedDividendMetrics.isInBuyZone ? 'in deep buy zone' : 'dividend focus'}`}
-                  </span>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-lg font-black shrink-0 group-hover:scale-110 transition-transform">
-                  💎
-                </div>
-              </div>
+                  </button>
+                )}
 
-              <div 
-                onClick={() => handleTabChange('quant')}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleTabChange('quant'); }}
-                title={language === 'tr' ? 'Kantitatif Rejim ve Göstergeleri Aç' : 'Open Quant Regime & Indicators'}
-                className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex items-center justify-between cursor-pointer hover:border-amber-500/40 hover:bg-amber-500/5 transition-all group"
-              >
-                <div>
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider group-hover:text-amber-500 transition-colors">
-                    {language === 'tr' ? 'Piyasa Yönü & Rejim' : 'Market Regime Context'}
+                <button
+                  type="button"
+                  onClick={() => setIsOnboardingModalOpen(true)}
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0A0F1A] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#162238] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  title={language === 'tr' ? 'Yatırımcı Kimliği & Strateji Sihirbazı' : 'Investor Archetype & Strategy Wizard'}
+                >
+                  <SlidersHorizontal className="w-3 h-3 text-blue-400" strokeWidth={1.75} />
+                  <span>
+                    {userProfile?.lifestyle_archetype === 'passive_cashflow' ? 'Pasif Nakit Akışı' :
+                     userProfile?.lifestyle_archetype === 'momentum_growth' ? 'Momentum & Büyüme' :
+                     userProfile?.lifestyle_archetype === 'capital_preserver' ? 'Sermaye Koruyucu' :
+                     userProfile?.lifestyle_archetype === 'balanced_compounder' ? 'Dengeli Bileşikçi' :
+                     (language === 'tr' ? 'Yatırımcı Kimliği' : 'Profile')}
                   </span>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white">
-                      🇺🇸 SPY: {getLocalizedRegime(usRegime?.status)} · 🇹🇷 BIST: {getLocalizedRegime(bistRegime?.status)}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 line-clamp-1" title={dynamicMarketContextSubtitle}>
-                    {dynamicMarketContextSubtitle}
-                  </span>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center text-lg font-black shrink-0 group-hover:scale-110 transition-transform">
-                  🌐
-                </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTurmoilGuard(!turmoilGuard)}
+                  className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                    turmoilGuard
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
+                  }`}
+                  title={language === 'tr'
+                    ? 'Piyasa çalkantısında dip arama (Mean Reversion) tuzaklarını engeller.'
+                    : 'Filters out knife-catching mean reversion setups during market turmoil.'}
+                >
+                  <ShieldCheck className="w-3 h-3" strokeWidth={1.75} />
+                  <span>{turmoilGuard ? (language === 'tr' ? 'Güvenli Mod: Açık' : 'Turmoil Guard: On') : (language === 'tr' ? 'Güvenli Mod: Kapalı' : 'Turmoil Guard: Off')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('scorecard')}
+                  className="text-[11px] font-medium text-blue-500 bg-blue-500/10 hover:bg-blue-500/15 px-2.5 py-1 rounded-lg border border-blue-500/25 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  title={language === 'tr' ? 'Tüm taranan geçmiş işlemleri ve başarı karnesini inceleyin' : 'View all historical scanned trades and outcomes'}
+                >
+                  <History className="w-3 h-3" strokeWidth={1.75} />
+                  <span className="num-tabular">{t.signals.scanAuditBtn} ({scannedSignals.length})</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex flex-col xl:flex-row items-start gap-6">
-              <div className="flex-1 min-w-0 space-y-4 w-full">
-                <div className="flex justify-between items-end flex-wrap gap-2">
-                  <div>
-                    <h2 className="text-xl font-black text-gray-900 dark:text-white">{t.signals.title}</h2>
-                    <p className="text-xs text-gray-500">{t.signals.subtitle}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {/* Autonomous Pipeline Health & Diagnostic Badge */}
-                    {pipelineHealth && (
+            {(() => {
+              const activeDisplaySignals = signals.filter(sig => {
+                const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
+                const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
+                const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
+
+                if (sig.status && sig.status !== 'open') return false;
+
+                if (userHasShares) {
+                  if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
+                    return false;
+                  }
+                  if (dateFilter && dateFilter.preset !== 'ALL') {
+                    const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
+                    if (!matchesDate) return false;
+                  }
+                  return true;
+                }
+
+                const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
+                const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
+                if (isTargetHit || isStoppedOut) return false;
+
+                const timing = calculateExitDate(sig.date, sig.strategy, false);
+                if (timing.isExpired) return false;
+
+                if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
+                  return false;
+                }
+
+                if (dateFilter && dateFilter.preset !== 'ALL') {
+                  const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
+                  if (!matchesDate) return false;
+                }
+
+                return true;
+              });
+
+              if (activeDisplaySignals.length === 0) {
+                return (
+                  <div className="p-6 sm:p-8 bg-white dark:bg-[#111827] rounded-xl border border-slate-200 dark:border-[#1E293B] space-y-5">
+                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left">
+                      <div className="w-12 h-12 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                        <Bot className="w-6 h-6" strokeWidth={1.75} />
+                      </div>
+                      <div className="flex-1 space-y-1">
+                        <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                            {language === 'tr' ? 'Otonom Sistem Teşhis & Kendi Kendini Onarma' : 'Autonomous System Diagnostics & Self-Healing'}
+                          </h3>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25">
+                            {pipelineHealth?.status || 'EMPTY'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {language === 'tr'
+                            ? 'Açık işlem havuzunda aktif kurulum bulunamadı. Tarayıcıyı anında tetikleyerek piyasayı yeniden tarayabilirsiniz.'
+                            : 'No active setups found in the open pool. Dispatch the autonomous scanner to rebuild the setup pool.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-[#0B0F17] p-4 rounded-xl border border-slate-200 dark:border-[#1E293B]">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                          {language === 'tr' ? 'Veritabanı' : 'Database'}
+                        </span>
+                        <div className="text-xs font-semibold text-emerald-500 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Supabase Online</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                          {language === 'tr' ? 'Varlık Evreni' : 'Asset Catalog'}
+                        </span>
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 font-mono num-tabular">
+                          <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+                          <span>{pipelineHealth?.activeAssetsCount || assets.length || 118} {language === 'tr' ? 'Hisse' : 'Stocks'}</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                          {language === 'tr' ? 'Piyasa Rejimi' : 'Market Regime'}
+                        </span>
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-slate-400" />
+                          <span>BIST: {getLocalizedRegime(bistRegime?.status)}</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                          {language === 'tr' ? 'Son Tarama' : 'Last Scan'}
+                        </span>
+                        <div className="text-xs font-semibold text-amber-500 flex items-center gap-1.5 font-mono num-tabular">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>{pipelineHealth?.hoursSinceLastSignal !== null ? `${pipelineHealth?.hoursSinceLastSignal}s` : '—'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {pipelineHealth?.issues && pipelineHealth.issues.length > 0 && (
+                      <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 space-y-1">
+                        <div className="font-semibold flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>{language === 'tr' ? 'Sistem Tespitleri:' : 'System Observations:'}</span>
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5 text-[11px] opacity-90 pl-1">
+                          {pipelineHealth.issues.map((issue, i) => (
+                            <li key={i}>{issue}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={handleRunPipelineSelfHeal}
                         disabled={isHealingPipeline}
-                        className={`text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl border transition-all inline-flex items-center gap-1.5 shadow-xs cursor-pointer ${
-                          pipelineHealth.status === 'OPTIMAL'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                            : pipelineHealth.status === 'NEEDS_ATTENTION'
-                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
-                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 hover:bg-rose-100 animate-pulse'
-                        }`}
-                        title={language === 'tr' ? 'Otonom Algoritmik Tarayıcı Sağlığı & Otomatik Teşhis' : 'Autonomous Screener Health & Self-Diagnosis'}
+                        className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <span className={`w-2 h-2 rounded-full ${
-                          pipelineHealth.status === 'OPTIMAL' ? 'bg-emerald-500 animate-pulse' :
-                          pipelineHealth.status === 'NEEDS_ATTENTION' ? 'bg-amber-500' : 'bg-rose-500 animate-ping'
-                        }`} />
-                        <span>
-                          {isHealingPipeline
-                            ? (language === 'tr' ? 'Tarayıcı Çalıştırılıyor...' : 'Scanner Running...')
-                            : pipelineHealth.status === 'OPTIMAL'
-                            ? (language === 'tr' ? `Tarayıcı Aktif (${pipelineHealth.openSignalsCount} Sinyal)` : `Scanner Active (${pipelineHealth.openSignalsCount} Signals)`)
-                            : (language === 'tr' ? '⚠️ Tarayıcıyı Teşhis Et' : '⚠️ Diagnose Scanner')}
-                        </span>
-                        {pipelineHealth.hoursSinceLastSignal !== null && (
-                          <span className="text-[10px] opacity-70 hidden md:inline">
-                            · {pipelineHealth.hoursSinceLastSignal}s
-                          </span>
-                        )}
-                      </button>
-                    )}
-                    {/* Cold-Start Lifestyle Archetype Profiler Badge */}
-                    <button
-                      type="button"
-                      onClick={() => setIsOnboardingModalOpen(true)}
-                      className="text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-all inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                      title={language === 'tr' ? 'Yatırımcı Kimliği & Strateji Sihirbazı' : 'Investor Archetype & Strategy Wizard'}
-                    >
-                      <span>🎯</span>
-                      <span>
-                        {userProfile?.lifestyle_archetype === 'passive_cashflow' ? 'Pasif Nakit Akışı' :
-                         userProfile?.lifestyle_archetype === 'momentum_growth' ? 'Momentum & Büyüme' :
-                         userProfile?.lifestyle_archetype === 'capital_preserver' ? 'Sermaye Koruyucu' :
-                         userProfile?.lifestyle_archetype === 'balanced_compounder' ? 'Dengeli Bileşikçi' :
-                         (language === 'tr' ? 'Yatırımcı Kimliği' : 'Investor Profile')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleToggleRightPanel}
-                      className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors hidden sm:inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                      title={isRightPanelOpen ? (language === 'tr' ? 'Rehber / Hesaplayıcı Yan Panelini Gizle' : 'Hide Guide & Calculator Panel') : (language === 'tr' ? 'Rehber / Hesaplayıcı Yan Panelini Göster' : 'Show Guide & Calculator Panel')}
-                    >
-                      <span className="text-xs">{isRightPanelOpen ? '⇥' : '⇤'}</span>
-                      <span>
-                        {isRightPanelOpen 
-                          ? (language === 'tr' ? 'Yan Paneli Gizle' : 'Hide Panel') 
-                          : (language === 'tr' ? 'Yan Paneli Aç' : 'Show Panel')}
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => handleTabChange('scorecard')}
-                      className="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
-                      title={language === 'tr' ? "Tüm taranan geçmiş işlemleri ve başarı karnesini inceleyin" : "View all historical scanned trades and outcomes"}
-                    >
-                      <span>📜</span>
-                      <span>{t.signals.scanAuditBtn} ({scannedSignals.length}) →</span>
-                    </button>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50">
-                      {(() => {
-                        const count = signals.filter(sig => {
-                          const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
-                          const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-                          const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
-                          
-                          // USER CRITICAL RULE: If holding the stock, NEVER remove it!
-                          if (userHasShares) return true;
-
-                          const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
-                          const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
-                          if (isTargetHit || isStoppedOut) return false;
-
-                          // Filter unowned expired setups
-                          const timing = calculateExitDate(sig.date, sig.strategy, false);
-                          if (timing.isExpired) return false;
-
-                          return true;
-                        }).length;
-                        return `${count} ${t.common.active}`;
-                      })()}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Quick Filter Bar */}
-                {(() => {
-                  const todayStr = new Date().toISOString().slice(0, 10);
-                  
-                  // USER RULE: Filter signals so that:
-                  // - If user is HOLDING the stock -> NEVER remove it! It stays visible with full position controls!
-                  // - If user has 0 shares:
-                  //   - If it hit target or stopped out -> filtered out (archived in Scorecard)
-                  //   - If its holding period expired -> filtered out (archived in Scorecard)
-                  // Helper to match trade types across variations
-                  const matchesStrategy = (sigStrategy: string, filterKey: string): boolean => {
-                    if (!filterKey || filterKey === 'ALL') return true;
-                    const s = (sigStrategy || '').toUpperCase();
-                    if (filterKey === 'MEAN_REVERSION') return s.includes('REVERSION');
-                    if (filterKey === 'TREND_PULLBACK') return s.includes('PULLBACK') || s.includes('EMA');
-                    if (filterKey === 'MOMENTUM_BREAKOUT') return s.includes('BREAKOUT') || (s.includes('MOMENTUM') && !s.includes('FUND'));
-                    if (filterKey === 'VOLATILITY_SQUEEZE') return s.includes('SQUEEZE');
-                    if (filterKey === 'FUND_MOMENTUM') return s.includes('FUND');
-                    if (filterKey === 'ANCHORED_VWAP') return s.includes('VWAP') || s.includes('AVWAP');
-                    if (filterKey === 'LIQUIDITY_SWEEP') return s.includes('SWEEP') || s.includes('HUNT') || s.includes('LIQUIDITY');
-                    if (filterKey === 'RELATIVE_STRENGTH') return s.includes('RELATIVE') || s.includes('STRENGTH') || s.includes('RS');
-                    if (filterKey === 'MINERVINI_VCP') return s.includes('VCP') || s.includes('MINERVINI');
-                    if (filterKey === 'HIGH_TIGHT_FLAG') return s.includes('FLAG') || s.includes('HTF');
-                    if (filterKey === 'CONNORS_RSI') return s.includes('CONNORS') || s.includes('RSI-2') || s.includes('RSI2');
-                    return s === filterKey.toUpperCase();
-                  };
-
-                  const activeDisplaySignals = signals.filter(sig => {
-                    const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
-                    const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-                    const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
-
-                    // If user is currently viewing the RECOVERED tab:
-                    if (signalFilter === 'RECOVERED') {
-                      const isRecovered = Boolean(
-                        sig.recoveryTracking && (
-                          sig.recoveryTracking.hasRecoveredEntry ||
-                          sig.recoveryTracking.hasRecoveredPrePullback ||
-                          sig.recoveryTracking.hasReachedTargetAfterExit
-                        )
-                      );
-                      if (!isRecovered) return false;
-                      if (dateFilter && dateFilter.preset !== 'ALL') {
-                        const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                        if (!matchesDate) return false;
-                      }
-                      return true;
-                    }
-
-                    // For regular live trade tabs, suppress closed signals
-                    if (sig.status && sig.status !== 'open') return false;
-
-                    // USER CRITICAL RULE: If user is holding the stock, NEVER remove it!
-                    if (userHasShares) {
-                      if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
-                        return false;
-                      }
-                      if (dateFilter && dateFilter.preset !== 'ALL') {
-                        const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                        if (!matchesDate) return false;
-                      }
-                      return true;
-                    }
-
-                    // For unowned prospective signals:
-                    const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
-                    const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
-
-                    if (isTargetHit || isStoppedOut) return false;
-
-                    // Exclude unowned setups whose time-stop horizon has expired
-                    const timing = calculateExitDate(sig.date, sig.strategy, false);
-                    if (timing.isExpired) return false;
-
-                    // Turmoil Guard: When active, suppress dangerous Mean Reversion falling-knife trades
-                    // BUT if the user explicitly selected 'MEAN_REVERSION' in the Trade Type dropdown, allow viewing them!
-                    if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
-                      return false;
-                    }
-
-                    // Universal Date Filter
-                    if (dateFilter && dateFilter.preset !== 'ALL') {
-                      const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                      if (!matchesDate) return false;
-                    }
-
-                    return true;
-                  });
-
-                  const strategyOptions = [
-                    { key: 'MEAN_REVERSION', icon: '🔄', label: language === 'tr' ? 'Ortalamaya Dönüş' : 'Mean Reversion', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'MEAN_REVERSION')).length },
-                    { key: 'TREND_PULLBACK', icon: '📈', label: language === 'tr' ? 'Trend Düzeltmesi' : 'Trend Pullback', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'TREND_PULLBACK')).length },
-                    { key: 'MOMENTUM_BREAKOUT', icon: '⚡', label: language === 'tr' ? 'Momentum Kırılımı' : 'Momentum Breakout', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'MOMENTUM_BREAKOUT')).length },
-                    { key: 'VOLATILITY_SQUEEZE', icon: '💥', label: language === 'tr' ? 'Sıkışma Patlaması' : 'Volatility Squeeze', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'VOLATILITY_SQUEEZE')).length },
-                    { key: 'MINERVINI_VCP', icon: '📐', label: language === 'tr' ? 'Minervini VCP' : 'Minervini VCP', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'MINERVINI_VCP')).length },
-                    { key: 'HIGH_TIGHT_FLAG', icon: '🚩', label: language === 'tr' ? 'High Tight Flag' : 'High Tight Flag', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'HIGH_TIGHT_FLAG')).length },
-                    { key: 'CONNORS_RSI', icon: '⚡', label: language === 'tr' ? 'Connors RSI-2 Rebound' : 'Connors RSI-2 Rebound', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'CONNORS_RSI')).length },
-                    { key: 'FUND_MOMENTUM', icon: '🏦', label: language === 'tr' ? 'Fon Momentumu' : 'Fund Momentum', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'FUND_MOMENTUM')).length },
-                    { key: 'ANCHORED_VWAP', icon: '🏛️', label: language === 'tr' ? 'Kurumsal AVWAP' : 'Anchored VWAP', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'ANCHORED_VWAP')).length },
-                    { key: 'LIQUIDITY_SWEEP', icon: '🧲', label: language === 'tr' ? 'Likidite Avı & Geri Alım' : 'Liquidity Sweep', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'LIQUIDITY_SWEEP')).length },
-                    { key: 'RELATIVE_STRENGTH', icon: '💎', label: language === 'tr' ? 'Göreceli Güç Lideri' : 'Relative Strength Leader', count: activeDisplaySignals.filter(s => matchesStrategy(s.strategy, 'RELATIVE_STRENGTH')).length },
-                  ].filter(opt => opt.count > 0 || opt.key === selectedStrategyFilter);
-
-                  const latestDate = activeDisplaySignals.length > 0 
-                    ? [...activeDisplaySignals.map(s => s.lastConfirmedDate || s.date)].sort().reverse()[0] 
-                    : todayStr;
-
-                  const isFromToday = (s: any) => (
-                    s.date === latestDate || 
-                    s.lastConfirmedDate === latestDate || 
-                    s.date === todayStr || 
-                    s.lastConfirmedDate === todayStr
-                  );
-
-                  const todayCount = activeDisplaySignals.filter(isFromToday).length;
-                  const bistCount = activeDisplaySignals.filter(s => s.market === 'BIST').length;
-                  const usCount = activeDisplaySignals.filter(s => s.market === 'US').length;
-                  const runnerCount = activeDisplaySignals.filter(s => Boolean(s.currentPrice && s.targetPrice && s.currentPrice >= s.targetPrice)).length;
-                  const buyZoneCount = activeDisplaySignals.filter(s => !(s.currentPrice && s.targetPrice && s.currentPrice >= s.targetPrice) && !(s.currentPrice && s.stopLoss && s.currentPrice <= s.stopLoss)).length;
-                  const recoveredCount = signals.filter(s => Boolean(
-                    s.recoveryTracking && (
-                      s.recoveryTracking.hasRecoveredEntry ||
-                      s.recoveryTracking.hasRecoveredPrePullback ||
-                      s.recoveryTracking.hasReachedTargetAfterExit
-                    )
-                  )).length;
-
-                  return (
-                    <div className="w-full max-w-full overflow-hidden">
-                      <div className="flex items-center gap-2 overflow-x-auto pb-1.5 touch-pan-x no-scrollbar w-full">
-                      {/* TRADE TYPE DROPDOWN FILTER */}
-                      <div className="relative shrink-0">
-                        <div className={`flex items-center rounded-xl px-2.5 py-1 border shadow-xs transition-all ${
-                          selectedStrategyFilter !== 'ALL'
-                            ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-700 dark:text-blue-300 ring-2 ring-blue-400/30 font-bold'
-                            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-blue-400'
-                        }`}>
-                          <span className="text-xs mr-1.5 select-none">🎯</span>
-                          <select
-                            value={selectedStrategyFilter}
-                            onChange={(e) => setSelectedStrategyFilter(e.target.value)}
-                            className="bg-transparent text-xs font-black focus:outline-none cursor-pointer pr-1 text-gray-900 dark:text-white"
-                            aria-label={language === 'tr' ? 'İşlem Tipi Filtresi' : 'Trade Type Filter'}
-                          >
-                            <option value="ALL" className="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
-                              {language === 'tr' ? 'Tüm İşlem Tipleri' : 'All Trade Types'} ({activeDisplaySignals.length})
-                            </option>
-                            {strategyOptions.map(opt => (
-                              <option key={opt.key} value={opt.key} className="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
-                                {opt.icon} {opt.label} ({opt.count})
-                              </option>
-                            ))}
-                          </select>
-                          {selectedStrategyFilter !== 'ALL' && (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); setSelectedStrategyFilter('ALL'); }}
-                              className="ml-1 text-[10px] text-gray-400 hover:text-rose-500 cursor-pointer font-bold px-0.5"
-                              title={language === 'tr' ? 'İşlem tipi filtresini temizle' : 'Clear trade type filter'}
-                            >
-                              ✕
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => setSignalFilter('ALL')}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                          signalFilter === 'ALL'
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        {t.signals.filterAll} ({activeDisplaySignals.length})
-                      </button>
-                      <button
-                        onClick={() => setSignalFilter('BUY_ZONE')}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                          signalFilter === 'BUY_ZONE'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                        }`}
-                      >
-                        <span>🟢</span>
-                        <span>{t.signals.filterBuyZone} ({buyZoneCount})</span>
-                      </button>
-                      {runnerCount > 0 && (
-                        <button
-                          onClick={() => setSignalFilter('TARGET_HIT')}
-                          className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                            signalFilter === 'TARGET_HIT'
-                              ? 'bg-purple-600 text-white shadow-sm ring-2 ring-purple-400'
-                              : 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100'
-                          }`}
-                        >
-                          <span>🚀</span>
-                          <span>{t.signals.filterRunners} ({runnerCount})</span>
-                        </button>
-                      )}
-                      {recoveredCount > 0 && (
-                        <button
-                          onClick={() => setSignalFilter('RECOVERED')}
-                          className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                            signalFilter === 'RECOVERED'
-                              ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-400'
-                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                          }`}
-                        >
-                          <span>✨</span>
-                          <span>{language === 'tr' ? 'Toparlananlar' : 'Recovered'} ({recoveredCount})</span>
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setSignalFilter('TODAY')}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                          signalFilter === 'TODAY'
-                            ? 'bg-amber-500 text-white shadow-sm'
-                            : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100'
-                        }`}
-                      >
-                        <span>🔥</span>
-                        <span>{t.signals.filterToday} ({todayCount})</span>
-                      </button>
-                      <button
-                        onClick={() => setSignalFilter('BIST')}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                          signalFilter === 'BIST'
-                            ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-sm'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        <span>🇹🇷</span>
-                        <span>BIST ({bistCount})</span>
-                      </button>
-                      <button
-                        onClick={() => setSignalFilter('US')}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 whitespace-nowrap ${
-                          signalFilter === 'US'
-                            ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-sm'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        <span>🇺🇸</span>
-                        <span>{t.signals.filterUs} ({usCount})</span>
-                      </button>
-                      <button
-                        onClick={() => setTurmoilGuard(!turmoilGuard)}
-                        className={`px-3 py-1 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center space-x-1.5 ml-auto border shadow-sm whitespace-nowrap ${
-                          turmoilGuard
-                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-500/20 ring-2 ring-emerald-400'
-                            : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                        }`}
-                        title={language === 'tr' 
-                          ? "Piyasa çalkantısında dip arama (Mean Reversion) tuzaklarını engeller, sadece güçlü trend kırılımlarını gösterir." 
-                          : "Filters out knife-catching mean reversion setups during market turmoil."}
-                      >
-                        <span>🛡️</span>
-                        <span>{turmoilGuard ? (language === 'tr' ? 'Güvenli Mod: AÇIK' : 'Turmoil Guard: ON') : (language === 'tr' ? 'Güvenli Mod: KAPALI' : 'Turmoil Guard: OFF')}</span>
+                        <RefreshCw className={`w-3.5 h-3.5 ${isHealingPipeline ? 'animate-spin' : ''}`} />
+                        <span>{language === 'tr' ? 'Tarayıcıyı Çalıştır' : 'Run Scanner'}</span>
                       </button>
                     </div>
                   </div>
-                  );
-                })()}
-                
-                <div className={`grid grid-cols-1 ${
-                  isRightPanelOpen 
-                    ? 'md:grid-cols-2 2xl:grid-cols-3' 
-                    : 'md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
-                } gap-4`}>
-                  {(() => {
-                    const matchesStrategy = (sigStrategy: string, filterKey: string): boolean => {
-                      if (!filterKey || filterKey === 'ALL') return true;
-                      const s = (sigStrategy || '').toUpperCase();
-                      if (filterKey === 'MEAN_REVERSION') return s.includes('REVERSION');
-                      if (filterKey === 'TREND_PULLBACK') return s.includes('PULLBACK') || s.includes('EMA');
-                      if (filterKey === 'MOMENTUM_BREAKOUT') return s.includes('BREAKOUT') || (s.includes('MOMENTUM') && !s.includes('FUND'));
-                      if (filterKey === 'VOLATILITY_SQUEEZE') return s.includes('SQUEEZE');
-                      if (filterKey === 'FUND_MOMENTUM') return s.includes('FUND');
-                      if (filterKey === 'ANCHORED_VWAP') return s.includes('VWAP') || s.includes('AVWAP');
-                      if (filterKey === 'LIQUIDITY_SWEEP') return s.includes('SWEEP') || s.includes('HUNT') || s.includes('LIQUIDITY');
-                      if (filterKey === 'RELATIVE_STRENGTH') return s.includes('RELATIVE') || s.includes('STRENGTH') || s.includes('RS');
-                      if (filterKey === 'MINERVINI_VCP') return s.includes('VCP') || s.includes('MINERVINI');
-                      if (filterKey === 'HIGH_TIGHT_FLAG') return s.includes('FLAG') || s.includes('HTF');
-                      if (filterKey === 'CONNORS_RSI') return s.includes('CONNORS') || s.includes('RSI-2') || s.includes('RSI2');
-                      return s === filterKey.toUpperCase();
-                    };
+                );
+              }
 
-                    const activeDisplaySignals = signals.filter(sig => {
-                      const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
-                      const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-                      const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
-
-                      // If viewing RECOVERED tab:
-                      if (signalFilter === 'RECOVERED') {
-                        const isRecovered = Boolean(
-                          sig.recoveryTracking && (
-                            sig.recoveryTracking.hasRecoveredEntry ||
-                            sig.recoveryTracking.hasRecoveredPrePullback ||
-                            sig.recoveryTracking.hasReachedTargetAfterExit
-                          )
-                        );
-                        if (!isRecovered) return false;
-                        if (dateFilter && dateFilter.preset !== 'ALL') {
-                          const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                          if (!matchesDate) return false;
-                        }
-                        return true;
-                      }
-
-                      // Suppress closed signals from live tabs
-                      if (sig.status && sig.status !== 'open') return false;
-
-                      const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
-                      const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
-
-                      if (isTargetHit && !userHasShares) return false;
-                      if (isStoppedOut && !userHasShares) return false;
-
-                      // Exclude unowned setups whose time-stop horizon has expired
-                      const timing = calculateExitDate(sig.date, sig.strategy, false);
-                      if (timing.isExpired && !userHasShares) return false;
-
-                      // Turmoil Guard: When active, suppress dangerous Mean Reversion falling-knife trades
-                      // BUT if the user explicitly selected 'MEAN_REVERSION' in the Trade Type dropdown, allow viewing them!
-                      if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
-                        return false;
-                      }
-
-                      // Universal Date Filter
-                      if (dateFilter && dateFilter.preset !== 'ALL') {
-                        const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                        if (!matchesDate) return false;
-                      }
-
-                      return true;
+              return (
+                <TradeSignalsWorkspace
+                  signals={activeDisplaySignals}
+                  portfolio={portfolio}
+                  orbItems={orbItems}
+                  usdTryRate={usdTryRate}
+                  cashBalanceTRY={cashBalance}
+                  onSelectTicker={handleSelectTicker}
+                  onCalcSize={(s) => {
+                    setCalcTrade({
+                      entryPrice: s.entryPrice,
+                      stopLoss: s.stopLoss,
+                      targetPrice: s.targetPrice,
+                      currency: s.currency as 'USD' | 'TRY',
+                      symbol: s.symbol,
                     });
-
-                    const filtered = activeDisplaySignals.filter(sig => {
-                      if (signalFilter === 'RECOVERED') {
-                        const isRecovered = Boolean(
-                          sig.recoveryTracking && (
-                            sig.recoveryTracking.hasRecoveredEntry ||
-                            sig.recoveryTracking.hasRecoveredPrePullback ||
-                            sig.recoveryTracking.hasReachedTargetAfterExit
-                          )
-                        );
-                        if (!isRecovered) return false;
-                      }
-                      if (signalFilter === 'BUY_ZONE') {
-                        const inBuyZone = !(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice) && !(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
-                        if (!inBuyZone) return false;
-                      }
-                      if (signalFilter === 'TARGET_HIT') {
-                        const isHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
-                        if (!isHit) return false;
-                      }
-                      if (signalFilter === 'TODAY') {
-                        const todayStr = new Date().toISOString().slice(0, 10);
-                        const latestDate = activeDisplaySignals.length > 0 ? [...activeDisplaySignals.map(s => s.lastConfirmedDate || s.date)].sort().reverse()[0] : '';
-                        const isToday = sig.date === latestDate || sig.lastConfirmedDate === latestDate || sig.date === todayStr || sig.lastConfirmedDate === todayStr;
-                        if (!isToday) return false;
-                      }
-                      if (signalFilter === 'BIST' && sig.market !== 'BIST') return false;
-                      if (signalFilter === 'US' && sig.market !== 'US') return false;
-
-                      // TRADE TYPE / STRATEGY FILTER
-                      if (selectedStrategyFilter !== 'ALL') {
-                        if (!matchesStrategy(sig.strategy, selectedStrategyFilter)) {
-                          return false;
-                        }
-                      }
-
-                      return true;
-                    });
-
-                    if (filtered.length === 0) {
-                      const isZeroTotalSignals = signals.length === 0;
-
-                      if (isZeroTotalSignals) {
-                        return (
-                          <div className="col-span-1 md:col-span-2 p-6 sm:p-8 bg-white dark:bg-gray-800 rounded-3xl border border-rose-200/80 dark:border-rose-900/50 shadow-md space-y-6">
-                            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left">
-                              <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-500 dark:text-rose-400 flex items-center justify-center text-3xl font-black shrink-0">
-                                🤖
-                              </div>
-                              <div className="flex-1 space-y-1">
-                                <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                                  <h3 className="text-lg font-black text-gray-900 dark:text-white">
-                                    {language === 'tr' ? 'Otonom Sistem Teşhis & Kendi Kendini Onarma' : 'Autonomous System Diagnostics & Self-Healing'}
-                                  </h3>
-                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
-                                    {pipelineHealth?.status || 'CRITICAL'}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-gray-500 dark:text-gray-400">
-                                  {language === 'tr'
-                                    ? 'Açık işlem havuzunda 0 aktif kurulum tespit edildi. Sistem otomatik olarak sağlığını denetledi ve kök neden analizini hazırladı.'
-                                    : '0 active setups found in the open pool. The system ran self-diagnostics and prepared root-cause analysis.'}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Diagnostic Checklist */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-gray-900/70 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                                  {language === 'tr' ? 'Veritabanı' : 'Database'}
-                                </span>
-                                <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                                  <span>✅</span>
-                                  <span>Supabase Online</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                                  {language === 'tr' ? 'Varlık Evreni' : 'Asset Catalog'}
-                                </span>
-                                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                  <span>📈</span>
-                                  <span>{pipelineHealth?.activeAssetsCount || assets.length || 118} {language === 'tr' ? 'Hisse' : 'Stocks'}</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                                  {language === 'tr' ? 'Piyasa Rejimi' : 'Market Regime'}
-                                </span>
-                                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                  <span>🌐</span>
-                                  <span>BIST: {getLocalizedRegime(bistRegime?.status)}</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                                  {language === 'tr' ? 'Son Tarama' : 'Last Scan'}
-                                </span>
-                                <div className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                                  <span>⏱️</span>
-                                  <span>{pipelineHealth?.hoursSinceLastSignal !== null ? `${pipelineHealth?.hoursSinceLastSignal}s önce` : 'Kontrol ediliyor'}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Issues list if any */}
-                            {pipelineHealth?.issues && pipelineHealth.issues.length > 0 && (
-                              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                                <div className="font-bold flex items-center gap-1">
-                                  <span>⚠️</span>
-                                  <span>{language === 'tr' ? 'Sistem Tespitleri:' : 'System Observations:'}</span>
-                                </div>
-                                <ul className="list-disc list-inside space-y-0.5 text-[11px] opacity-90 pl-1">
-                                  {pipelineHealth.issues.map((issue, i) => (
-                                    <li key={i}>{issue}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            )}
-
-                            {/* Self-Healing Trigger Button */}
-                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-gray-700/60">
-                              <span className="text-[11px] text-gray-400 text-center sm:text-left">
-                                {language === 'tr'
-                                  ? 'Otonom tarayıcıyı anında tetikleyerek piyasayı taratabilir ve yeni kurulumları havuza yazdırabilirsiniz.'
-                                  : 'Dispatch the autonomous scanner immediately to screen the universe and rebuild the open trade setup pool.'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={handleRunPipelineSelfHeal}
-                                disabled={isHealingPipeline}
-                                className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                                  isHealingPipeline
-                                    ? 'bg-gray-400 text-white cursor-not-allowed'
-                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white hover:shadow-emerald-500/25 hover:scale-102 active:scale-98'
-                                }`}
-                              >
-                                {isHealingPipeline ? (
-                                  <>
-                                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                    <span>{language === 'tr' ? 'Otonom Tarayıcı Çalışıyor...' : 'Autonomous Scanner Running...'}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span>⚡</span>
-                                    <span>{language === 'tr' ? 'Sistemi Teşhis Et & Kendi Kendini Onar' : 'Diagnose & Auto-Heal System'}</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div className="col-span-1 md:col-span-2 p-8 text-center bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 space-y-3">
-                          <span className="text-3xl block">🎯</span>
-                          <h3 className="text-base font-bold text-gray-900 dark:text-white">{t.signals.noActiveTrades}</h3>
-                          <p className="text-xs text-gray-500 max-w-md mx-auto">
-                            {selectedStrategyFilter !== 'ALL'
-                              ? (language === 'tr' ? 'Seçilen işlem tipine uygun aktif kurulum bulunamadı.' : 'No active setups found matching the selected trade type.')
-                              : signalFilter !== 'ALL'
-                              ? (language === 'tr' ? `Seçilen pazar/durum filtresinde işlem bulunamadı. Toplam ${signals.length} adet sinyal mevcuttur.` : `No trades found for this filter. Total ${signals.length} signals exist in other categories.`)
-                              : t.signals.noActiveDesc}
-                          </p>
-                          <div className="flex justify-center gap-2 pt-1 flex-wrap">
-                            {selectedStrategyFilter !== 'ALL' && (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedStrategyFilter('ALL')}
-                                className="px-3 py-1 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 rounded-lg border border-blue-200 dark:border-blue-800 cursor-pointer hover:bg-blue-100"
-                              >
-                                {language === 'tr' ? 'Tüm İşlem Tiplerini Göster' : 'Show All Trade Types'}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => { setSignalFilter('ALL'); setSelectedStrategyFilter('ALL'); }}
-                              className="px-3 py-1 text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-200"
-                            >
-                              {t.signals.resetFilter} ({signals.length})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleRunPipelineSelfHeal}
-                              disabled={isHealingPipeline}
-                              className="px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 rounded-lg border border-emerald-200 dark:border-emerald-800 cursor-pointer hover:bg-emerald-100 inline-flex items-center gap-1"
-                            >
-                              <span>⚡</span>
-                              <span>{language === 'tr' ? 'Yeniden Tara' : 'Rescan'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    return filtered.map((sig, idx) => {
-                      const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
-                      const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-                      const matchedOrb = orbItems.find(o => o.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-
-                      return (
-                        <TradeCard 
-                          key={idx} 
-                          signal={sig} 
-                          userHolding={matchedHolding}
-                          orbData={matchedOrb}
-                          onSelectTicker={handleSelectTicker}
-                          onCalcSize={(s) => {
-                            setCalcTrade({
-                              entryPrice: s.entryPrice,
-                              stopLoss: s.stopLoss,
-                              targetPrice: s.targetPrice,
-                              currency: s.currency as 'USD' | 'TRY',
-                              symbol: s.symbol
-                            });
-                            setIsCalcModalOpen(true);
-                          }}
-                          onOpenCoPilot={handleOpenCoPilotForSignal}
-                          onTradeHolding={(h) => {
-                            setSelectedHolding(h);
-                            setTradeModalOpen(true);
-                          }}
-                        />
-                      );
-                    });
-                  })()}
-                </div>
-              </div>
-
-              {isRightPanelOpen && (
-                <div className="w-full xl:w-80 2xl:w-96 shrink-0 space-y-4">
-                  {isSimpleMode ? (
-                    <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-750 shadow-sm space-y-4">
-                      <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-700">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xl">🌱</span>
-                          <h3 className="font-bold text-gray-900 dark:text-white text-sm">
-                            {language === 'tr' ? 'Yeni Başlayanlar Rehberi' : 'Beginner Safety Guide'}
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-                            {language === 'tr' ? 'Sade Mod' : 'Simple'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleToggleRightPanel}
-                            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xs px-1.5 py-0.5 rounded cursor-pointer"
-                            title={language === 'tr' ? 'Paneli Kapat' : 'Close Panel'}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3 text-xs">
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-750/50 border border-slate-200/60 dark:border-slate-700/60 space-y-1">
-                          <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <span>💧</span>
-                            <span>{language === 'tr' ? 'Kural 1: Kademeli Alım (DCA)' : 'Rule 1: Staggered DCA'}</span>
-                          </span>
-                          <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                            {language === 'tr'
-                              ? 'Tüm paranızla tek seferde alım yapmayın. Parayı 3 eşit parçaya bölüp, hisse düştükçe parça parça alarak ortalama maliyetinizi düşürün.'
-                              : 'Never invest all your cash at one price. Divide your capital into 3 tranches and buy progressively as the stock dips.'}
-                          </p>
-                        </div>
-
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-750/50 border border-slate-200/60 dark:border-slate-700/60 space-y-1">
-                          <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <span>💰</span>
-                            <span>{language === 'tr' ? 'Kural 2: Temettü Kartopu' : 'Rule 2: Dividend Snowball'}</span>
-                          </span>
-                          <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                            {language === 'tr'
-                              ? 'ISMEN, TURSG, TUPRS gibi kârlı şirketler hisse fiyatı düşse bile hesabınıza nakit temettü yatırır. Bu nakitle tekrar alım yaparak servetinizi büyütün.'
-                              : 'High-quality dividend payers continue distributing cash even during corrections, compounding your portfolio over time.'}
-                          </p>
-                        </div>
-
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-750/50 border border-slate-200/60 dark:border-slate-700/60 space-y-1">
-                          <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <span>🛡️</span>
-                            <span>{language === 'tr' ? 'Kural 3: Panik Satışı Yapmayın' : 'Rule 3: Avoid Panic Selling'}</span>
-                          </span>
-                          <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                            {language === 'tr'
-                              ? 'Borsa düşüşleri geçicidir. Zararına panik satışı yapmak yerine sakin kalarak bilançosu güçlü, borçsuz şirketlerde kalın.'
-                              : 'Market corrections are temporary. Avoid panic selling fundamentally sound companies at the market bottom.'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleTabChange('dividend')}
-                        className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
-                      >
-                        <span>🤖</span>
-                        <span>{language === 'tr' ? 'AI Temettü Danışmanına Soru Sor →' : 'Ask AI Dividend Advisor →'}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <PositionCalculator selectedTrade={calcTrade} />
-                  )}
-                </div>
-              )}
-            </div>
+                    setIsCalcModalOpen(true);
+                  }}
+                  onOpenCoPilot={handleOpenCoPilotForSignal}
+                  onTradeHolding={(h) => {
+                    setSelectedHolding(h);
+                    setTradeModalOpen(true);
+                  }}
+                  onRescan={handleRunPipelineSelfHeal}
+                  isRescanning={isHealingPipeline}
+                  isSimpleMode={isSimpleMode}
+                />
+              );
+            })()}
 
             {!isSimpleMode && (
               <div className="pt-2">
@@ -5879,15 +5385,6 @@ export default function Home() {
         )}
       </main>
 
-      {/* Floating Add Asset Button (Desktop only; on mobile, access via top header) */}
-      <button 
-        onClick={() => setIsModalOpen(true)}
-        className="hidden sm:flex fixed bottom-6 right-6 w-14 h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-2xl items-center justify-center transition-transform hover:scale-110 z-30 focus:outline-none focus:ring-4 focus:ring-blue-500/50 cursor-pointer"
-        title="Add Asset to Track"
-      >
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-      </button>
-
       {/* Mobile Sticky Bottom Navigation (< 768px) */}
       <MobileBottomNav
         activeTab={activeTab}
@@ -5993,17 +5490,17 @@ export default function Home() {
         onOpenReports={() => setIsReportsModalOpen(true)}
       />
 
-      {/* Slide-Over AI Co-Pilot Drawer */}
+      {/* Slide-Over AI Co-Pilot Drawer (Bottom Sheet on Mobile, Right Drawer on Desktop) */}
       {isCoPilotDrawerOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="copilot-drawer-title"
-          className="fixed inset-0 z-[95] flex justify-end animate-in fade-in duration-150"
+          className="fixed inset-0 z-[95] flex items-end sm:items-stretch sm:justify-end animate-in fade-in duration-150"
         >
           <div
             onClick={() => setIsCoPilotDrawerOpen(false)}
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
           />
           <aside
             onKeyDown={(e) => {
@@ -6022,16 +5519,19 @@ export default function Home() {
                 first.focus();
               }
             }}
-            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] h-full bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
+            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] max-h-[88vh] sm:max-h-none h-auto sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
           >
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gradient-to-r from-purple-600/10 to-indigo-600/10 shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🤖</span>
+            <div className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600/80 mx-auto mt-2.5 shrink-0" />
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E293B] flex items-center justify-between bg-indigo-500/8 dark:bg-[#162238]/60 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4 text-indigo-500 dark:text-indigo-400" strokeWidth={1.75} />
+                </div>
                 <div>
-                  <h3 id="copilot-drawer-title" className="text-sm font-black text-gray-900 dark:text-white">
-                    {language === 'tr' ? 'AI Piyasa & Portföy Co-Pilot' : 'AI Market & Portfolio Co-Pilot'}
+                  <h3 id="copilot-drawer-title" className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {language === 'tr' ? 'AI Piyasa & Portföy Copilot' : 'AI Market & Portfolio Copilot'}
                   </h3>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {language === 'tr' ? 'Mevcut ekranınızı kaybetmeden anlık analiz' : 'Contextual sidecar assistant'}
                   </p>
                 </div>
@@ -6043,17 +5543,17 @@ export default function Home() {
                     setIsCoPilotDrawerOpen(false);
                     handleTabChange('assistant');
                   }}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/60 transition-colors cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 hover:bg-indigo-500/20 transition-colors cursor-pointer"
                   title={language === 'tr' ? 'Tam Ekranda Aç' : 'Expand Fullscreen'}
                 >
-                  ⤢ {language === 'tr' ? 'Tam Ekran' : 'Expand'}
+                  {language === 'tr' ? 'Tam Ekran' : 'Expand'}
                 </button>
                 <button
                   type="button"
                   autoFocus
                   onClick={() => setIsCoPilotDrawerOpen(false)}
                   aria-label={language === 'tr' ? 'Kapat' : 'Close'}
-                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 font-bold cursor-pointer transition-colors"
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#162238] font-bold cursor-pointer transition-colors"
                 >
                   ✕
                 </button>

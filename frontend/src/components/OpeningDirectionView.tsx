@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { Briefcase, Calendar, Zap } from 'lucide-react';
 import { OpeningDirectionItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { DateRangeFilter, formatFilterDisplay } from '../lib/dateFilter';
@@ -167,14 +168,14 @@ export default function OpeningDirectionView({
       {dateFilter && dateFilter.preset !== 'ALL' && (
         <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-2xl p-3 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span>📅</span>
+            <Calendar className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span><strong>{formatFilterDisplay(dateFilter, language)}:</strong> {language === 'tr' ? 'Açılış Yönü (ORB) verileri güncel seans kırılımlarını listeler.' : 'Opening Direction (ORB) displays live breakout triggers for the current session.'}</span>
           </div>
         </div>
       )}
 
       {/* Live 10:00 AM Market Session & Breakout Radar Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 rounded-2xl p-4 sm:p-5 text-white shadow-lg border border-indigo-800/50 relative overflow-hidden">
+      <div className="bg-gradient-to-r from-[#0A0F1A] via-[#0F1624] to-[#162238] rounded-2xl p-4 sm:p-5 text-white shadow-lg border border-[#1E293B] relative overflow-hidden">
         <div className="absolute right-0 top-0 translate-x-12 -translate-y-8 w-56 h-56 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative z-10">
           <div className="space-y-1.5">
@@ -209,7 +210,7 @@ export default function OpeningDirectionView({
                   : 'bg-white/10 hover:bg-white/15 text-white border-white/20'
               }`}
             >
-              <span>💼</span>
+              <Briefcase className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{language === 'tr' ? `Portföyüm (${portfolioCount})` : `My Portfolio (${portfolioCount})`}</span>
             </button>
 
@@ -219,7 +220,7 @@ export default function OpeningDirectionView({
                 disabled={isRefreshing}
                 className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 active:scale-95 text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-50"
               >
-                <span className={isRefreshing ? 'animate-spin' : ''}>⚡</span>
+                <Zap className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={2} />
                 <span>
                   {isRefreshing 
                     ? (language === 'tr' ? 'Taranıyor...' : 'Syncing...') 
@@ -238,12 +239,12 @@ export default function OpeningDirectionView({
             setTypeFilter(typeFilter === 'BULLISH' ? 'ALL' : 'BULLISH');
             setCurrentPage(1);
           }}
-          className={`bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
-            typeFilter === 'BULLISH' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-gray-200 dark:border-gray-700'
+          className={`bg-white dark:bg-[#0F1624] rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
+            typeFilter === 'BULLISH' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-gray-200 dark:border-[#1E293B]'
           }`}
         >
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">{t.orb.morningSentiment}</span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-emerald-500 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-emerald-500 truncate">
             {bullishCount > bearishCount ? t.orb.bullishDrift : t.orb.cautiousMixed}
           </div>
           <div className="text-[10px] sm:text-xs text-gray-500 mt-0.5 sm:mt-1 truncate">
@@ -258,14 +259,14 @@ export default function OpeningDirectionView({
             setTypeFilter(typeFilter === 'BREAKOUT' ? 'ALL' : 'BREAKOUT');
             setCurrentPage(1);
           }}
-          className={`bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
-            typeFilter === 'BREAKOUT' ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-gray-700'
+          className={`bg-white dark:bg-[#0F1624] rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
+            typeFilter === 'BREAKOUT' ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-[#1E293B]'
           }`}
         >
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">
             {language === 'tr' ? '15-Dk ORB Kırılımı' : '15-Min ORB High'}
           </span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-blue-600 dark:text-blue-400 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-blue-600 dark:text-blue-400 truncate">
             {brokenHighCount} {language === 'tr' ? 'Hisse' : 'Symbols'}
           </div>
           <div className="text-[10px] sm:text-xs text-emerald-500 font-semibold mt-0.5 sm:mt-1 truncate">
@@ -273,11 +274,11 @@ export default function OpeningDirectionView({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-xs">
+        <div className="bg-white dark:bg-[#0F1624] rounded-2xl p-3 sm:p-5 border border-gray-200 dark:border-[#1E293B] shadow-xs">
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">
             {language === 'tr' ? 'Açılış Boşluğu' : 'Opening Gap Edge'}
           </span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-purple-600 dark:text-purple-400 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-purple-600 dark:text-purple-400 truncate">
             Gap Up & Go
           </div>
           <div className="text-[10px] sm:text-xs text-gray-500 mt-0.5 sm:mt-1 truncate">
@@ -290,12 +291,12 @@ export default function OpeningDirectionView({
             setTypeFilter(typeFilter === 'SPIKE' ? 'ALL' : 'SPIKE');
             setCurrentPage(1);
           }}
-          className={`bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
-            typeFilter === 'SPIKE' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-gray-200 dark:border-gray-700'
+          className={`bg-white dark:bg-[#0F1624] rounded-2xl p-3 sm:p-5 border cursor-pointer transition-all hover:scale-[1.01] shadow-xs ${
+            typeFilter === 'SPIKE' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-gray-200 dark:border-[#1E293B]'
           }`}
         >
           <span className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider block truncate">{t.orb.volumeSpike}</span>
-          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black text-amber-500 truncate">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono num-tabular text-amber-500 truncate">
             {volumeSpikesCount} {t.common.active}
           </div>
           <div className="text-[10px] sm:text-xs text-gray-500 mt-0.5 sm:mt-1 truncate">
@@ -305,8 +306,8 @@ export default function OpeningDirectionView({
       </div>
 
       {/* Opening Direction Table / Card View */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-700 space-y-3">
+      <div className="bg-white dark:bg-[#0F1624] rounded-2xl border border-gray-200 dark:border-[#1E293B] shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-[#1E293B] space-y-3">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -330,7 +331,7 @@ export default function OpeningDirectionView({
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full text-xs px-3 py-2 pl-8 rounded-xl bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full text-xs px-3 py-2 pl-8 rounded-xl bg-gray-50 dark:bg-[#162238] border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">🔍</span>
               {searchQuery && (
@@ -359,7 +360,7 @@ export default function OpeningDirectionView({
                     }}
                     className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                       marketFilter === m
-                        ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                        ? 'bg-white dark:bg-[#0F1624] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                     }`}
                   >
@@ -374,7 +375,7 @@ export default function OpeningDirectionView({
                 className={`text-xs px-2.5 py-1 rounded-xl font-bold border transition-colors shrink-0 cursor-pointer flex items-center gap-1 ${
                   typeFilter === 'PORTFOLIO'
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'
+                    : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50'
                 }`}
               >
                 <span>💼</span>
@@ -385,7 +386,7 @@ export default function OpeningDirectionView({
                 className={`text-xs px-2.5 py-1 rounded-xl font-bold border transition-colors shrink-0 cursor-pointer ${
                   typeFilter === 'BREAKOUT'
                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'
+                    : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50'
                 }`}
               >
                 ⚡ {language === 'tr' ? 'Kırılımlar' : 'Breakouts'}
@@ -395,7 +396,7 @@ export default function OpeningDirectionView({
                 className={`text-xs px-2.5 py-1 rounded-xl font-bold border transition-colors shrink-0 cursor-pointer ${
                   typeFilter === 'BULLISH'
                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'
+                    : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50'
                 }`}
               >
                 🟢 {language === 'tr' ? 'Pozitif (Boğa)' : 'Bullish'}
@@ -405,7 +406,7 @@ export default function OpeningDirectionView({
                 className={`text-xs px-2.5 py-1 rounded-xl font-bold border transition-colors shrink-0 cursor-pointer ${
                   typeFilter === 'BEARISH'
                     ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'
+                    : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50'
                 }`}
               >
                 🔴 {language === 'tr' ? 'Negatif (Ayı)' : 'Bearish'}
@@ -415,7 +416,7 @@ export default function OpeningDirectionView({
                 className={`text-xs px-2.5 py-1 rounded-xl font-bold border transition-colors shrink-0 cursor-pointer ${
                   typeFilter === 'SPIKE'
                     ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'
+                    : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50'
                 }`}
               >
                 🔥 {language === 'tr' ? 'Hacim Patlaması' : 'Volume Spikes'}
@@ -427,7 +428,7 @@ export default function OpeningDirectionView({
         {/* Mobile View: Clean Touch Cards with Quick Sort */}
         <div className="md:hidden">
           {/* Mobile Quick Sort Selector */}
-          <div className="px-3.5 py-2.5 bg-gray-50 dark:bg-gray-900/60 border-b border-gray-100 dark:border-gray-700/60 flex items-center justify-between gap-2 text-xs">
+          <div className="px-3.5 py-2.5 bg-gray-50 dark:bg-[#0A0F1A]/60 border-b border-gray-100 dark:border-[#1E293B]/60 flex items-center justify-between gap-2 text-xs">
             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider shrink-0">
               {language === 'tr' ? 'Sırala:' : 'Sort:'}
             </span>
@@ -448,7 +449,7 @@ export default function OpeningDirectionView({
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 flex items-center gap-1 cursor-pointer ${
                       isActive
                         ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
+                        : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-[#1E293B]'
                     }`}
                   >
                     <span>{label}</span>
@@ -466,12 +467,12 @@ export default function OpeningDirectionView({
               {language === 'tr' ? 'Seçilen kriterlere uygun varlık bulunamadı.' : 'No matching assets found.'}
             </div>
           ) : (
-            <div className="divide-y divide-gray-100 dark:divide-gray-750">
+            <div className="divide-y divide-gray-100 dark:divide-[#1E293B]">
               {paginatedItems.map((row, idx) => (
                 <div
                   key={idx}
                   onClick={() => onSelectTicker?.(row.symbol)}
-                  className="p-3.5 hover:bg-gray-50 dark:hover:bg-gray-750 active:bg-gray-100 transition-colors cursor-pointer"
+                  className="p-3.5 hover:bg-gray-50 dark:hover:bg-[#162238] active:bg-gray-100 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -545,7 +546,7 @@ export default function OpeningDirectionView({
         {/* Desktop View: Full Sortable Table */}
         <div className="hidden md:block overflow-x-auto max-h-[640px] overflow-y-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-900/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 sticky top-0 z-10 backdrop-blur-xs">
+            <thead className="bg-gray-50 dark:bg-[#0A0F1A]/60 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-[#1E293B] sticky top-0 z-10 backdrop-blur-xs">
               <tr>
                 {renderSortHeader('symbol', language === 'tr' ? 'Varlık' : 'Asset', 'left')}
                 {renderSortHeader('gapPercent', t.orb.gapPercent, 'right')}
@@ -555,7 +556,7 @@ export default function OpeningDirectionView({
                 {renderSortHeader('volumeSpike', language === 'tr' ? 'Hacim Dalgası' : 'Volume Surge', 'center')}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="divide-y divide-gray-200 dark:divide-[#1E293B]">
               {filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-8 text-center text-gray-400">
@@ -564,7 +565,7 @@ export default function OpeningDirectionView({
                 </tr>
               ) : (
                 paginatedItems.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors">
+                  <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-[#162238] transition-colors">
                     <td className="px-5 py-4 whitespace-nowrap">
                       <div className="flex items-center space-x-2">
                         <button

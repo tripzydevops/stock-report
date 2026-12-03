@@ -63,7 +63,7 @@ export default function CatalystFeedView({
       case 'MACRO_FED':
         return { label: language === 'tr' ? 'Fed & Küresel Makro' : 'Fed & Global Macro', icon: '🌐', color: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800' };
       default:
-        return { label: language === 'tr' ? 'KAP Bildirimi' : 'Disclosure', icon: '📑', color: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700' };
+        return { label: language === 'tr' ? 'KAP Bildirimi' : 'Disclosure', icon: '📑', color: 'bg-gray-100 dark:bg-[#0F1624] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#1E293B]' };
     }
   };
 
@@ -215,7 +215,7 @@ export default function CatalystFeedView({
   return (
     <div className="space-y-6 max-w-full min-w-0 overflow-x-hidden">
       {/* Top Banner */}
-      <div className="bg-white dark:bg-gray-800 rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="bg-white dark:bg-[#0F1624] rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-[#1E293B] shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <div className="flex items-center space-x-2">
             <span className="text-2xl">⚡</span>
@@ -239,7 +239,7 @@ export default function CatalystFeedView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={language === 'tr' ? 'KAP ara veya semantik soru sor...' : 'Search disclosures or ask AI...'}
-              className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+              className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-[#0A0F1A] border border-gray-200 dark:border-[#1E293B] text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 font-medium"
             />
             <span className="absolute left-2.5 top-2 text-gray-400 text-xs">
               {isSearchingSemantic ? '⚡' : '🔍'}
@@ -292,7 +292,7 @@ export default function CatalystFeedView({
               className={`w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 filter === 'DIVIDEND'
                   ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-500/30'
-                  : 'bg-white dark:bg-gray-800 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  : 'bg-white dark:bg-[#0F1624] text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40'
               }`}
             >
               <span>{filter === 'DIVIDEND' ? '✕' : '💰'}</span>
@@ -302,7 +302,7 @@ export default function CatalystFeedView({
             {onNavigateToTab && (
               <button
                 onClick={() => onNavigateToTab('dividend')}
-                className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-[#0F1624] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#1E293B] hover:bg-gray-50 dark:hover:bg-[#162238] transition-colors flex items-center justify-center gap-1 cursor-pointer"
                 title={language === 'tr' ? 'Temettü Nakit Akışı Takvimine Git' : 'Go to Dividend Cashflow Calendar'}
               >
                 <span>📅</span>
@@ -326,7 +326,7 @@ export default function CatalystFeedView({
                   <button
                     key={d.id}
                     onClick={() => onSelectTicker?.(d.symbol)}
-                    className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-gray-800/80 border border-amber-200 dark:border-amber-700/60 text-xs font-bold text-gray-900 dark:text-white hover:border-amber-400 hover:text-amber-600 transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-[#0F1624]/80 border border-amber-200 dark:border-amber-700/60 text-xs font-bold text-gray-900 dark:text-white hover:border-amber-400 hover:text-amber-600 transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
                   >
                     <span className="text-amber-600 dark:text-amber-400 font-black">{d.symbol}</span>
                     <span className="text-[10px] text-gray-500 font-normal truncate max-w-[120px] sm:max-w-[200px]">
@@ -348,7 +348,7 @@ export default function CatalystFeedView({
           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
             filter === 'ALL'
               ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700'
+              : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#162238] border border-gray-200 dark:border-[#1E293B]'
           }`}
         >
           {t.catalysts.filterAll} ({catalysts.length})
@@ -407,7 +407,7 @@ export default function CatalystFeedView({
           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center space-x-1.5 ${
             filter === 'MACRO'
               ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-sm'
-              : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700'
+              : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#162238] border border-gray-200 dark:border-[#1E293B]'
           }`}
         >
           <span>🏛️</span>
@@ -439,7 +439,7 @@ export default function CatalystFeedView({
                     : vf.id === 'HIGH_IMPACT'
                     ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
                     : 'bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 border-transparent'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750'
+                  : 'bg-white dark:bg-[#0F1624] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-[#1E293B] hover:bg-gray-50 dark:hover:bg-[#162238]'
               }`}
             >
               {language === 'tr' ? vf.tr : vf.en}
@@ -450,7 +450,7 @@ export default function CatalystFeedView({
 
       {/* Feed List */}
       {filteredCatalysts.length === 0 ? (
-        <div className="bg-white dark:bg-gray-800 rounded-3xl p-12 text-center border border-gray-200 dark:border-gray-700">
+        <div className="bg-white dark:bg-[#0F1624] rounded-3xl p-12 text-center border border-gray-200 dark:border-[#1E293B]">
           <span className="text-4xl mb-3 block">📭</span>
           <h3 className="text-base font-bold text-gray-900 dark:text-white">{t.catalysts.noCatalystsFound}</h3>
           <p className="text-xs text-gray-500 mt-1">
@@ -468,11 +468,11 @@ export default function CatalystFeedView({
             return (
               <div
                 key={item.id}
-                className="bg-white dark:bg-gray-800 rounded-3xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-md transition-all flex flex-col justify-between max-w-full min-w-0 overflow-hidden"
+                className="bg-white dark:bg-[#0F1624] rounded-3xl p-5 border border-gray-200 dark:border-[#1E293B] shadow-sm hover:shadow-md transition-all flex flex-col justify-between max-w-full min-w-0 overflow-hidden"
               >
                 <div className="min-w-0 max-w-full">
                   {/* Top Bar: Stock Tag, Category, Time */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-gray-750">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-[#1E293B]">
                     <div className="flex items-center space-x-2">
                       <button
                         onClick={() => onSelectTicker?.(item.symbol)}
@@ -534,8 +534,8 @@ export default function CatalystFeedView({
                 </div>
 
                 {/* AI 1-Line Synthesis Box */}
-                <div className="mt-2 pt-3 border-t border-gray-100 dark:border-gray-750 min-w-0 max-w-full">
-                  <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-850/80 border border-gray-200/80 dark:border-gray-700/80 space-y-2 min-w-0 max-w-full">
+                <div className="mt-2 pt-3 border-t border-gray-100 dark:border-[#1E293B] min-w-0 max-w-full">
+                  <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#111A2E]/80 border border-gray-200/80 dark:border-[#1E293B]/80 space-y-2 min-w-0 max-w-full">
                     <div className="flex flex-wrap justify-between items-center gap-2">
                       <div className="flex items-center space-x-2 flex-wrap">
                         <span className="text-xs font-black text-gray-700 dark:text-gray-300 flex items-center space-x-1">
