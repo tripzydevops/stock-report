@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 export interface CoPilotAssetContext {
   symbol: string;
@@ -86,6 +87,9 @@ export default function AiTradeCoPilotModal({
   const [isThinking, setIsThinking] = useState(false);
   const [dcaRebuyShares, setDcaRebuyShares] = useState<number>(50);
   const [breakevenFeedback, setBreakevenFeedback] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen: Boolean(isOpen && asset), containerRef: dialogRef, onClose });
 
   if (!isOpen || !asset) return null;
 
@@ -406,7 +410,13 @@ ${cleanSym} is a designated long-term dividend compounder (Current: ${curr}${ass
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-gray-800 rounded-3xl max-w-2xl w-full border border-gray-200 dark:border-gray-700 shadow-2xl flex flex-col overflow-hidden max-h-[92vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${cleanSym} AI Trade Co-Pilot`}
+        className="bg-white dark:bg-gray-800 rounded-3xl max-w-2xl w-full border border-gray-200 dark:border-gray-700 shadow-2xl flex flex-col overflow-hidden max-h-[92vh]"
+      >
         {/* Header */}
         <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-gradient-to-r from-blue-600/10 via-purple-600/10 to-transparent flex justify-between items-start">
           <div>

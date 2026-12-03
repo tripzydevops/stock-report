@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface ReportFileItem {
   id: string;
@@ -26,6 +27,9 @@ export default function ReportsArchiveModal({ isOpen, onClose }: ReportsArchiveM
   const [reports, setReports] = useState<ReportFileItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -93,7 +97,13 @@ export default function ReportsArchiveModal({ isOpen, onClose }: ReportsArchiveM
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-2xl bg-white dark:bg-[#0c1322] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-5 sm:p-7 z-10 max-h-[90vh] flex flex-col space-y-5 animate-in zoom-in-95 duration-200">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={language === 'tr' ? 'MarketPulse Excel Rapor Arşivi' : 'MarketPulse Report Archive'}
+        className="relative w-full max-w-2xl bg-white dark:bg-[#0c1322] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-5 sm:p-7 z-10 max-h-[90vh] flex flex-col space-y-5 animate-in zoom-in-95 duration-200"
+      >
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>

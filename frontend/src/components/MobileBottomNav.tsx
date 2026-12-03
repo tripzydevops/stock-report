@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Crosshair,
   Briefcase,
@@ -21,6 +21,7 @@ import {
 import { TabId, CORE_HUBS } from '../config/navigation';
 import { useLanguage } from '../context/LanguageContext';
 import NavIcon from './NavIcon';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface MobileBottomNavProps {
   activeTab: TabId;
@@ -48,56 +49,13 @@ export default function MobileBottomNav({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  // Background scroll locking, initial focus, focus trapping, focus restoration & Escape dismissal
-  useEffect(() => {
-    if (isMenuOpen) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-
-      const rafId = requestAnimationFrame(() => {
-        closeBtnRef.current?.focus();
-      });
-
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setIsMenuOpen(false);
-          return;
-        }
-        if (e.key === 'Tab' && dialogRef.current) {
-          const focusable = Array.from(
-            dialogRef.current.querySelectorAll<HTMLElement>(
-              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-            )
-          ).filter(el => el.offsetParent !== null);
-          if (focusable.length === 0) return;
-          const first = focusable[0];
-          const last = focusable[focusable.length - 1];
-          if (e.shiftKey) {
-            if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
-              e.preventDefault();
-              last.focus();
-            }
-          } else {
-            if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
-              e.preventDefault();
-              first.focus();
-            }
-          }
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        cancelAnimationFrame(rafId);
-        document.body.style.overflow = originalOverflow;
-        window.removeEventListener('keydown', handleKeyDown);
-        previousFocusRef.current?.focus();
-      };
-    }
-  }, [isMenuOpen]);
+  useModalFocusTrap({
+    isOpen: isMenuOpen,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose: () => setIsMenuOpen(false),
+  });
 
   const handleSelectTab = (tab: TabId) => {
     onTabChange(tab);

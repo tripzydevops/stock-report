@@ -192,6 +192,7 @@ export default function TradeHoldingModal({
           <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 dark:bg-gray-750 rounded-xl">
             <button
               type="button"
+              data-testid="trade-tab-buy"
               onClick={() => setTab('BUY')}
               className={`py-2 text-xs font-black rounded-lg transition-all cursor-pointer ${
                 tab === 'BUY'
@@ -276,6 +277,7 @@ export default function TradeHoldingModal({
                       min="0.0001"
                       step="any"
                       required
+                      data-testid="buy-shares-input"
                       value={sharesStr}
                       onChange={(e) => setSharesStr(e.target.value)}
                       placeholder="e.g. 50"
@@ -293,6 +295,7 @@ export default function TradeHoldingModal({
                       min="0.0001"
                       step="any"
                       required
+                      data-testid="buy-price-input"
                       value={priceStr}
                       onChange={(e) => setPriceStr(e.target.value)}
                       className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none text-gray-900 dark:text-white font-bold"

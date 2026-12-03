@@ -700,6 +700,7 @@ export default function PortfolioView({
   const cancelDeleteBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const pendingDrawerRef = React.useRef<HTMLDivElement | null>(null);
   const closePendingDrawerBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const depositModalRef = React.useRef<HTMLDivElement | null>(null);
 
   const closeDeleteSheet = () => setDeleteTarget(null);
   const closePendingDrawer = () => {
@@ -719,6 +720,15 @@ export default function PortfolioView({
     containerRef: pendingDrawerRef,
     initialFocusRef: closePendingDrawerBtnRef,
     onClose: closePendingDrawer,
+  });
+
+  useModalFocusTrap({
+    isOpen: isDepositModalOpen,
+    containerRef: depositModalRef,
+    onClose: () => {
+      setModalTransferError(null);
+      setIsDepositModalOpen(false);
+    },
   });
 
   const handleRemove = (positionId: string | undefined, symbol: string) => {
@@ -2098,6 +2108,7 @@ export default function PortfolioView({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
+                      data-testid={`mobile-trade-holding-${cleanSym}`}
                       onClick={() => onTradeHolding?.(item, 'BUY')}
                       className="px-2.5 py-1.5 rounded-lg text-xs font-black bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xs flex items-center gap-1 cursor-pointer"
                       title={language === 'tr' ? 'Alım Ekle (DCA)' : 'Buy More (DCA)'}
@@ -2106,6 +2117,7 @@ export default function PortfolioView({
                     </button>
                     <button
                       type="button"
+                      data-testid={`mobile-sell-holding-${cleanSym}`}
                       onClick={() => onTradeHolding?.(item, 'SELL')}
                       className="px-2.5 py-1.5 rounded-lg text-xs font-black bg-rose-600 hover:bg-rose-700 active:scale-95 text-white shadow-xs flex items-center gap-1 cursor-pointer"
                       title={language === 'tr' ? 'Hisse Sat / Pozisyon Kapat' : 'Sell Shares / Close Position'}
@@ -2146,8 +2158,9 @@ export default function PortfolioView({
                     <button
                       type="button"
                       data-testid={`mobile-remove-holding-${item.symbol}`}
+                      disabled={!isGuest && !item.id}
                       onClick={() => handleRemove(item.id, item.symbol)}
-                      className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                      className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title="Sil"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2934,8 +2947,10 @@ export default function PortfolioView({
                                 <span>{item.isDividend ? (language === 'tr' ? 'Trade' : 'Swing') : (language === 'tr' ? 'Temettü' : 'Div')}</span>
                               </button>
                               <button
+                                type="button"
+                                disabled={!isGuest && !item.id}
                                 onClick={() => handleRemove(item.id, item.symbol)}
-                                className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                                className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title={`Remove ${item.symbol} from portfolio`}
                               >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4188,6 +4203,10 @@ export default function PortfolioView({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
         >
           <div
+            ref={depositModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={language === 'tr' ? 'Kasa Transferi Kaydet' : 'Record Capital Transfer'}
             onClick={(e) => e.stopPropagation()}
             className="bg-white dark:bg-gray-800 rounded-2xl max-w-md w-full p-5 sm:p-6 border border-gray-200 dark:border-gray-700 shadow-2xl relative"
           >

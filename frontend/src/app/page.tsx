@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Menu,
   Search,
@@ -55,6 +55,7 @@ import KeyboardShortcutsModal from '../components/KeyboardShortcutsModal';
 import ReportsArchiveModal from '../components/ReportsArchiveModal';
 import OnboardingWizardModal, { UserProfileContext } from '../components/OnboardingWizardModal';
 import CommandPaletteModal from '../components/CommandPaletteModal';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { userSignalBuffer } from '../lib/userSignalBuffer';
 import { DateRangeFilter, getDateRangeFromPreset, isDateInRange, formatFilterDisplay } from '../lib/dateFilter';
 import { useLanguage } from '../context/LanguageContext';
@@ -1300,6 +1301,7 @@ export default function Home() {
   const [isCalcModalOpen, setIsCalcModalOpen] = useState<boolean>(false);
   const [coPilotAsset, setCoPilotAsset] = useState<CoPilotAssetContext | null>(null);
   const [isCoPilotDrawerOpen, setIsCoPilotDrawerOpen] = useState<boolean>(false);
+  const coPilotDrawerRef = useRef<HTMLElement | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -3716,56 +3718,60 @@ export default function Home() {
       client_order_id: clientOrderId,
     };
 
-    // 1. If user is authenticated, call server transactional API (with atomic DCA position merge & server-calculated auto-deposit)
+    // 1. Authenticated DCA BUY: route through shared usePortfolioMutation boundary.
+    // Persist a local PENDING_SERVER_CONFIRMATION entry keyed by clientOrderId;
+    // deterministic 4xx failures roll it back immediately, while offline/retryable
+    // failures keep it visible as non-tradable until the server confirms it.
     if (!isDemoMode && user) {
-      try {
-        const apiRes = await fetch('/api/portfolio/positions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': clientOrderId,
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
-          },
-          body: JSON.stringify(dcaPayload),
-        });
+      const isTr = language === 'tr';
+      addPendingBuy({
+        clientOrderId,
+        userId: user.id,
+        holding: {
+          symbol: cleanSymUpper,
+          name: target?.name || cleanSymUpper,
+          market: target?.market || 'BIST',
+          shares: additionalShares,
+          entryPrice: buyPrice,
+          currency: dcaPayload.currency,
+          entryDate: orderDateStr,
+          stopLoss: target?.stopLoss ?? null,
+          targetPrice: target?.targetPrice ?? null,
+          notes: dcaPayload.notes,
+        },
+      });
 
-        if (!apiRes.ok) {
-          const errJson = await apiRes.json().catch(() => ({}));
-          const errorMsg = errJson.error || 'DCA alım işlemi kaydedilemedi.';
-          if (apiRes.status === 429 || apiRes.status >= 500) {
-            console.warn('Server DCA failure, queuing offline:', errorMsg);
-            enqueueOfflineMutation({
-              id: `mut-${Date.now()}`,
-              clientOrderId,
-              type: 'BUY',
-              body: dcaPayload,
-              createdAt: new Date().toISOString(),
-              retryCount: 0,
-            });
-          } else {
-            console.warn('Server DCA validation error, skipping queue:', errorMsg);
-            setSyncFeedback({
-              message: `Hata: ${errorMsg}`,
-              type: 'error'
-            });
-          }
-        } else {
-          setSyncFeedback({
-            message: `Successfully added ${additionalShares} shares of ${cleanSymUpper} (DCA Lot)!`,
-            type: 'success'
-          });
-          loadData(false).catch(err => console.warn('Background reload failed:', err));
-        }
-      } catch (err: unknown) {
-        console.warn('Network error executing DCA holding, queuing offline & executing locally:', err);
-        enqueueOfflineMutation({
-          id: `mut-${Date.now()}`,
-          clientOrderId,
-          type: 'BUY',
-          body: dcaPayload,
-          createdAt: new Date().toISOString(),
+      const result = await executePortfolioMutation({
+        type: 'BUY',
+        clientOrderId,
+        body: dcaPayload,
+        optimisticRollback: () => removePendingBuy(clientOrderId),
+      });
+
+      if (result.status === 'FAILED') {
+        const reason = result.error || (isTr ? 'bilinmeyen neden' : 'unknown reason');
+        setSyncFeedback({
+          message: isTr
+            ? `Sunucu ${cleanSymUpper} DCA alışını reddetti (${reason}). Geçici işlem geri alındı.`
+            : `Server rejected ${cleanSymUpper} DCA buy (${reason}). Provisional action rolled back.`,
+          type: 'error',
+        });
+      } else if (result.status === 'OFFLINE' || result.status === 'RETRYABLE') {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} DCA alışı yerel olarak kuyruğa alındı; sunucu onaylayana kadar işlem yapılamaz.`
+            : `${cleanSymUpper} DCA buy queued locally — not tradable until the server confirms it.`,
+          type: 'info',
+        });
+      } else if (result.success) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} için ${additionalShares} lot DCA alışı onaylandı!`
+            : `Successfully added ${additionalShares} shares of ${cleanSymUpper} (DCA Lot)!`,
+          type: 'success',
         });
       }
+      return;
     }
 
     // 2. Guest / Demo Mode: Local calculation & caching only
@@ -4526,16 +4532,11 @@ export default function Home() {
     isRefreshing,
   ]);
 
-  useEffect(() => {
-    if (!isCoPilotDrawerOpen) return;
-    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      prevFocus?.focus();
-    };
-  }, [isCoPilotDrawerOpen]);
+  useModalFocusTrap({
+    isOpen: isCoPilotDrawerOpen,
+    containerRef: coPilotDrawerRef,
+    onClose: () => setIsCoPilotDrawerOpen(false),
+  });
 
   const discountedDividendMetrics = useMemo(() => {
     // 1. Identify dividend compounders in portfolio
@@ -5503,22 +5504,7 @@ export default function Home() {
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
           />
           <aside
-            onKeyDown={(e) => {
-              if (e.key !== 'Tab') return;
-              const focusables = e.currentTarget.querySelectorAll<HTMLElement>(
-                'input, button, select, textarea, [href], [tabindex]:not([tabindex="-1"])'
-              );
-              if (focusables.length === 0) return;
-              const first = focusables[0];
-              const last = focusables[focusables.length - 1];
-              if (e.shiftKey && document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-              } else if (!e.shiftKey && document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-              }
-            }}
+            ref={coPilotDrawerRef}
             className="relative z-10 w-full sm:w-[480px] lg:w-[540px] max-h-[88vh] sm:max-h-none h-auto sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
           >
             <div className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600/80 mx-auto mt-2.5 shrink-0" />

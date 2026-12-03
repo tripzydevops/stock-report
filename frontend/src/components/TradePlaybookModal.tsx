@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PortfolioItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface TradePlaybookModalProps {
   isOpen: boolean;
@@ -25,6 +26,13 @@ export default function TradePlaybookModal({
   const [playbookData, setPlaybookData] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [breakevenApplied, setBreakevenApplied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({
+    isOpen: Boolean(isOpen && holding),
+    containerRef: dialogRef,
+    onClose,
+  });
 
   useEffect(() => {
     if (!isOpen || !holding) {
@@ -97,7 +105,11 @@ export default function TradePlaybookModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div 
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${holding.symbol} Trade Playbook`}
         className="bg-white dark:bg-gray-850 w-full max-w-2xl rounded-3xl border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >

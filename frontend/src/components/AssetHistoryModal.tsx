@@ -5,6 +5,7 @@ import { supabase, AssetData } from '../lib/supabaseClient';
 import InteractiveCanvasChart, { ChartPriceBar } from './InteractiveCanvasChart';
 import KoyfinPriceOverviewChart from './KoyfinPriceOverviewChart';
 import { getTradingViewSymbol } from './TradingViewChart';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface AssetHistoryModalProps {
   isOpen: boolean;
@@ -145,6 +146,13 @@ export default function AssetHistoryModal({
   const [isFavorite, setIsFavorite] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [overviewTimeframe, setOverviewTimeframe] = useState<'1M' | '3M' | '6M' | '1Y'>('1Y');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({
+    isOpen: Boolean(isOpen && asset && asset.symbol),
+    containerRef: dialogRef,
+    onClose,
+  });
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -433,7 +441,11 @@ export default function AssetHistoryModal({
       />
 
       {/* Dialog Body - Isolated from backdrop pointer & touch events */}
-      <div 
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${cleanSym} Details`}
         className="relative z-10 bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] my-auto"
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}

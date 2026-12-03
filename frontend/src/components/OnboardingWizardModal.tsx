@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
+import React, { useState, useRef } from 'react';
+import {
   Sparkles, 
   ShieldCheck, 
   TrendingUp, 
@@ -16,6 +16,7 @@ import {
   Layers
 } from 'lucide-react';
 import { userSignalBuffer } from '@/lib/userSignalBuffer';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 export type LifestyleArchetype = 
   | 'passive_cashflow' 
@@ -113,6 +114,9 @@ export default function OnboardingWizardModal({
   const [targetMarkets, setTargetMarkets] = useState<string[]>(
     currentProfile?.target_markets || ['BIST', 'US']
   );
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   if (!isOpen) return null;
 
@@ -165,7 +169,11 @@ export default function OnboardingWizardModal({
         aria-hidden="true"
       />
 
-      <div 
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Yatırımcı Kimliği & Strateji Sihirbazı"
         className="relative z-10 w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* MODAL HEADER */}

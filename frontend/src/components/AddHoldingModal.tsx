@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { searchAssets, resolveUnambiguousAlias } from '../lib/assetSearch';
 import { PortfolioItem } from '../lib/supabaseClient';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 export interface HoldingAssetOption {
   symbol: string;
@@ -78,6 +79,9 @@ export default function AddHoldingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   useEffect(() => {
     if (isOpen && prefillAsset) {
@@ -235,7 +239,13 @@ export default function AddHoldingModal({
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
 
       {/* Modal Dialog Card */}
-      <div className="relative bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-lg border border-gray-200 dark:border-gray-700 flex flex-col max-h-[92dvh] z-10 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add Portfolio Holding"
+        className="relative bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-lg border border-gray-200 dark:border-gray-700 flex flex-col max-h-[92dvh] z-10 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150"
+      >
         
         {/* Fixed Header */}
         <div className="flex justify-between items-center px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">

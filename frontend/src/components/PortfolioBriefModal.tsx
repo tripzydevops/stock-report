@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { PortfolioItem, RealizedTrade, ExecutedOrder, CapitalTransfer } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { calculateSectorRisk } from '../lib/sectorRisk';
 import { deriveDividendsFromPortfolio } from '../lib/dividendForecastMath';
 import { calculateLedgerCash } from '../lib/cashLedger';
@@ -33,6 +34,9 @@ export default function PortfolioBriefModal({
   const { language } = useLanguage();
   const [currencyMode, setCurrencyMode] = useState<'TRY' | 'USD'>('TRY');
   const [isCopied, setIsCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   // Currency Formatter
   const formatVal = (val: number, customCurr?: 'TRY' | 'USD') => {
@@ -217,7 +221,13 @@ ${sectorRisk.profiles.map(s => `• **${s.sector}:** ${s.weightPercent.toFixed(1
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-gray-850 rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={language === 'tr' ? 'Portföy Yönetici Özeti' : 'Executive Portfolio Brief'}
+        className="bg-white dark:bg-gray-850 rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden"
+      >
         
         {/* Header */}
         <div className="flex flex-wrap justify-between items-center px-6 py-4 border-b border-gray-200 dark:border-gray-750 bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-purple-50/70 dark:from-gray-800 dark:via-gray-800/90 dark:to-gray-800 gap-3">

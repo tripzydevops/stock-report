@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { addAsset } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface AddAssetModalProps {
   isOpen: boolean;
@@ -16,6 +17,9 @@ export default function AddAssetModal({ isOpen, onClose, onSuccess }: AddAssetMo
   const [market, setMarket] = useState('US');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   if (!isOpen) return null;
 
@@ -91,7 +95,13 @@ export default function AddAssetModal({ isOpen, onClose, onSuccess }: AddAssetMo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose}></div>
-      <div className="relative bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md border border-gray-200 dark:border-gray-700 p-6 z-10 animate-in fade-in zoom-in duration-200">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add New Asset"
+        className="relative bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md border border-gray-200 dark:border-gray-700 p-6 z-10 animate-in fade-in zoom-in duration-200"
+      >
         <div className="flex justify-between items-center mb-5">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add New Asset</h2>
           <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">

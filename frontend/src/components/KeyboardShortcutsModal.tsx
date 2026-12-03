@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface KeyboardShortcutsModalProps {
   isOpen: boolean;
@@ -10,6 +11,9 @@ interface KeyboardShortcutsModalProps {
 
 export default function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {
   const { language } = useLanguage();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   if (!isOpen) return null;
 
@@ -33,7 +37,13 @@ export default function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShor
         className="fixed inset-0" 
         onClick={onClose} 
       />
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0a0f1d] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 z-10 space-y-5 animate-in zoom-in-95 duration-200">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={language === 'tr' ? 'Masaüstü Klavye Kısayolları' : 'Desktop Keyboard Shortcuts'}
+        className="relative w-full max-w-lg bg-white dark:bg-[#0a0f1d] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 z-10 space-y-5 animate-in zoom-in-95 duration-200"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-600/10 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 flex items-center justify-center text-sm font-bold border border-blue-500/20">

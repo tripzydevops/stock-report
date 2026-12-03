@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import PositionCalculator from './PositionCalculator';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface PositionCalculatorModalProps {
   isOpen: boolean;
@@ -24,6 +25,13 @@ export default function PositionCalculatorModal({
   onSelectTicker
 }: PositionCalculatorModalProps) {
   const { language } = useLanguage();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap({
+    isOpen: Boolean(isOpen && selectedTrade),
+    containerRef: dialogRef,
+    onClose,
+  });
 
   if (!isOpen || !selectedTrade) return null;
 
@@ -32,7 +40,11 @@ export default function PositionCalculatorModal({
       onClick={onClose}
       className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200 touch-manipulation select-none overflow-y-auto"
     >
-      <div 
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={language === 'tr' ? 'Pozisyon Boyutlandırma' : 'Position Sizing'}
         className="bg-white dark:bg-gray-900 rounded-2xl sm:rounded-3xl max-w-lg w-full border border-gray-200 dark:border-gray-750 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh] my-auto"
         onClick={(e) => e.stopPropagation()}
       >
