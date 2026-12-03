@@ -731,6 +731,40 @@ export default function PortfolioView({
     },
   });
 
+  const getReservedSellSharesForHolding = (positionId?: string, symbol?: string): number => {
+    const cleanPosId = typeof positionId === 'string' ? positionId.trim() : '';
+    const cleanSymUpper = String(symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+    return (pendingSells || [])
+      .filter((entry) => {
+        if (entry?.status !== 'PENDING_SERVER_CONFIRMATION') return false;
+        const entryPosId = typeof entry.order?.positionId === 'string' ? entry.order.positionId.trim() : '';
+        if (cleanPosId && entryPosId) return entryPosId === cleanPosId;
+        const entrySym = String(entry.order?.symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+        return Boolean(cleanSymUpper && entrySym === cleanSymUpper);
+      })
+      .reduce((sum, entry) => sum + (Number(entry.order?.shares) || 0), 0);
+  };
+
+  const renderReservedSharesBadge = (item: PortfolioItem) => {
+    const reserved = getReservedSellSharesForHolding(item.id, item.symbol);
+    if (reserved <= 0) return null;
+    const cleanSymUpper = item.symbol.replace(/\.IS$/i, '').trim().toUpperCase();
+    const available = Math.max(0, Number((item.shares - reserved).toFixed(8)));
+    return (
+      <span
+        data-testid={`holding-reserved-shares-${cleanSymUpper}`}
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/80 font-mono"
+        title={
+          language === 'tr'
+            ? `${reserved} adet satış rezerve · ${available} adet satılabilir`
+            : `${reserved} share(s) reserved pending sell · ${available} available`
+        }
+      >
+        ⏳ {language === 'tr' ? `${reserved} rez · ${available} açık` : `${reserved} rsv · ${available} avail`}
+      </span>
+    );
+  };
+
   const handleRemove = (positionId: string | undefined, symbol: string) => {
     if (!isGuest && !positionId) {
       return;
@@ -874,7 +908,13 @@ export default function PortfolioView({
       })()}
 
       {/* Touch-Friendly Delete Confirmation Bottom Sheet */}
-      {deleteTarget && (
+      {deleteTarget && (() => {
+        const deleteTargetReservedShares = getReservedSellSharesForHolding(
+          deleteTarget.positionId,
+          deleteTarget.symbol
+        );
+        const isDeleteBlockedByPendingSells = deleteTargetReservedShares > 0;
+        return (
         <div
           ref={deleteSheetRef}
           data-testid="delete-confirm-sheet"
@@ -899,6 +939,17 @@ export default function PortfolioView({
                   ? `${deleteTarget.symbol} portföyünüzden silinsin mi? Geçmiş emir ve transfer kayıtlarınız korunacaktır. Sunucu onaylayana kadar pozisyon listede kalır.`
                   : `Delete ${deleteTarget.symbol} from your portfolio? Its historical orders and transfers will remain in your ledger. The position stays visible until the server confirms.`}
               </p>
+              {isDeleteBlockedByPendingSells && (
+                <div
+                  data-testid="delete-blocked-pending-sells"
+                  className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-200"
+                >
+                  ⏳{' '}
+                  {language === 'tr'
+                    ? `${deleteTarget.symbol} silinemez: ${deleteTargetReservedShares} adet bekleyen satış emri önce eşitlenmeli veya iptal edilmelidir.`
+                    : `Cannot delete ${deleteTarget.symbol}: ${deleteTargetReservedShares} share(s) reserved by pending sell orders. Wait for sync or cancel pending sells first.`}
+                </div>
+              )}
             </div>
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
               <button
@@ -913,15 +964,17 @@ export default function PortfolioView({
               <button
                 type="button"
                 data-testid="confirm-delete-btn"
+                disabled={isDeleteBlockedByPendingSells}
                 onClick={confirmDeleteTarget}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {language === 'tr' ? 'Pozisyonu Sil' : 'Delete Position'}
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Unified Pending-Actions Mobile Drawer */}
       {showPendingDrawer && (
@@ -1975,6 +2028,7 @@ export default function PortfolioView({
                     <div className="text-xs font-bold text-gray-500">
                       {item.shares.toLocaleString()} lot
                     </div>
+                    {renderReservedSharesBadge(item)}
                   </div>
                 </div>
 
@@ -2380,6 +2434,7 @@ export default function PortfolioView({
                               >
                                 {isExpanded ? (language === 'tr' ? 'Gizle' : 'Hide') : `${lots.length} Lot`}
                               </button>
+                              {renderReservedSharesBadge(item)}
                             </div>
                           </td>
 
@@ -2440,6 +2495,18 @@ export default function PortfolioView({
                                 title={language === 'tr' ? 'Al veya Sat' : 'Buy or Sell'}
                               >
                                 Trade
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`remove-holding-${item.symbol.replace('.IS', '').trim().toUpperCase()}`}
+                                disabled={!isGuest && !item.id}
+                                onClick={() => handleRemove(item.id, item.symbol)}
+                                className="p-1 text-slate-400 hover:text-rose-500 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                title={`Remove ${item.symbol} from portfolio`}
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
                               </button>
                             </div>
                           </td>
@@ -2508,7 +2575,8 @@ export default function PortfolioView({
                             )}
                           </td>
                           <td className="px-5 py-4 text-right font-medium text-gray-900 dark:text-white">
-                            {item.shares.toLocaleString()}
+                            <div>{item.shares.toLocaleString()}</div>
+                            {renderReservedSharesBadge(item)}
                           </td>
                           <td className="px-5 py-4 text-right text-gray-600 dark:text-gray-400">
                             <div>{formatCurr(item.entryPrice, item.currency)}</div>
@@ -2948,6 +3016,7 @@ export default function PortfolioView({
                               </button>
                               <button
                                 type="button"
+                                data-testid={`remove-holding-${item.symbol.replace('.IS', '').trim().toUpperCase()}`}
                                 disabled={!isGuest && !item.id}
                                 onClick={() => handleRemove(item.id, item.symbol)}
                                 className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"

@@ -88,7 +88,8 @@ import { addPendingDeposit, removePendingDeposit, removePendingDeposits } from '
 import { usePendingBuys } from '../hooks/usePendingBuys';
 import { addPendingBuy, removePendingBuy } from '../lib/pendingBuys';
 import { usePendingSells } from '../hooks/usePendingSells';
-import { addPendingSell, removePendingSell, getPendingSellSharesForSymbol } from '../lib/pendingSells';
+import { addPendingSell, removePendingSell } from '../lib/pendingSells';
+import { canReserveSellShares, getPendingSellSharesForPosition } from '../lib/pendingSellReservations';
 import { usePendingDeletes } from '../hooks/usePendingDeletes';
 import { addPendingDelete, removePendingDelete, isPositionPendingDelete } from '../lib/pendingDeletes';
 import { PortfolioMutation } from '../types/portfolioMutation';
@@ -3163,6 +3164,19 @@ export default function Home() {
         return;
       }
 
+      const activeReservedSellShares = getPendingSellSharesForPosition(user.id, trimmedPositionId, {
+        symbol: cleanSymUpper,
+      });
+      if (activeReservedSellShares > 0) {
+        setSyncFeedback({
+          message: isTr
+            ? `${cleanSymUpper} silinemez: ${activeReservedSellShares} adet bekleyen satış emri önce eşitlenmeli veya iptal edilmelidir.`
+            : `Cannot delete ${cleanSymUpper}: ${activeReservedSellShares} share(s) reserved by pending sell order(s). Wait for settlement or discard pending sells first.`,
+          type: 'error',
+        });
+        return;
+      }
+
       const clientOrderId = generateClientOrderId();
       addPendingDelete({
         clientOrderId,
@@ -3390,6 +3404,55 @@ export default function Home() {
   };
 
   const handleRetryFailedMutation = (mutation: { clientOrderId: string }) => {
+    const failedTarget = portfolioFailedActions.find(
+      (a) => a.clientOrderId === mutation.clientOrderId
+    );
+    if (failedTarget?.type === 'SELL' && !isDemoMode && user) {
+      const body = (failedTarget.body || {}) as Record<string, unknown>;
+      const sellSym = String(body.symbol || '').replace('.IS', '').trim().toUpperCase();
+      const bodyPosId = typeof body.positionId === 'string' ? body.positionId : undefined;
+      const requestedShares = Number(body.shares);
+      const holdingPos = portfolio.find(
+        (item) =>
+          (bodyPosId && item.id === bodyPosId) ||
+          item.symbol.replace('.IS', '').trim().toUpperCase() === sellSym
+      );
+      const reservation = canReserveSellShares(
+        user.id,
+        bodyPosId || holdingPos?.id,
+        requestedShares,
+        holdingPos?.shares ?? 0,
+        {
+          symbol: sellSym,
+          excludeClientOrderId: failedTarget.clientOrderId,
+        }
+      );
+      if (!reservation.allowed) {
+        const isTr = language === 'tr';
+        setSyncFeedback({
+          message: isTr
+            ? `${sellSym} satış tekrarı reddedildi: kullanılabilir ${reservation.availableShares} adet (bekleyen satış rezervi: ${reservation.pendingSellShares}).`
+            : `Cannot retry ${sellSym} sell of ${requestedShares} share(s): only ${reservation.availableShares} available (${reservation.pendingSellShares} reserved).`,
+          type: 'error',
+        });
+        return;
+      }
+      addPendingSell({
+        clientOrderId: failedTarget.clientOrderId,
+        userId: user.id,
+        order: {
+          positionId: bodyPosId || holdingPos?.id,
+          symbol: sellSym,
+          name: String(body.name || holdingPos?.name || sellSym),
+          market: String(body.market || holdingPos?.market || 'BIST'),
+          shares: requestedShares,
+          sellPrice: Number(body.price) || 0,
+          currency: String(body.currency || holdingPos?.currency || 'TRY'),
+          orderDate: String(body.orderDate || new Date().toISOString().slice(0, 10)),
+          notes: String(body.notes || ''),
+        },
+      });
+    }
     retryPortfolioMutation(mutation.clientOrderId);
   };
 
@@ -4031,13 +4094,18 @@ export default function Home() {
     // failures keep it visible until the server confirms it.
     if (!isDemoMode && user) {
       const isTr = language === 'tr';
-      const pendingReservedShares = getPendingSellSharesForSymbol(user.id, cleanSymUpper);
-      const remainingConfirmedShares = Math.max(0, target.shares - pendingReservedShares);
-      if (actualSold > remainingConfirmedShares) {
+      const reservation = canReserveSellShares(
+        user.id,
+        target.id,
+        sharesToSell,
+        target.shares,
+        { symbol: cleanSymUpper }
+      );
+      if (!reservation.allowed) {
         setSyncFeedback({
           message: isTr
-            ? `${cleanSymUpper} için bekleyen satış emri (${pendingReservedShares} adet) nedeniyle en fazla ${remainingConfirmedShares} adet satabilirsiniz.`
-            : `Cannot sell ${actualSold} ${cleanSymUpper}: ${pendingReservedShares} share(s) already pending server confirmation (${remainingConfirmedShares} remaining).`,
+            ? `${cleanSymUpper} için bekleyen satış emri (${reservation.pendingSellShares} adet) nedeniyle en fazla ${reservation.availableShares} adet satabilirsiniz.`
+            : `Cannot sell ${sharesToSell} ${cleanSymUpper}: ${reservation.pendingSellShares} share(s) already pending server confirmation (${reservation.availableShares} remaining).`,
           type: 'error',
         });
         return;
@@ -5421,6 +5489,13 @@ export default function Home() {
         isOpen={tradeModalOpen}
         holding={selectedHolding}
         recentOrders={executedOrders}
+        pendingSellShares={
+          selectedHolding && !isDemoMode && user
+            ? getPendingSellSharesForPosition(user.id, selectedHolding.id, {
+                symbol: selectedHolding.symbol,
+              })
+            : 0
+        }
         onClose={() => {
           setTradeModalOpen(false);
           setSelectedHolding(null);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
 import { handleDeletePosition } from '@/lib/portfolioRouteHandlers';
+import { validateSellPositionAvailability, mapSellRpcConflictError } from '@/lib/portfolioSellValidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -310,30 +311,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Strict Guard for SELL with explicit positionId: verify ownership & confirmed quantity
-    if (resolvedSide === 'SELL' && positionId && typeof positionId === 'string') {
-      const { data: ownedPos } = await authSupabase
-        .from('portfolio_positions')
-        .select('id, user_id, quantity, is_open')
-        .eq('id', positionId)
-        .eq('user_id', user.id)
-        .eq('is_open', true)
-        .maybeSingle();
+    // Strict Guard for SELL: verify explicit positionId, ownership, and confirmed minus active pending sells
+    let sellPositionId: string | null = null;
+    if (resolvedSide === 'SELL') {
+      const sellCheck = await validateSellPositionAvailability({
+        authSupabase,
+        userId: user.id,
+        positionId,
+        cleanSym,
+        requestedShares: rawShares,
+        idempotencyKey: sanitizedIdempotencyKey,
+        isHistoricalImport: Boolean(isHistoricalImport),
+      });
 
-      if (!ownedPos) {
-        return NextResponse.json(
-          { error: 'Position not found or does not belong to the authenticated user.' },
-          { status: 404 }
-        );
+      if (!sellCheck.ok) {
+        return NextResponse.json(sellCheck.body, { status: sellCheck.status || 400 });
       }
-      if (rawShares > Number(ownedPos.quantity)) {
-        return NextResponse.json(
-          {
-            error: `Requested sell quantity (${rawShares}) exceeds confirmed position quantity (${ownedPos.quantity}).`,
-          },
-          { status: 400 }
-        );
-      }
+      sellPositionId = sellCheck.position?.id || (typeof positionId === 'string' ? positionId.trim() : null);
     }
 
     // 5. Genuinely Atomic Transaction: Call PostgreSQL RPC Function
@@ -387,6 +381,17 @@ export async function POST(request: NextRequest) {
             },
             { status: 200 }
           );
+        }
+      }
+
+      if (resolvedSide === 'SELL') {
+        const conflict = mapSellRpcConflictError({
+          rpcErrorMessage: rpcError.message,
+          positionId: sellPositionId,
+          requestedShares: rawShares,
+        });
+        if (conflict) {
+          return NextResponse.json(conflict.body, { status: conflict.status });
         }
       }
 

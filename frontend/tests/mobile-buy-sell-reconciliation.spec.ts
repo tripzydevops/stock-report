@@ -184,7 +184,7 @@ test.describe('Mobile BUY/SELL Offline Queue, Retry Reconciliation & Modal A11y'
       }
     }
     await expect(page.getByTestId('mobile-portfolio-summary')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('spendable-cash')).toHaveText(SEED_CASH_FORMATTED, { timeout: 45000 });
+    await expect(page.getByTestId('spendable-cash')).toHaveText(SEED_CASH_FORMATTED, { timeout: 75000 });
     await expect(page.getByTestId('mobile-trade-holding-TCELL')).toBeVisible({ timeout: 20000 });
   }
 

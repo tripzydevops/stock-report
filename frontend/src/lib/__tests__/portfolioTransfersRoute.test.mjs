@@ -96,6 +96,10 @@ function createMockSupabase(initialData = {}) {
           const match = records.find((r) => Object.entries(filters).every(([k, v]) => r[k] === v));
           return { data: match || null, error: match ? null : { message: 'Row not found' } };
         },
+        then: (resolve, reject) => {
+          const matched = records.filter((r) => Object.entries(filters).every(([k, v]) => r[k] === v));
+          return Promise.resolve({ data: matched, error: null }).then(resolve, reject);
+        },
         insert: (rows) => {
           const inserted = [];
           for (const row of Array.isArray(rows) ? rows : [rows]) {
@@ -363,4 +367,40 @@ test('DELETE /api/portfolio/positions: Valid deletion removes position record an
   assert.equal(mockDb._getTables().portfolio_positions.length, 0);
   // Order history strictly preserved
   assert.equal(mockDb._getTables().portfolio_orders.length, 1);
+});
+
+test('DELETE /api/portfolio/positions: Active Pending SELL orders block deletion with HTTP 409', async () => {
+  const validPosId = 'b2c3d4e5-f6a7-8901-bcde-f12345678901';
+  const mockDb = createMockSupabase({
+    positions: [
+      {
+        id: validPosId,
+        user_id: 'user-test-uuid',
+        asset_id: 'asset-tcell',
+        assets: { symbol: 'TCELL.IS' },
+      },
+    ],
+    orders: [
+      {
+        id: 'ord-pending-sell-1',
+        user_id: 'user-test-uuid',
+        symbol: 'TCELL',
+        side: 'SELL',
+        quantity: 10,
+        price: 95,
+        status: 'Pending',
+      },
+    ],
+  });
+
+  const req = new Request(`http://localhost/api/portfolio/positions?positionId=${validPosId}`, { method: 'DELETE' });
+  const res = await handleDeletePosition(req, { authSupabase: mockDb });
+  const json = await res.json();
+
+  assert.equal(res.status, 409);
+  assert.equal(json.code, 'PENDING_SELLS_EXIST');
+  assert.equal(json.positionId, validPosId);
+  assert.equal(json.pendingSellShares, 10);
+  // Position remains intact
+  assert.equal(mockDb._getTables().portfolio_positions.length, 1);
 });

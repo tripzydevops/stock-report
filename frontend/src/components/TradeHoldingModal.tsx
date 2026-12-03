@@ -20,6 +20,7 @@ interface TradeHoldingModalProps {
     reduceCostBasis?: boolean
   ) => Promise<void> | void;
   initialTab?: 'BUY' | 'SELL';
+  pendingSellShares?: number;
 }
 
 export default function TradeHoldingModal({
@@ -30,6 +31,7 @@ export default function TradeHoldingModal({
   onBuyMore,
   onSell,
   initialTab = 'BUY',
+  pendingSellShares = 0,
 }: TradeHoldingModalProps) {
   const { t, language } = useLanguage();
   const [tab, setTab] = useState<'BUY' | 'SELL'>(initialTab);
@@ -55,22 +57,26 @@ export default function TradeHoldingModal({
     if (holding) {
       const activeTab = initialTab || tab;
       setTab(activeTab);
-      const defaultShares = activeTab === 'BUY' 
-        ? Math.round(holding.shares * 0.25) || 10 
-        : holding.shares;
+      const reserved = Math.max(0, Number(pendingSellShares) || 0);
+      const avail = Math.max(0, Number((holding.shares - reserved).toFixed(8)));
+      const defaultShares = activeTab === 'BUY'
+        ? Math.round(holding.shares * 0.25) || 10
+        : avail;
       setSharesStr(String(defaultShares));
       setPriceStr(String(holding.currentPrice || holding.entryPrice));
       setTradeDate(new Date().toISOString().slice(0, 10));
       setErrorMsg(null);
       setSelectedTranchePrice(null);
     }
-  }, [holding, initialTab]);
+  }, [holding, initialTab, pendingSellShares]);
 
   if (!isOpen || !holding) return null;
 
   const currencySymbol = holding.currency === 'USD' ? '$' : '₺';
   const sharesInput = parseFloat(sharesStr) || 0;
   const priceInput = parseFloat(priceStr) || 0;
+  const reservedSellShares = Math.max(0, Number(pendingSellShares) || 0);
+  const availableSellShares = Math.max(0, Number((holding.shares - reservedSellShares).toFixed(8)));
 
   // Math for Buy More (Weighted Average)
   const buyAdditionalShares = sharesInput;
@@ -81,10 +87,11 @@ export default function TradeHoldingModal({
   const newBlendedCost = newTotalShares > 0 ? (currentTotalCost + additionalCost) / newTotalShares : holding.entryPrice;
   const costDiff = newBlendedCost - holding.entryPrice;
 
-  // Math for Sell (Realized P&L & Remaining Shares)
-  const sellShares = Math.min(sharesInput, holding.shares);
+  // Math for Sell (Realized P&L & Remaining Shares against available non-reserved shares)
+  const sellShares = Math.min(sharesInput, availableSellShares);
   const sellExecPrice = priceInput;
-  const remainingShares = Math.max(0, holding.shares - sellShares);
+  const remainingShares = Math.max(0, availableSellShares - sellShares);
+  const isOversellRequested = tab === 'SELL' && sharesInput > availableSellShares + 1e-9;
 
   // Tranche / Lot Matching Logic
   const cleanHoldingSym = holding.symbol.replace('.IS', '').trim().toUpperCase();
@@ -103,10 +110,14 @@ export default function TradeHoldingModal({
 
   const realizedPnl = (sellExecPrice - effectiveCostBasis) * sellShares;
   const realizedPnlPct = effectiveCostBasis > 0 ? ((sellExecPrice - effectiveCostBasis) / effectiveCostBasis) * 100 : 0;
-  const isFullExit = sellShares >= holding.shares;
+  const isFullExit = availableSellShares > 0 && sellShares >= availableSellShares;
 
   const handleQuickPercent = (pct: number) => {
-    const qty = Math.max(1, Math.round((holding.shares * pct) / 100));
+    if (availableSellShares <= 0) {
+      setSharesStr('0');
+      return;
+    }
+    const qty = Math.min(availableSellShares, Math.max(1, Math.round((availableSellShares * pct) / 100)));
     setSharesStr(String(qty));
   };
 
@@ -129,14 +140,14 @@ export default function TradeHoldingModal({
         setIsSubmitting(false);
       }
     } else {
-      if (sellShares <= 0 || sellExecPrice <= 0) {
+      if (sharesInput <= 0 || sellExecPrice <= 0) {
         setErrorMsg(language === 'tr' ? 'Lütfen geçerli bir satış adedi ve fiyatı girin.' : 'Please specify a valid number of shares to sell and sell price.');
         return;
       }
       const passedEntryPrice = effectiveCostBasis !== holding.entryPrice ? effectiveCostBasis : undefined;
       setIsSubmitting(true);
       try {
-        await onSell(holding.symbol, sellShares, sellExecPrice, tradeDate, passedEntryPrice, reduceCostBasis);
+        await onSell(holding.symbol, sharesInput, sellExecPrice, tradeDate, passedEntryPrice, reduceCostBasis);
         onClose();
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : (language === 'tr' ? 'Satış işlemi sırasında hata oluştu.' : 'Failed to record sale.'));
@@ -218,7 +229,7 @@ export default function TradeHoldingModal({
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             
             {errorMsg && (
@@ -411,6 +422,39 @@ export default function TradeHoldingModal({
             ) : (
               /* SELL SHARES FLOW */
               <>
+                {reservedSellShares > 0 && (
+                  <div
+                    data-testid="sell-reservation-banner"
+                    className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-bold">
+                      <span>
+                        ⏳ {language === 'tr' ? 'Bekleyen Satış Rezervasyonu' : 'Pending Sell Reservation'}
+                      </span>
+                      <span data-testid="sell-available-shares" className="font-mono font-black">
+                        {availableSellShares.toLocaleString()} {language === 'tr' ? 'müsait' : 'available'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] opacity-90">
+                      {language === 'tr'
+                        ? `Onaylı: ${holding.shares.toLocaleString()} · Rezerve (bekleyen): ${reservedSellShares.toLocaleString()} · Satılabilir: ${availableSellShares.toLocaleString()}`
+                        : `Confirmed: ${holding.shares.toLocaleString()} · Reserved pending: ${reservedSellShares.toLocaleString()} · Available: ${availableSellShares.toLocaleString()}`}
+                    </div>
+                  </div>
+                )}
+
+                {isOversellRequested && (
+                  <div
+                    data-testid="sell-oversell-warning"
+                    className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
+                  >
+                    ⚠️{' '}
+                    {language === 'tr'
+                      ? `İstenen satış (${sharesInput}) kullanılabilir adedi (${availableSellShares}) aşıyor.`
+                      : `Requested sell (${sharesInput}) exceeds available non-reserved shares (${availableSellShares}).`}
+                  </div>
+                )}
+
                 {/* Institutional Scale-Out Tranches Quick Selector */}
                 {(() => {
                   const t1Shares = Math.max(1, Math.ceil(holding.shares * 0.5));
@@ -609,7 +653,6 @@ export default function TradeHoldingModal({
                       type="number"
                       inputMode="decimal"
                       min="0.0001"
-                      max={holding.shares}
                       step="any"
                       required
                       value={sharesStr}

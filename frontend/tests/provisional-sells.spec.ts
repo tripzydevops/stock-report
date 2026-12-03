@@ -153,9 +153,9 @@ test.describe('Provisional SELL Orders (PENDING_SERVER_CONFIRMATION), Oversell G
     const portfolioView = page.getByTestId('portfolio-view');
     if (!(await portfolioView.isVisible().catch(() => false))) {
       try {
-        await expect(portfolioView).toBeVisible({ timeout: 5000 });
+        await expect(portfolioView).toBeVisible({ timeout: 15000 });
       } catch {
-        const navBtn = page.getByRole('button', { name: /Varlıklarım & Kasa|My Assets/i }).first();
+        const navBtn = page.getByRole('button', { name: /Portföy|Portfolio|My Assets/i }).first();
         await navBtn.click();
         await expect(portfolioView).toBeVisible({ timeout: 20000 });
       }

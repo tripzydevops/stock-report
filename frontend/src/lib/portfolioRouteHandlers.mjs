@@ -283,7 +283,7 @@ export async function handleDeletePosition(request, options = {}) {
     // 1. Fetch position scoped to user_id to verify existence & ownership
     const { data: existingPos, error: fetchErr } = await authSupabase
       .from('portfolio_positions')
-      .select('id, user_id, asset_id')
+      .select('id, user_id, asset_id, assets(symbol)')
       .eq('id', trimmedId)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -300,6 +300,61 @@ export async function handleDeletePosition(request, options = {}) {
         { error: `Position '${trimmedId}' not found or belongs to another user.` },
         { status: 404 }
       );
+    }
+
+    // 1b. Block DELETE_POSITION when active Pending SELL orders exist for this position/symbol
+    const rawPosSym = existingPos?.assets?.symbol || body?.symbol || searchParams.get('symbol') || '';
+    let resolvedCleanSym = String(rawPosSym).replace(/\.IS$/i, '').trim().toUpperCase();
+    if (!resolvedCleanSym && existingPos.asset_id) {
+      const assetLookup = authSupabase
+        .from('assets')
+        .select('symbol')
+        .eq('id', existingPos.asset_id);
+      if (assetLookup && typeof assetLookup.maybeSingle === 'function') {
+        const { data: assetRow } = await assetLookup.maybeSingle().catch(() => ({ data: null }));
+        if (assetRow?.symbol) {
+          resolvedCleanSym = String(assetRow.symbol).replace(/\.IS$/i, '').trim().toUpperCase();
+        }
+      }
+    }
+
+    if (resolvedCleanSym) {
+      const ordersQuery = authSupabase
+        .from('portfolio_orders')
+        .select('id, quantity, symbol, side, status')
+        .eq('user_id', user.id)
+        .eq('side', 'SELL')
+        .eq('status', 'Pending');
+
+      if (ordersQuery && typeof ordersQuery.then === 'function') {
+        const { data: pendingOrders, error: ordersErr } = await ordersQuery;
+        if (ordersErr) {
+          return Response.json(
+            { error: `Failed to check pending sell orders: ${ordersErr.message}` },
+            { status: 500 }
+          );
+        }
+        const matchingPendingSells = (pendingOrders || []).filter((o) => {
+          const orderSym = String(o?.symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+          return orderSym === resolvedCleanSym;
+        });
+        if (matchingPendingSells.length > 0) {
+          const pendingSellShares = matchingPendingSells.reduce(
+            (sum, o) => sum + (Number(o?.quantity) || 0),
+            0
+          );
+          return Response.json(
+            {
+              error: `Cannot delete ${resolvedCleanSym}: ${matchingPendingSells.length} pending sell order(s) (${pendingSellShares} shares) must settle or be cancelled first.`,
+              code: 'PENDING_SELLS_EXIST',
+              positionId: trimmedId,
+              pendingSellCount: matchingPendingSells.length,
+              pendingSellShares,
+            },
+            { status: 409 }
+          );
+        }
+      }
     }
 
     // 2. Delete strictly the target position; preserve orders and transfers as immutable audit records
