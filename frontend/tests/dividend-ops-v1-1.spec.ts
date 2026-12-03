@@ -1,0 +1,286 @@
+import fs from 'fs';
+import path from 'path';
+import { test, expect } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+
+function loadLocalEnvFiles() {
+  const candidates = [
+    path.resolve(__dirname, '..', '.env.e2e.local'),
+    path.resolve(__dirname, '..', '.env.local'),
+  ];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eqIdx = line.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim();
+      const val = line.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  }
+}
+
+loadLocalEnvFiles();
+
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`Missing required E2E environment variable "${name}".`);
+  }
+  return value;
+}
+
+const SUPABASE_URL = requireEnv('NEXT_PUBLIC_SUPABASE_URL');
+const SUPABASE_ANON_KEY = requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+const E2E_ADMIN_EMAIL = requireEnv('E2E_ADMIN_EMAIL');
+const E2E_ADMIN_PASSWORD = requireEnv('E2E_ADMIN_PASSWORD');
+const AUTH_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+
+const MOCK_STATUS_PAYLOAD = {
+  healthStatus: 'HEALTHY',
+  lastSuccessAt: new Date(Date.now() - 3_600_000).toISOString(),
+  ageHours: 1.0,
+  consecutiveFailures: 0,
+  failedRuns7d: 1,
+  reviewQueueCount: 1,
+  alerts: [
+    {
+      severity: 'warning',
+      code: 'GROSS_EQUALS_NET_REVIEW_PENDING',
+      message: '1 unverified gross=net dividend record(s) awaiting KAP net verification.',
+    },
+  ],
+  sourceCoverage: {
+    totalRows: 100,
+    confirmedRows: 75,
+    unconfirmedRows: 25,
+    pendingReviewRows: 1,
+    byFamily: [
+      { family: 'KAP_OFFICIAL', label: 'KAP Official', count: 20, confirmedCount: 20, unconfirmedCount: 0, sharePct: 20.0 },
+      { family: 'FINTABLES_CONFIRMED', label: 'Fintables Verified', count: 35, confirmedCount: 35, unconfirmedCount: 0, sharePct: 35.0 },
+      { family: 'FINTABLES_NET_INFERRED', label: 'Fintables / Inferred', count: 15, confirmedCount: 0, unconfirmedCount: 15, sharePct: 15.0 },
+      { family: 'REVIEW_FLAGGED', label: 'Gross=Net Review Flagged', count: 1, confirmedCount: 0, unconfirmedCount: 1, sharePct: 1.0 },
+      { family: 'YAHOO_PROXY', label: 'Yahoo Legacy Proxy', count: 29, confirmedCount: 20, unconfirmedCount: 9, sharePct: 29.0 },
+    ],
+    bySource: {},
+  },
+  recentRuns: [
+    {
+      id: 'run-ops-2',
+      trigger_source: 'github_actions',
+      status: 'SUCCESS',
+      records_processed: 46,
+      records_upserted: 15,
+      records_skipped: 31,
+      records_failed: 0,
+      attempt_number: 2,
+      max_attempts: 3,
+      duration_ms: 4800,
+      started_at: new Date(Date.now() - 3_600_000).toISOString(),
+      completed_at: new Date(Date.now() - 3_595_000).toISOString(),
+    },
+    {
+      id: 'run-ops-1',
+      trigger_source: 'github_actions',
+      status: 'RETRYING',
+      records_processed: 0,
+      records_upserted: 0,
+      records_skipped: 0,
+      records_failed: 1,
+      attempt_number: 1,
+      max_attempts: 3,
+      duration_ms: 2100,
+      started_at: new Date(Date.now() - 3_610_000).toISOString(),
+      completed_at: new Date(Date.now() - 3_608_000).toISOString(),
+    },
+  ],
+};
+
+test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
+  test.setTimeout(120000);
+  const baseUrl = process.env.BASE_URL || 'http://localhost:3009';
+  let adminSession: any = null;
+
+  test.beforeAll(async () => {
+    const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: E2E_ADMIN_EMAIL,
+      password: E2E_ADMIN_PASSWORD,
+    });
+    if (error || !data?.session) {
+      throw new Error(`E2E admin auth failed: ${error?.message || 'no session returned'}`);
+    }
+    adminSession = data.session;
+  });
+
+  test('non-admin sees source coverage & recent runs in Ops Dashboard but not review mutation controls', async ({ browser }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+
+    await page.route('**/api/market/regime**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ regime: 'NEUTRAL', vix: 18, xu100: 10000 }) });
+    });
+
+    await page.route('**/api/sync/dividends/status**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STATUS_PAYLOAD) });
+    });
+
+    await page.route(/\/rest\/v1\/v_dividend_summary/, async (route) => {
+      await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem('marketpulse_explicit_logout', 'true');
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    const navBtn = page.locator('nav').getByRole('button', { name: /Temettü|Dividend/i }).first();
+    await expect(navBtn).toBeVisible({ timeout: 25000 });
+    await expect(async () => {
+      await navBtn.click();
+      await expect(page.getByTestId('dividend-sync-health-strip')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000 });
+
+    await page.getByTestId('toggle-dividend-ops-panel').click();
+
+    await expect(page.getByTestId('dividend-ops-dashboard')).toBeVisible();
+    await expect(page.getByTestId('ops-failed-runs-7d')).toHaveText('1');
+    await expect(page.getByTestId('ops-source-coverage')).toContainText('KAP Official');
+    await expect(page.getByTestId('ops-recent-runs')).toContainText('RETRYING');
+    await expect(page.getByTestId('dividend-review-admin-only')).toBeVisible();
+    await expect(page.getByTestId('dividend-review-queue')).toHaveCount(0);
+
+    await context.close();
+  });
+
+  test('admin sees review queue and can confirm & resolve a flagged dividend record', async ({ browser }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+
+    let patchPayload: any = null;
+    let queueItems: Array<Record<string, any>> = [
+      {
+        id: 'rev-srvgy-1',
+        symbol: 'SRVGY.IS',
+        ex_date: '2026-12-25',
+        payment_date: '2026-12-29',
+        amount: 0,
+        net_amount: 0.0769,
+        gross_amount: 0.0769,
+        currency: 'TRY',
+        is_confirmed: false,
+        source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+        review_status: 'PENDING',
+        review_reason: 'GROSS_EQUALS_NET_REVIEW',
+        reviewed_by: null,
+        reviewed_at: null,
+        resolution_notes: null,
+      },
+    ];
+
+    await page.route('**/api/market/regime**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ regime: 'NEUTRAL', vix: 18, xu100: 10000 }) });
+    });
+
+    await page.route('**/api/sync/dividends/status**', async (route) => {
+      const pendingCount = queueItems.filter((i) => i.review_status === 'PENDING').length;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...MOCK_STATUS_PAYLOAD, reviewQueueCount: pendingCount }),
+      });
+    });
+
+    await page.route('**/api/dividends/review**', async (route) => {
+      const method = route.request().method();
+      if (method === 'GET') {
+        const url = new URL(route.request().url());
+        const statusFilter = url.searchParams.get('status') || 'PENDING';
+        const filtered = statusFilter === 'ALL' ? queueItems : queueItems.filter((i) => i.review_status === statusFilter);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: filtered,
+            counts: {
+              pending: queueItems.filter((i) => i.review_status === 'PENDING').length,
+              resolved: queueItems.filter((i) => i.review_status === 'RESOLVED').length,
+              ignored: queueItems.filter((i) => i.review_status === 'IGNORED').length,
+            },
+            filter: statusFilter,
+          }),
+        });
+        return;
+      }
+
+      if (method === 'PATCH') {
+        patchPayload = route.request().postDataJSON();
+        queueItems = queueItems.map((it) =>
+          it.id === patchPayload.id
+            ? {
+                ...it,
+                review_status: patchPayload.review_status,
+                net_amount: patchPayload.net_amount ?? it.net_amount,
+                amount: patchPayload.net_amount ?? it.amount,
+                is_confirmed: Boolean(patchPayload.is_confirmed),
+                source: 'KAP_OFFICIAL',
+                reviewed_by: E2E_ADMIN_EMAIL,
+                resolution_notes: patchPayload.resolution_notes || null,
+              }
+            : it
+        );
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: true, item: queueItems[0] }),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await page.route(/\/rest\/v1\/v_dividend_summary/, async (route) => {
+      await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+
+    await page.addInitScript(
+      ({ key, sessionObj }) => {
+        window.localStorage.setItem(key, JSON.stringify(sessionObj));
+      },
+      { key: AUTH_STORAGE_KEY, sessionObj: adminSession }
+    );
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    const navBtn = page.locator('nav').getByRole('button', { name: /Temettü|Dividend/i }).first();
+    await expect(navBtn).toBeVisible({ timeout: 25000 });
+    await expect(async () => {
+      await navBtn.click();
+      await expect(page.getByTestId('dividend-sync-health-strip')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000 });
+
+    await page.getByTestId('toggle-dividend-ops-panel').click();
+
+    const queue = page.getByTestId('dividend-review-queue');
+    await expect(queue).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('review-item-SRVGY.IS')).toBeVisible();
+
+    await page.getByTestId('review-net-input-rev-srvgy-1').fill('0.0654');
+    await page.getByTestId('review-notes-input-rev-srvgy-1').fill('KAP disclosure verified');
+    await page.getByTestId('review-resolve-btn-rev-srvgy-1').click();
+
+    await expect.poll(() => patchPayload?.review_status).toBe('RESOLVED');
+    expect(patchPayload.net_amount).toBe(0.0654);
+    expect(patchPayload.is_confirmed).toBe(true);
+    await expect(page.getByTestId('dividend-sync-review-count')).toContainText('0');
+
+    await context.close();
+  });
+});

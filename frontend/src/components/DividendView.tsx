@@ -21,6 +21,7 @@ import DividendRaindropCalendar from './DividendRaindropCalendar';
 import DividendAdvisorView from './DividendAdvisorView';
 import DividendIncomeBento from './DividendIncomeBento';
 import DividendStrategyV1 from './DividendStrategyV1';
+import DividendOpsDashboard, { DividendOpsSyncHealth } from './DividendOpsDashboard';
 import { useLanguage } from '../context/LanguageContext';
 import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
 import { DividendStatusBadge } from './DividendStatusBadge';
@@ -36,6 +37,8 @@ interface DividendViewProps {
   allMarketDividends?: DividendAsset[];
   usdTryRate: number;
   dateFilter?: DateRangeFilter;
+  isAdmin?: boolean;
+  accessToken?: string | null;
   onImportCandidate?: (candidate: { symbol: string; name: string; market: string; shares: number; price: number; isDividend: boolean }) => void;
   onSelectTicker?: (symbol: string) => void;
 }
@@ -142,20 +145,18 @@ export default function DividendView({
   allMarketDividends,
   usdTryRate,
   dateFilter,
+  isAdmin = false,
+  accessToken = null,
   onImportCandidate,
   onSelectTicker,
 }: DividendViewProps) {
   const { t, language } = useLanguage();
   const [currencyMode, setCurrencyMode] = useState<'TRY' | 'USD'>('TRY');
   const [viewMode, setViewMode] = useState<'raindrop' | 'schedule' | 'table' | 'advisor' | 'lab' | 'strategy'>('schedule');
-  const [syncHealth, setSyncHealth] = useState<{
-    healthStatus: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
-    ageHours: number | null;
-    reviewQueueCount: number;
-    consecutiveFailures: number;
-  } | null>(null);
+  const [syncHealth, setSyncHealth] = useState<DividendOpsSyncHealth | null>(null);
+  const [showOpsDashboard, setShowOpsDashboard] = useState<boolean>(false);
 
-  useEffect(() => {
+  const fetchSyncStatus = React.useCallback(() => {
     let active = true;
     fetch('/api/sync/dividends/status')
       .then((res) => (res.ok ? res.json() : null))
@@ -163,9 +164,14 @@ export default function DividendView({
         if (active && data?.healthStatus) {
           setSyncHealth({
             healthStatus: data.healthStatus,
+            lastSuccessAt: data.lastSuccessAt || null,
             ageHours: typeof data.ageHours === 'number' ? data.ageHours : null,
             reviewQueueCount: Number(data.reviewQueueCount) || 0,
             consecutiveFailures: Number(data.consecutiveFailures) || 0,
+            failedRuns7d: Number(data.failedRuns7d) || 0,
+            alerts: Array.isArray(data.alerts) ? data.alerts : [],
+            sourceCoverage: data.sourceCoverage,
+            recentRuns: Array.isArray(data.recentRuns) ? data.recentRuns : [],
           });
         }
       })
@@ -174,6 +180,10 @@ export default function DividendView({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    return fetchSyncStatus();
+  }, [fetchSyncStatus]);
   const [scope, setScope] = useState<'ALL_MARKET' | 'PORTFOLIO_ONLY'>('ALL_MARKET');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframePreset>('ALL');
@@ -862,42 +872,67 @@ export default function DividendView({
         </div>
       )}
 
-      {/* Compact Operational Sync Telemetry Strip */}
+      {/* Compact Operational Sync Telemetry Strip + Expandable v1.1 Ops Dashboard */}
       {syncHealth && (
-        <div
-          data-testid="dividend-sync-health-strip"
-          className="px-4 py-2 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs"
-        >
-          <div className="flex items-center gap-2">
-            <span
-              data-testid="dividend-sync-health-badge"
-              className={`px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider ${
-                syncHealth.healthStatus === 'HEALTHY'
-                  ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                  : syncHealth.healthStatus === 'DEGRADED'
-                  ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
-                  : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
-              }`}
-            >
-              {syncHealth.healthStatus}
-            </span>
-            <span className="text-slate-600 dark:text-slate-300 font-medium">
-              {syncHealth.ageHours !== null
-                ? language === 'tr'
-                  ? `Son senkron: ${syncHealth.ageHours.toFixed(1)}s önce`
-                  : `Last sync: ${syncHealth.ageHours.toFixed(1)}h ago`
-                : language === 'tr'
-                ? 'Senkron geçmişi bekleniyor'
-                : 'Awaiting first recorded sync run'}
-            </span>
+        <div className="space-y-3">
+          <div
+            data-testid="dividend-sync-health-strip"
+            className="px-4 py-2 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="dividend-sync-health-badge"
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider ${
+                  syncHealth.healthStatus === 'HEALTHY'
+                    ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                    : syncHealth.healthStatus === 'DEGRADED'
+                    ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                    : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
+                }`}
+              >
+                {syncHealth.healthStatus}
+              </span>
+              <span className="text-slate-600 dark:text-slate-300 font-medium">
+                {syncHealth.ageHours !== null
+                  ? language === 'tr'
+                    ? `Son senkron: ${syncHealth.ageHours.toFixed(1)}s önce`
+                    : `Last sync: ${syncHealth.ageHours.toFixed(1)}h ago`
+                  : language === 'tr'
+                  ? 'Senkron geçmişi bekleniyor'
+                  : 'Awaiting first recorded sync run'}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+              <span>
+                {language === 'tr' ? `7g Hata: ${syncHealth.failedRuns7d}` : `7d Fails: ${syncHealth.failedRuns7d}`}
+              </span>
+              <span data-testid="dividend-sync-review-count">
+                {language === 'tr'
+                  ? `Brüt=Net İnceleme: ${syncHealth.reviewQueueCount}`
+                  : `Review Queue: ${syncHealth.reviewQueueCount}`}
+              </span>
+              <button
+                type="button"
+                data-testid="toggle-dividend-ops-panel"
+                onClick={() => setShowOpsDashboard((v) => !v)}
+                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-sky-300 border border-slate-200 dark:border-[#1E293B] hover:border-sky-500/50 font-sans font-semibold cursor-pointer"
+              >
+                {showOpsDashboard
+                  ? language === 'tr' ? 'Operasyon Panelini Gizle' : 'Hide Ops Panel'
+                  : language === 'tr' ? 'Operasyon Paneli' : 'Ops Dashboard'}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-3 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-            <span data-testid="dividend-sync-review-count">
-              {language === 'tr'
-                ? `Brüt=Net İnceleme: ${syncHealth.reviewQueueCount}`
-                : `Review Queue: ${syncHealth.reviewQueueCount}`}
-            </span>
-          </div>
+
+          {showOpsDashboard && (
+            <DividendOpsDashboard
+              syncHealth={syncHealth}
+              isAdmin={isAdmin}
+              accessToken={accessToken}
+              language={language}
+              onRefreshStatus={fetchSyncStatus}
+            />
+          )}
         </div>
       )}
 

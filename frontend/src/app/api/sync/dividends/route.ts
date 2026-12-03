@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncServerlessDividends } from '@/lib/serverlessDividendSync';
-import { verifyCronAuthorization, getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
-import { recordDividendSyncRun } from '@/lib/dividendMonitor';
+import { verifyCronAuthorization, getAuthenticatedSupabase, getAdminSupabase } from '@/lib/supabaseServer';
+import { runSyncWithRetry } from '@/lib/dividendSyncRunner';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // Allow sufficient serverless execution time for batch auditing
@@ -17,12 +17,10 @@ function resolveTriggerSource(request: NextRequest): string {
 }
 
 async function isAuthorizedRequest(request: NextRequest): Promise<boolean> {
-  // 1. Cron secret authorization (CRON_SECRET)
   if (verifyCronAuthorization(request)) {
     return true;
   }
 
-  // 2. Authenticated Admin Session
   try {
     const authClient = getAuthenticatedSupabase(request);
     const { data: { user }, error } = await authClient.auth.getUser();
@@ -37,7 +35,6 @@ async function isAuthorizedRequest(request: NextRequest): Promise<boolean> {
     console.warn('Auth check in /api/sync/dividends:', err);
   }
 
-  // 3. Same-origin browser request
   const origin = request.headers.get('origin') || '';
   const host = request.headers.get('host') || '';
   const secFetchSite = request.headers.get('sec-fetch-site') || '';
@@ -48,105 +45,88 @@ async function isAuthorizedRequest(request: NextRequest): Promise<boolean> {
   return false;
 }
 
-export async function GET(request: NextRequest) {
-  const startedAt = new Date().toISOString();
+async function handleDividendSync(
+  request: NextRequest,
+  customSymbols: string[] | undefined,
+  method: 'GET' | 'POST'
+) {
   const triggerSource = resolveTriggerSource(request);
-  const serverSupabase = getServerSupabase();
+  const serverSupabase = getAdminSupabase();
+
   try {
     const authorized = await isAuthorizedRequest(request);
     if (!authorized) {
-      return NextResponse.json({ error: 'Unauthorized: valid cron secret, admin session, or same-origin request required' }, { status: 401 });
+      return NextResponse.json(
+        { error: 'Unauthorized: valid cron secret, admin session, or same-origin request required' },
+        { status: 401 }
+      );
     }
 
-    const url = new URL(request.url);
-    const symbolsParam = url.searchParams.get('symbols');
-    const customSymbols = symbolsParam ? symbolsParam.split(',').map(s => s.trim().toUpperCase()) : undefined;
-
-    const result = await syncServerlessDividends(customSymbols);
-    await recordDividendSyncRun(serverSupabase, {
+    const outcome = await runSyncWithRetry({
+      supabase: serverSupabase,
       triggerSource,
-      status: result.errors.length > 0 && result.upsertedCount === 0 ? 'FAILED' : result.errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
-      auditedCount: result.auditedCount,
-      upsertedCount: result.upsertedCount,
-      errorCount: result.errors.length,
-      durationMs: result.durationMs,
-      errorSummary: result.errors.length > 0 ? result.errors.slice(0, 5).join('; ') : null,
-      startedAt,
-      completedAt: new Date().toISOString(),
+      maxAttempts: 3,
+      baseBackoffMs: 1000,
+      attemptTimeoutMs: 45000,
+      executeAttempt: async () => syncServerlessDividends(customSymbols),
     });
+
+    if (!outcome.ok || !outcome.result) {
+      return NextResponse.json(
+        {
+          success: false,
+          status: outcome.status,
+          attemptsUsed: outcome.attemptsUsed,
+          error: outcome.error || 'Dividend sync exhausted retries',
+        },
+        { status: 500 }
+      );
+    }
+
+    const res = outcome.result;
+    const message =
+      method === 'GET'
+        ? `Audited ${res.auditedCount} dividend assets. Found ${res.upcomingCount} upcoming confirmed ex-dates.`
+        : `Audited ${res.auditedCount} dividend assets. Upserted ${res.upsertedCount} confirmed upcoming events into Supabase.`;
+
     return NextResponse.json({
       success: true,
-      message: `Audited ${result.auditedCount} dividend assets. Found ${result.upcomingCount} upcoming confirmed ex-dates.`,
-      result
+      status: outcome.status,
+      attemptsUsed: outcome.attemptsUsed,
+      message,
+      result: res,
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    await recordDividendSyncRun(serverSupabase, {
-      triggerSource,
-      status: 'FAILED',
-      errorCount: 1,
-      errorSummary: errorMsg,
-      startedAt,
-      completedAt: new Date().toISOString(),
-    });
-    console.error('[API /api/sync/dividends GET] Error:', err);
-    return NextResponse.json({
-      success: false,
-      error: errorMsg || 'Internal Server Error'
-    }, { status: 500 });
+    console.error(`[API /api/sync/dividends ${method}] Error:`, err);
+    return NextResponse.json(
+      {
+        success: false,
+        error: errorMsg || 'Internal Server Error',
+      },
+      { status: 500 }
+    );
   }
 }
 
-export async function POST(request: NextRequest) {
-  const startedAt = new Date().toISOString();
-  const triggerSource = resolveTriggerSource(request);
-  const serverSupabase = getServerSupabase();
-  try {
-    const authorized = await isAuthorizedRequest(request);
-    if (!authorized) {
-      return NextResponse.json({ error: 'Unauthorized: valid cron secret, admin session, or same-origin request required' }, { status: 401 });
-    }
-    let customSymbols: string[] | undefined = undefined;
-    try {
-      const body = await request.json();
-      if (Array.isArray(body?.symbols)) {
-        customSymbols = body.symbols.map((s: string) => s.trim().toUpperCase());
-      }
-    } catch {
-      // Body is optional
-    }
+export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+  const symbolsParam = url.searchParams.get('symbols');
+  const customSymbols = symbolsParam
+    ? symbolsParam.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
+    : undefined;
+  return handleDividendSync(request, customSymbols, 'GET');
+}
 
-    const result = await syncServerlessDividends(customSymbols);
-    await recordDividendSyncRun(serverSupabase, {
-      triggerSource,
-      status: result.errors.length > 0 && result.upsertedCount === 0 ? 'FAILED' : result.errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
-      auditedCount: result.auditedCount,
-      upsertedCount: result.upsertedCount,
-      errorCount: result.errors.length,
-      durationMs: result.durationMs,
-      errorSummary: result.errors.length > 0 ? result.errors.slice(0, 5).join('; ') : null,
-      startedAt,
-      completedAt: new Date().toISOString(),
-    });
-    return NextResponse.json({
-      success: true,
-      message: `Audited ${result.auditedCount} dividend assets. Upserted ${result.upsertedCount} confirmed upcoming events into Supabase.`,
-      result
-    });
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    await recordDividendSyncRun(serverSupabase, {
-      triggerSource,
-      status: 'FAILED',
-      errorCount: 1,
-      errorSummary: errorMsg,
-      startedAt,
-      completedAt: new Date().toISOString(),
-    });
-    console.error('[API /api/sync/dividends POST] Error:', err);
-    return NextResponse.json({
-      success: false,
-      error: errorMsg || 'Internal Server Error'
-    }, { status: 500 });
+export async function POST(request: NextRequest) {
+  let customSymbols: string[] | undefined = undefined;
+  try {
+    const body = await request.json();
+    if (Array.isArray(body?.symbols)) {
+      customSymbols = body.symbols.map((s: string) => s.trim().toUpperCase()).filter(Boolean);
+    }
+  } catch {
+    // Body is optional
   }
+  return handleDividendSync(request, customSymbols, 'POST');
 }

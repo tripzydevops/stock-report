@@ -104,6 +104,27 @@ export function evaluateDividendUpsert(existing, incoming) {
     optionalAmountFields.gross_amount = incoming.gross_amount;
   }
 
+  const optionalReviewFields = {};
+  const existingReviewStatus = String(existing?.review_status || '').trim().toUpperCase();
+  const isHumanFinalizedReview = existingReviewStatus === 'RESOLVED' || existingReviewStatus === 'IGNORED';
+  if (incoming.review_status !== undefined) {
+    const incomingReviewStatus = String(incoming.review_status || '').trim().toUpperCase();
+    if (!(isHumanFinalizedReview && incomingReviewStatus === 'PENDING')) {
+      optionalReviewFields.review_status = incomingReviewStatus;
+      if (incoming.review_reason !== undefined) {
+        optionalReviewFields.review_reason = incoming.review_reason;
+      }
+    }
+  } else if (incoming.review_reason !== undefined && !isHumanFinalizedReview) {
+    optionalReviewFields.review_reason = incoming.review_reason;
+  }
+
+  if (safeIsConfirmed && existingReviewStatus === 'PENDING') {
+    optionalReviewFields.review_status = 'RESOLVED';
+    optionalReviewFields.resolution_notes =
+      existing?.resolution_notes || 'Auto-resolved by confirmed authoritative dividend source';
+  }
+
   if (!existing) {
     return {
       action: 'INSERT',
@@ -114,6 +135,7 @@ export function evaluateDividendUpsert(existing, incoming) {
         is_confirmed: safeIsConfirmed,
         source: incomingSource,
         ...optionalAmountFields,
+        ...optionalReviewFields,
       },
     };
   }
@@ -143,6 +165,7 @@ export function evaluateDividendUpsert(existing, incoming) {
         source: incomingSource,
         updated_at: new Date().toISOString(),
         ...optionalAmountFields,
+        ...optionalReviewFields,
       },
     };
   }
@@ -227,6 +250,7 @@ export function evaluateDividendUpsert(existing, incoming) {
       source: incomingSource,
       updated_at: new Date().toISOString(),
       ...optionalAmountFields,
+      ...optionalReviewFields,
     },
   };
 }

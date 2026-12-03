@@ -60,6 +60,7 @@ import { userSignalBuffer } from '../lib/userSignalBuffer';
 import { DateRangeFilter, getDateRangeFromPreset, isDateInRange, formatFilterDisplay } from '../lib/dateFilter';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, ADMIN_USER_ID } from '../context/AuthContext';
+import { isAdminUser } from '../lib/dividendReviewHandler';
 import {
   supabase,
   AssetData,
@@ -5501,6 +5502,8 @@ export default function Home() {
             allMarketDividends={allMarketDividends}
             usdTryRate={usdTryRate}
             dateFilter={dateFilter}
+            isAdmin={Boolean(user && !isDemoMode && isAdminUser(user))}
+            accessToken={session?.access_token || null}
             onSelectTicker={handleSelectTicker}
             onImportCandidate={(cand) => {
               if (!cand.price || cand.price <= 0) {

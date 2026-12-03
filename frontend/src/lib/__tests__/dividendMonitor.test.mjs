@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   SYNC_HEALTH_STATUS,
   evaluateDividendSyncHealth,
+  computeSourceCoverage,
+  mergeYahooCoverageCounts,
 } from '../dividendMonitor.mjs';
 
 const NOW = 1_765_000_000_000;
@@ -69,4 +71,53 @@ test('evaluateDividendSyncHealth flags empty history as DEGRADED', () => {
   const empty = evaluateDividendSyncHealth({ runs: [], reviewCount: 0, nowMs: NOW });
   assert.equal(empty.healthStatus, SYNC_HEALTH_STATUS.DEGRADED);
   assert.ok(empty.alerts.some((a) => a.code === 'NO_SYNC_HISTORY'));
+});
+
+test('evaluateDividendSyncHealth ignores RETRYING runs in consecutiveFailures and tracks failedRuns7d', () => {
+  const recentFail = new Date(NOW - 2 * 3_600_000).toISOString();
+  const retrying1 = new Date(NOW - 3 * 3_600_000).toISOString();
+  const retrying2 = new Date(NOW - 4 * 3_600_000).toISOString();
+  const olderSuccess = new Date(NOW - 10 * 3_600_000).toISOString();
+  const nineDaysAgoFail = new Date(NOW - 9 * 24 * 3_600_000).toISOString();
+
+  const summary = evaluateDividendSyncHealth({
+    runs: [
+      { status: 'FAILED', completed_at: recentFail },
+      { status: 'RETRYING', completed_at: retrying1 },
+      { status: 'RETRYING', completed_at: retrying2 },
+      { status: 'SUCCESS', completed_at: olderSuccess },
+      { status: 'FAILED', completed_at: nineDaysAgoFail },
+    ],
+    nowMs: NOW,
+  });
+
+  // Only 1 terminal FAILED since olderSuccess (two RETRYING rows must not push consecutiveFailures to 3)
+  assert.equal(summary.consecutiveFailures, 1);
+  assert.equal(summary.healthStatus, SYNC_HEALTH_STATUS.DEGRADED);
+  assert.equal(summary.failedRuns7d, 1);
+});
+
+test('computeSourceCoverage and mergeYahooCoverageCounts aggregate BIST and Yahoo totals accurately', () => {
+  const base = computeSourceCoverage([
+    { source: 'KAP_OFFICIAL_DISCLOSURE', is_confirmed: true, review_status: null },
+    { source: 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED', is_confirmed: false, review_status: null },
+    { source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW', is_confirmed: false, review_status: 'PENDING' },
+  ]);
+
+  assert.equal(base.totalRows, 3);
+  assert.equal(base.confirmedRows, 1);
+  assert.equal(base.pendingReviewRows, 1);
+
+  const merged = mergeYahooCoverageCounts(base, 95, 2);
+  assert.equal(merged.totalRows, 100);
+  assert.equal(merged.confirmedRows, 96);
+  assert.equal(merged.unconfirmedRows, 4);
+
+  const kap = merged.byFamily.find((f) => f.family === 'KAP_OFFICIAL');
+  const inferred = merged.byFamily.find((f) => f.family === 'FINTABLES_NET_INFERRED');
+  const yahoo = merged.byFamily.find((f) => f.family === 'YAHOO_PROXY');
+  assert.equal(kap.count, 1);
+  assert.equal(inferred.count, 1);
+  assert.equal(yahoo.count, 97);
+  assert.equal(yahoo.sharePct, 97);
 });

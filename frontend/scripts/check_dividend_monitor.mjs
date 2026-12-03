@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 /**
  * CI & Ops health monitor for scheduled dividend synchronization runs.
- * Reads recent runs from public.dividend_sync_runs + unresolved gross=net review count
+ * Reads recent runs from public.dividend_sync_runs + asset_dividends coverage/review queue
  * and exits 1 when healthStatus === 'CRITICAL'.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { evaluateDividendSyncHealth } from '../src/lib/dividendMonitor.mjs';
+import {
+  computeSourceCoverage,
+  evaluateDividendSyncHealth,
+  mergeYahooCoverageCounts,
+} from '../src/lib/dividendMonitor.mjs';
 
 function loadLocalEnv() {
   for (const fname of ['.env.local', '.env.e2e.local']) {
@@ -41,16 +45,37 @@ if (!url || !key) {
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 
-const [{ data: runs, error: runsErr }, { count: reviewCount, error: reviewErr }] = await Promise.all([
+const [
+  { data: runs, error: runsErr },
+  { count: reviewCount, error: reviewErr },
+  { data: nonYahooRows, error: nonYahooErr },
+  { count: yahooConfirmedCount, error: yahooConfErr },
+  { count: yahooUnconfirmedCount, error: yahooUnconfErr },
+] = await Promise.all([
   supabase
     .from('dividend_sync_runs')
     .select('*')
     .order('completed_at', { ascending: false })
-    .limit(10),
+    .limit(30),
   supabase
-    .from('dividends')
+    .from('asset_dividends')
     .select('id', { count: 'exact', head: true })
-    .eq('source', 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW'),
+    .eq('review_status', 'PENDING'),
+  supabase
+    .from('asset_dividends')
+    .select('source, is_confirmed, review_status')
+    .not('source', 'ilike', 'YAHOO%')
+    .limit(2000),
+  supabase
+    .from('asset_dividends')
+    .select('id', { count: 'exact', head: true })
+    .ilike('source', 'YAHOO%')
+    .eq('is_confirmed', true),
+  supabase
+    .from('asset_dividends')
+    .select('id', { count: 'exact', head: true })
+    .ilike('source', 'YAHOO%')
+    .eq('is_confirmed', false),
 ]);
 
 if (runsErr) {
@@ -58,12 +83,28 @@ if (runsErr) {
   process.exit(1);
 }
 if (reviewErr) {
-  console.warn('Warning querying review count:', reviewErr.message);
+  console.warn('Warning querying asset_dividends review count:', reviewErr.message);
 }
+if (nonYahooErr || yahooConfErr || yahooUnconfErr) {
+  console.warn(
+    'Warning querying asset_dividends source coverage:',
+    nonYahooErr?.message || yahooConfErr?.message || yahooUnconfErr?.message
+  );
+}
+
+const baseCoverage = computeSourceCoverage(nonYahooRows || []);
+const sourceCoverage = mergeYahooCoverageCounts(
+  baseCoverage,
+  yahooConfirmedCount || 0,
+  yahooUnconfirmedCount || 0
+);
+
+const resolvedReviewCount =
+  typeof reviewCount === 'number' ? reviewCount : sourceCoverage.pendingReviewRows;
 
 const summary = evaluateDividendSyncHealth({
   runs: runs || [],
-  reviewCount: reviewCount || 0,
+  reviewCount: resolvedReviewCount,
 });
 
 console.log(JSON.stringify({
@@ -71,7 +112,14 @@ console.log(JSON.stringify({
   lastSuccessAt: summary.lastSuccessAt,
   ageHours: summary.ageHours,
   consecutiveFailures: summary.consecutiveFailures,
+  failedRuns7d: summary.failedRuns7d,
   reviewQueueCount: summary.reviewQueueCount,
+  sourceCoverage: {
+    totalRows: sourceCoverage.totalRows,
+    confirmedRows: sourceCoverage.confirmedRows,
+    pendingReviewRows: sourceCoverage.pendingReviewRows,
+    byFamily: sourceCoverage.byFamily,
+  },
   alerts: summary.alerts,
 }, null, 2));
 

@@ -16,18 +16,38 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateDividendUpsert, normalizeBistSymbol } from '../src/lib/dividendPrecedence.mjs';
+import { runSyncWithRetry } from '../src/lib/dividendSyncRunner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const calendarPath = path.resolve(__dirname, '../src/data/bist_calendar.json');
 
-// Priority 5: Require explicit SUPABASE_SERVICE_ROLE_KEY for automated ingestion writes
+function loadLocalEnvIfNeeded() {
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  for (const fname of ['.env.local', '.env.e2e.local']) {
+    const candidate = path.resolve(__dirname, '..', fname);
+    if (!fs.existsSync(candidate)) continue;
+    for (const raw of fs.readFileSync(candidate, 'utf8').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const idx = line.indexOf('=');
+      if (idx <= 0) continue;
+      const key = line.slice(0, idx).trim();
+      const val = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  }
+}
+
+// Priority 5: Require explicit SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SERVICE_KEY) for automated ingestion writes
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 
 export function getSupabaseClient() {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
   if (!url || !key) {
     throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be provided for automated dividend ingestion.');
   }
@@ -417,7 +437,30 @@ export async function collectFintablesVirtualizedTableData(page, options = {}) {
   return { headers, rows: Array.from(rowMap.values()) };
 }
 
-export async function scrapeAndIngestBistDividends() {
+export async function scrapeAndIngestBistDividends({
+  maxAttempts = 3,
+  baseBackoffMs = 2000,
+  triggerSource = process.env.DIVIDEND_SYNC_TRIGGER || (process.env.GITHUB_ACTIONS ? 'github_actions' : 'cli_scraper'),
+} = {}) {
+  loadLocalEnvIfNeeded();
+  const client = defaultSupabase || getSupabaseClient();
+  const outcome = await runSyncWithRetry({
+    supabase: client,
+    triggerSource,
+    maxAttempts,
+    baseBackoffMs,
+    attemptTimeoutMs: 180000,
+    executeAttempt: () => runScrapeOnce(client),
+  });
+
+  if (!outcome.ok || !outcome.result) {
+    throw new Error(outcome.error || 'Scraper failed after exhausting all retry attempts.');
+  }
+
+  return outcome.result;
+}
+
+async function runScrapeOnce(client) {
   console.log('🚀 Launching Playwright browser for BIST Dividend Scraping...');
   const browser = await chromium.launch({
     headless: true,
@@ -574,22 +617,29 @@ export async function scrapeAndIngestBistDividends() {
 
   } catch (err) {
     console.error('❌ Scraper encountered unhandled error:', err.message);
+    throw err;
   } finally {
     await browser.close();
   }
 
   // Priority 8: Fail loudly if no records extracted
   if (extractedRecords.length === 0) {
-    console.error('❌ Scraper extracted 0 records from all sources. Aborting with failure code to alert cron.');
-    process.exit(1);
+    throw new Error('Scraper extracted 0 records from all sources.');
   }
 
   console.log(`\n🔍 Extracted ${extractedRecords.length} announced dividend declarations.`);
-  const client = defaultSupabase || getSupabaseClient();
   const summary = await ingestAuditedDividends(extractedRecords, client);
   if (summary.audited === 0 && summary.extracted > 0) {
-    console.error('❌ All records failed database ingestion. Exiting with failure code.');
-    process.exit(1);
+    const err = new Error('All records failed database ingestion.');
+    err.partialMetrics = {
+      recordsProcessed: summary.extracted,
+      recordsUpserted: summary.upserted,
+      recordsSkipped: summary.skipped,
+      recordsFailed: summary.failed,
+      reviewFlaggedCount: summary.reviewFlagged,
+      sourceBreakdown: summary.sourceBreakdown,
+    };
+    throw err;
   }
   return summary;
 }
@@ -597,8 +647,18 @@ export async function scrapeAndIngestBistDividends() {
 export async function ingestAuditedDividends(extractedRecords, dbClient = (defaultSupabase || getSupabaseClient())) {
   // 3. Mathematical Audit & Supabase Ingestion
   let auditedCount = 0;
+  let upsertedCount = 0;
+  let skippedCount = 0;
   let failedCount = 0;
   let skippedCatalogCount = 0;
+  let reviewFlaggedCount = 0;
+  const sourceBreakdown = {};
+  const ensureSourceBucket = (srcKey) => {
+    if (!sourceBreakdown[srcKey]) {
+      sourceBreakdown[srcKey] = { extracted: 0, upserted: 0, skipped: 0, failed: 0 };
+    }
+    return sourceBreakdown[srcKey];
+  };
 
   // Resolve asset_id map from public.assets so new inserts satisfy asset_dividends.asset_id NOT NULL
   const assetIdBySymbol = new Map();
@@ -689,13 +749,19 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       currency: 'TRY',
       frequency: 'Semi-Annual',
       is_confirmed: isConfirmed,
-      source: provenance
+      source: provenance,
+      ...(isGrossEqualsNetUnverified
+        ? { review_status: 'PENDING', review_reason: 'GROSS_EQUALS_NET_REVIEW' }
+        : {}),
     };
+
+    const srcBucket = ensureSourceBucket(provenance);
+    srcBucket.extracted++;
 
     try {
       const { data: existing, error: fetchErr } = await dbClient
         .from('asset_dividends')
-        .select('id, is_confirmed, source, amount')
+        .select('id, is_confirmed, source, amount, review_status, resolution_notes')
         .eq('symbol', canonicalSymbol)
         .eq('ex_date', item.exDate)
         .maybeSingle();
@@ -703,11 +769,14 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       if (fetchErr) {
         console.error(`❌ Failed fetching existing dividend for ${canonicalSymbol} on ${item.exDate} (potential duplicate rows): ${fetchErr.message}`);
         failedCount++;
+        srcBucket.failed++;
         continue;
       }
 
       if (!existing && hasAssetCatalog && !resolvedAssetId) {
         skippedCatalogCount++;
+        skippedCount++;
+        srcBucket.skipped++;
         continue;
       }
 
@@ -716,6 +785,8 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       if (decision.action === 'SKIP') {
         console.log(`🛡️ [GUARDED] Preserving existing dividend for ${canonicalSymbol} on ${item.exDate} (${decision.reason}).`);
         auditedCount++;
+        skippedCount++;
+        srcBucket.skipped++;
         continue;
       }
 
@@ -736,8 +807,14 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       if (dbError) {
         console.warn(`⚠️ Supabase upsert failed for ${canonicalSymbol}: ${dbError.message}`);
         failedCount++;
+        srcBucket.failed++;
       } else {
         auditedCount++;
+        upsertedCount++;
+        srcBucket.upserted++;
+        if (decision.payload.review_status === 'PENDING') {
+          reviewFlaggedCount++;
+        }
         const netStr = item.netDps !== null ? `₺${item.netDps.toFixed(4)}` : 'NULL (Açıklanmadı -> Creditable: ₺0.00)';
         const grossStr = item.grossDps !== null && item.grossDps !== undefined ? `₺${item.grossDps.toFixed(4)}` : 'N/A';
         const statusStr = decision.payload.is_confirmed ? 'CONFIRMED' : 'ESTIMATED';
@@ -746,12 +823,22 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
     } catch (upsertErr) {
       console.warn(`⚠️ Upsert exception for ${canonicalSymbol}: ${upsertErr.message}`);
       failedCount++;
+      srcBucket.failed++;
     }
   }
 
-  console.log(`\n🎉 Ingestion finished: ${auditedCount} records synced, ${skippedCatalogCount} uncataloged skipped, ${failedCount} failed.`);
+  console.log(`\n🎉 Ingestion finished: ${auditedCount} records synced (${upsertedCount} upserted, ${skippedCount} skipped), ${skippedCatalogCount} uncataloged skipped, ${failedCount} failed, ${reviewFlaggedCount} flagged for review.`);
 
-  return { extracted: extractedRecords.length, audited: auditedCount, failed: failedCount, skippedCatalog: skippedCatalogCount };
+  return {
+    extracted: extractedRecords.length,
+    audited: auditedCount,
+    upserted: upsertedCount,
+    skipped: skippedCount,
+    failed: failedCount,
+    skippedCatalog: skippedCatalogCount,
+    reviewFlagged: reviewFlaggedCount,
+    sourceBreakdown,
+  };
 }
 
 if (process.argv[1]?.endsWith('scrape_bist_dividends_playwright.mjs')) {

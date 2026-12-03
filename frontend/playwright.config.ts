@@ -19,7 +19,7 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
       },
-      testMatch: /(desktop-view|desktop-sync|orb-and-catalyst|ai-assistant|dividend-and-prices|dividend-tranche-radar|dividend-taxonomy|dividend-strategy-and-monitor|kap-dividend-catalyst|cold-start-agent-reasoning|portfolio-idempotency-concurrency|provisional-deposits|withdrawal-solvency|provisional-buys|provisional-sells|sell-reservations|provisional-deletes|corporate-actions|security-and-rls|responsive-matrix|watchlist-api-auth|watchlist-two-account-isolation)\.spec\.ts/,
+      testMatch: /(desktop-view|desktop-sync|orb-and-catalyst|ai-assistant|dividend-and-prices|dividend-tranche-radar|dividend-taxonomy|dividend-strategy-and-monitor|dividend-ops-v1-1|kap-dividend-catalyst|cold-start-agent-reasoning|portfolio-idempotency-concurrency|provisional-deposits|withdrawal-solvency|provisional-buys|provisional-sells|sell-reservations|provisional-deletes|corporate-actions|security-and-rls|responsive-matrix|watchlist-api-auth|watchlist-two-account-isolation)\.spec\.ts/,
     },
     {
       name: 'Mobile Chrome (Pixel 7)',

@@ -355,16 +355,24 @@ CREATE TABLE IF NOT EXISTS portfolio_transfers (
 CREATE TABLE IF NOT EXISTS public.dividend_sync_runs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     trigger_source TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'PARTIAL', 'FAILED')),
+    status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'PARTIAL', 'FAILED', 'RETRYING')),
     audited_count INTEGER NOT NULL DEFAULT 0,
     upserted_count INTEGER NOT NULL DEFAULT 0,
     review_flagged_count INTEGER NOT NULL DEFAULT 0,
     error_count INTEGER NOT NULL DEFAULT 0,
+    records_processed INTEGER NOT NULL DEFAULT 0,
+    records_upserted INTEGER NOT NULL DEFAULT 0,
+    records_skipped INTEGER NOT NULL DEFAULT 0,
+    records_failed INTEGER NOT NULL DEFAULT 0,
+    attempt_number INTEGER NOT NULL DEFAULT 1,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    parent_run_id UUID REFERENCES public.dividend_sync_runs(id) ON DELETE SET NULL,
     duration_ms INTEGER NOT NULL DEFAULT 0,
     source_breakdown JSONB NOT NULL DEFAULT '{}'::jsonb,
     error_summary TEXT,
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -373,6 +381,10 @@ CREATE INDEX IF NOT EXISTS idx_dividend_sync_runs_created_at
 
 CREATE INDEX IF NOT EXISTS idx_dividend_sync_runs_status_created_at
     ON public.dividend_sync_runs (status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_dividend_sync_runs_parent_run_id
+    ON public.dividend_sync_runs (parent_run_id)
+    WHERE parent_run_id IS NOT NULL;
 
 ALTER TABLE public.dividend_sync_runs ENABLE ROW LEVEL SECURITY;
 
@@ -388,3 +400,14 @@ DO $$ BEGIN
             USING (true);
     END IF;
 END $$;
+
+-- 17. asset_dividends review queue extensions (columns added via forward migrations)
+-- ALTER TABLE public.asset_dividends
+--   ADD COLUMN IF NOT EXISTS review_status TEXT CHECK (review_status IN ('PENDING', 'RESOLVED', 'IGNORED')),
+--   ADD COLUMN IF NOT EXISTS review_reason TEXT,
+--   ADD COLUMN IF NOT EXISTS reviewed_by TEXT,
+--   ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
+--   ADD COLUMN IF NOT EXISTS resolution_notes TEXT;
+-- CREATE INDEX IF NOT EXISTS idx_asset_dividends_review_status
+--   ON public.asset_dividends (review_status, ex_date DESC)
+--   WHERE review_status IS NOT NULL;

@@ -478,7 +478,7 @@ test('ingestAuditedDividends flags gross === net unverified items for review wit
     const { ingestAuditedDividends } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
     const mockDb = createClient(mockUrl, 'local-test-key');
 
-    await ingestAuditedDividends([
+    const ingestionSummary = await ingestAuditedDividends([
       {
         symbol: 'SRVGY',
         exDate: '2026-12-25',
@@ -502,6 +502,9 @@ test('ingestAuditedDividends flags gross === net unverified items for review wit
       },
     ], mockDb);
 
+    assert.equal(ingestionSummary.upserted, 2);
+    assert.equal(ingestionSummary.reviewFlagged, 1);
+
     const srvgy = store.find((r) => r.symbol === 'SRVGY.IS');
     const begyo = store.find((r) => r.symbol === 'BEGYO.IS');
     assert.equal(srvgy.is_confirmed, false);
@@ -509,6 +512,8 @@ test('ingestAuditedDividends flags gross === net unverified items for review wit
     assert.equal(srvgy.net_amount, 0.0769);
     assert.equal(srvgy.gross_amount, 0.0769);
     assert.equal(srvgy.source, 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW');
+    assert.equal(srvgy.review_status, 'PENDING');
+    assert.equal(srvgy.review_reason, 'GROSS_EQUALS_NET_REVIEW');
 
     assert.equal(begyo.is_confirmed, true);
     assert.equal(begyo.amount, 0.0184);
