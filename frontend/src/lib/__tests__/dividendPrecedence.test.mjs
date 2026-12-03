@@ -384,3 +384,88 @@ test('Yahoo estimate cannot overwrite an inferred Fintables record', () => {
   assert.equal(decision.reason, 'protected_authoritative_from_yahoo');
 });
 
+test('Authoritative BIST inferred-net supersedes legacy confirmed YAHOO_LIVE row and preserves net_amount/gross_amount', () => {
+  const existingLegacyYahoo = {
+    id: 'row-yahoo-bimas',
+    symbol: 'BIMAS.IS',
+    ex_date: '2026-12-16',
+    is_confirmed: true,
+    source: 'YAHOO_LIVE',
+    amount: 2.5,
+  };
+  const incomingFintablesInferred = {
+    symbol: 'BIMAS.IS',
+    ex_date: '2026-12-16',
+    payment_date: '2026-12-18',
+    amount: 0,
+    net_amount: 2.125,
+    gross_amount: 2.5,
+    currency: 'TRY',
+    frequency: 'Semi-Annual',
+    is_confirmed: false,
+    source: 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+  };
+
+  const decision = evaluateDividendUpsert(existingLegacyYahoo, incomingFintablesInferred);
+  assert.equal(decision.action, 'UPDATE');
+  assert.equal(decision.reason, 'authoritative_bist_supersedes_yahoo');
+  assert.equal(decision.payload.source, 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED');
+  assert.equal(decision.payload.is_confirmed, false);
+  assert.equal(decision.payload.amount, 0);
+  assert.equal(decision.payload.net_amount, 2.125);
+  assert.equal(decision.payload.gross_amount, 2.5);
+});
+
+test('Confirmed KAP disclosure is protected from non-KAP confirmed Fintables overwrite', () => {
+  const existingKap = {
+    id: 'row-kap-froto',
+    symbol: 'FROTO.IS',
+    ex_date: '2026-11-26',
+    is_confirmed: true,
+    source: 'KAP_OFFICIAL_DISCLOSURE',
+    amount: 2.6095,
+  };
+  const incomingFintables = {
+    symbol: 'FROTO.IS',
+    ex_date: '2026-11-26',
+    payment_date: '2026-11-30',
+    amount: 2.61,
+    net_amount: 2.61,
+    gross_amount: 3.07,
+    currency: 'TRY',
+    frequency: 'Semi-Annual',
+    is_confirmed: true,
+    source: 'FINTABLES_DIVIDEND_CALENDAR',
+  };
+
+  const decision = evaluateDividendUpsert(existingKap, incomingFintables);
+  assert.equal(decision.action, 'SKIP');
+  assert.equal(decision.reason, 'protected_kap_from_non_kap_overwrite');
+});
+
+test('Gross-only BIST scrape cannot downgrade existing inferred-net BIST record', () => {
+  const existingInferredNet = {
+    id: 'row-fintables-inferred',
+    symbol: 'TCELL.IS',
+    ex_date: '2026-12-09',
+    is_confirmed: false,
+    source: 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+    amount: 0,
+  };
+  const incomingGrossOnly = {
+    symbol: 'TCELL.IS',
+    ex_date: '2026-12-09',
+    payment_date: '2026-12-11',
+    amount: 0,
+    gross_amount: 4.0,
+    currency: 'TRY',
+    frequency: 'Semi-Annual',
+    is_confirmed: false,
+    source: 'ISYATIRIM_CORPORATE_ACTIONS_GROSS_ONLY_UNCONFIRMED',
+  };
+
+  const decision = evaluateDividendUpsert(existingInferredNet, incomingGrossOnly);
+  assert.equal(decision.action, 'SKIP');
+  assert.equal(decision.reason, 'protected_inferred_net_from_gross_only_downgrade');
+});
+

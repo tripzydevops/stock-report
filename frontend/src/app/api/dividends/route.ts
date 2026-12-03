@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
       const { data, error } = await supabase
         .from('asset_dividends')
         .select(`
-          id, symbol, ex_date, payment_date, record_date, amount, currency, frequency, is_confirmed, source
+          id, symbol, ex_date, payment_date, record_date, amount, net_amount, gross_amount, currency, frequency, is_confirmed, source, updated_at
         `)
         .or(`symbol.eq.${cleanSym},symbol.eq.${cleanSym}.IS`)
         .order('ex_date', { ascending: false })
@@ -95,12 +95,16 @@ export async function GET(request: NextRequest) {
         const history = dividendMap.get(pos.asset_id) || [];
         const latest = history[0];
 
-        // Annualized dividend
+        // Annualized dividend using authoritative net_amount when available, falling back to amount
         const last365 = history.filter(h => {
           const dt = new Date(h.ex_date).getTime();
           return Date.now() - dt <= 365 * 86400000;
         });
-        const annualDps = last365.reduce((sum, h) => sum + Number(h.amount), 0);
+        const resolveDps = (h: any) => {
+          const net = Number(h?.net_amount);
+          return Number.isFinite(net) && net > 0 ? net : Number(h?.amount) || 0;
+        };
+        const annualDps = last365.reduce((sum, h) => sum + resolveDps(h), 0);
         const shares = Number(pos.quantity) || 0;
         const totalAnnualIncome = shares * annualDps;
 
@@ -114,7 +118,11 @@ export async function GET(request: NextRequest) {
           annualDps,
           totalAnnualIncome: Number(totalAnnualIncome.toFixed(2)),
           latestExDate: latest?.ex_date || null,
-          latestDps: latest ? Number(latest.amount) : null,
+          latestDps: latest ? resolveDps(latest) : null,
+          latestNetDps: latest?.net_amount != null ? Number(latest.net_amount) : null,
+          latestGrossDps: latest?.gross_amount != null ? Number(latest.gross_amount) : null,
+          latestSource: latest?.source || null,
+          isConfirmed: Boolean(latest?.is_confirmed),
           frequency: latest?.frequency || 'Annual',
           historyCount: history.length
         };

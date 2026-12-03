@@ -303,6 +303,120 @@ export function parseTemettuHisseleriHtml(html) {
   return records;
 }
 
+/**
+ * Merges Fintables and TemettuHisseleri BIST dividend records by canonical (symbol.IS, exDate).
+ * Prefers Fintables where available (provides both gross and net DPS) and uses TemettuHisseleri
+ * to fill missing symbols/events or backfill missing net DPS without partial-Fintables suppression.
+ */
+export function mergeBistDividendSources(fintablesRecords = [], temettuHisseleriRecords = []) {
+  const merged = new Map();
+
+  for (const rec of fintablesRecords) {
+    if (!rec || !rec.symbol || !rec.exDate) continue;
+    const key = `${normalizeBistSymbol(rec.symbol)}:${rec.exDate}`;
+    if (!merged.has(key)) {
+      merged.set(key, { ...rec });
+    }
+  }
+
+  for (const rec of temettuHisseleriRecords) {
+    if (!rec || !rec.symbol || !rec.exDate) continue;
+    const key = `${normalizeBistSymbol(rec.symbol)}:${rec.exDate}`;
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, { ...rec });
+    } else if (
+      (existing.netDps === null || existing.netDps === undefined || existing.netDps <= 0) &&
+      rec.netDps > 0
+    ) {
+      merged.set(key, {
+        ...existing,
+        netDps: rec.netDps,
+        hasDeclaredNet: true,
+      });
+    }
+  }
+
+  return Array.from(merged.values()).sort((a, b) => String(b.exDate).localeCompare(String(a.exDate)));
+}
+
+/**
+ * Scrolls the virtualized Fintables dividend table incrementally to collect beyond the initial 48-row window.
+ */
+export async function collectFintablesVirtualizedTableData(page, options = {}) {
+  const maxScrollSteps = options.maxScrollSteps ?? 18;
+  const scrollStepPx = options.scrollStepPx ?? 650;
+  const settleMs = options.settleMs ?? 350;
+
+  let headers = [];
+  const rowMap = new Map();
+  let staleSteps = 0;
+
+  for (let step = 0; step < maxScrollSteps; step++) {
+    const batch = await page.evaluate(() => {
+      const table = document.querySelector('table');
+      if (!table) return null;
+      const ths = Array.from(table.querySelectorAll('thead th')).map(th => th.innerText.trim().toLowerCase());
+      const trs = Array.from(table.querySelectorAll('tbody tr')).map(tr =>
+        Array.from(tr.querySelectorAll('th, td')).map(cell => ({
+          text: cell.innerText.trim().replace(/\s+/g, ' '),
+          href: cell.querySelector('a')?.getAttribute('href') || null,
+        }))
+      );
+      return { headers: ths, rows: trs };
+    });
+
+    if (!batch) break;
+    if (headers.length === 0 && batch.headers.length > 0) {
+      headers = batch.headers;
+    }
+
+    let addedThisStep = 0;
+    for (const row of batch.rows) {
+      if (!row || row.length < 4) continue;
+      const symCell = row[0];
+      const dateCell = row[1];
+      const key = `${symCell?.href || symCell?.text || ''}|${dateCell?.text || ''}`;
+      if (!key || key === '|') continue;
+      if (!rowMap.has(key)) {
+        rowMap.set(key, row);
+        addedThisStep++;
+      }
+    }
+
+    if (step > 0 && addedThisStep === 0) {
+      staleSteps++;
+      if (staleSteps >= 2) break;
+    } else {
+      staleSteps = 0;
+    }
+
+    const scrolled = await page.evaluate((deltaY) => {
+      const table = document.querySelector('table');
+      if (!table) return false;
+      let el = table.parentElement;
+      while (el && el !== document.body) {
+        const style = window.getComputedStyle(el);
+        const canScroll = el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(style.overflowY);
+        if (canScroll) {
+          const prev = el.scrollTop;
+          el.scrollTop = Math.min(el.scrollHeight, prev + deltaY);
+          return el.scrollTop > prev;
+        }
+        el = el.parentElement;
+      }
+      const prevWin = window.scrollY;
+      window.scrollBy(0, deltaY);
+      return window.scrollY > prevWin;
+    }, scrollStepPx);
+
+    if (!scrolled) break;
+    await page.waitForTimeout(settleMs);
+  }
+
+  return { headers, rows: Array.from(rowMap.values()) };
+}
+
 export async function scrapeAndIngestBistDividends() {
   console.log('🚀 Launching Playwright browser for BIST Dividend Scraping...');
   const browser = await chromium.launch({
@@ -317,10 +431,12 @@ export async function scrapeAndIngestBistDividends() {
   });
 
   const page = await context.newPage();
+  let fintablesRecords = [];
+  let temettuHisseleriRecords = [];
   const extractedRecords = [];
 
   try {
-    // 1. Primary Source: Fintables Temettüler (with dynamic link discovery fallback if URL changes)
+    // 1. Primary Source: Fintables Temettüler (with virtual-scroll expansion)
     const MAX_FINTABLES_URLS = 2;
     const fintablesUrls = ['https://fintables.com/sermaye-artirimlari/temettuler'];
     try {
@@ -364,64 +480,48 @@ export async function scrapeAndIngestBistDividends() {
         }
 
         await page.waitForSelector('table tbody tr a[href*="/sirketler/"]', { state: 'attached', timeout: 15000 }).catch(() => null);
-        // Allow virtualized table to finish populating initial batch of rows
-        await page.waitForTimeout(2000);
+        await page.waitForTimeout(1500);
 
-        tableData = await page.evaluate(() => {
-          const table = document.querySelector('table');
-          if (!table) return null;
-
-          const ths = Array.from(table.querySelectorAll('thead th')).map(th => th.innerText.trim().toLowerCase());
-          const trs = Array.from(table.querySelectorAll('tbody tr')).map(tr =>
-            Array.from(tr.querySelectorAll('th, td')).map(cell => ({
-              text: cell.innerText.trim().replace(/\s+/g, ' '),
-              href: cell.querySelector('a')?.getAttribute('href') || null
-            }))
-          );
-
-          return { headers: ths, rows: trs };
-        });
-
+        tableData = await collectFintablesVirtualizedTableData(page);
         if (tableData && tableData.rows.length > 0) break;
         console.warn(`⚠️ Fintables returned 0 table rows on ${targetUrl} (HTTP ${status}).`);
       }
 
       if (tableData && tableData.rows.length > 0) {
         console.log(`📋 Resolved Table Headers: ${JSON.stringify(tableData.headers)}`);
-        const parsed = parseFintablesTableData(tableData);
-        extractedRecords.push(...parsed);
-        console.log(`📊 Successfully extracted ${extractedRecords.length} records from Fintables.`);
+        fintablesRecords = parseFintablesTableData(tableData);
+        console.log(`📊 Successfully extracted ${fintablesRecords.length} records from Fintables (${tableData.rows.length} virtualized DOM rows).`);
       }
     } catch (fintablesErr) {
       console.warn(`⚠️ Fintables scrape note: ${fintablesErr.message}`);
     }
 
-    // 2. Fallback Source 1: TemettüHisseleri (clean server-rendered BIST dividend calendar)
-    if (extractedRecords.length === 0) {
-      const thUrl = 'https://temettuhisseleri.com/temettutarihleri/';
-      console.log(`🌐 Attempting fallback to TemettüHisseleri (${thUrl})...`);
-      try {
-        const res = await fetch(thUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-            'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8'
-          },
-          signal: AbortSignal.timeout(20000)
-        });
-        if (res.ok) {
-          const html = await res.text();
-          const parsed = parseTemettuHisseleriHtml(html);
-          extractedRecords.push(...parsed);
-          console.log(`📊 Successfully extracted ${parsed.length} fallback records from TemettüHisseleri.`);
-        } else {
-          console.warn(`⚠️ TemettüHisseleri returned HTTP ${res.status}.`);
-        }
-      } catch (thErr) {
-        console.warn(`⚠️ TemettüHisseleri fallback note: ${thErr.message}`);
+    // 2. Broad-Coverage Complement: Always fetch TemettüHisseleri so partial virtual-scroll Fintables never suppresses universe coverage
+    const thUrl = 'https://temettuhisseleri.com/temettutarihleri/';
+    console.log(`🌐 Fetching TemettüHisseleri (${thUrl}) for merge & gap-fill...`);
+    try {
+      const res = await fetch(thUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8'
+        },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (res.ok) {
+        const html = await res.text();
+        temettuHisseleriRecords = parseTemettuHisseleriHtml(html);
+        console.log(`📊 Extracted ${temettuHisseleriRecords.length} records from TemettüHisseleri.`);
+      } else {
+        console.warn(`⚠️ TemettüHisseleri returned HTTP ${res.status}.`);
       }
+    } catch (thErr) {
+      console.warn(`⚠️ TemettüHisseleri fetch note: ${thErr.message}`);
     }
 
-    // 3. Fallback Source 2: İş Yatırım Sermaye Artırımları (if both Fintables & TemettüHisseleri fail)
+    extractedRecords.push(...mergeBistDividendSources(fintablesRecords, temettuHisseleriRecords));
+    console.log(`🔀 Merged BIST dividend set: ${extractedRecords.length} unique (symbol, exDate) records.`);
+
+    // 3. Secondary Fallback: İş Yatırım Sermaye Artırımları (only when both Fintables & TemettüHisseleri yield 0 rows)
     if (extractedRecords.length === 0) {
       console.log('🌐 Attempting fallback to İş Yatırım Sermaye Artırımları...');
       try {
@@ -538,30 +638,40 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
         finalPayDate = normalizedPayDate;
       }
     }
-    // Audit Rule 3: Non-blocking data quality check when gross equals net
-    if (item.netDps !== null && item.grossDps !== null && item.grossDps > 0 && item.netDps === item.grossDps) {
+    // Audit Rule 3: Review guard when gross equals net unless source explicitly states zero withholding
+    const isGrossEqualsNetUnverified =
+      item.netDps !== null &&
+      item.grossDps !== null &&
+      item.grossDps > 0 &&
+      Math.abs(item.netDps - item.grossDps) < 1e-6 &&
+      item.zeroWithholdingVerified !== true;
+
+    if (isGrossEqualsNetUnverified) {
       console.warn(
-        `[DATA_QUALITY] Gross equals net for ${item.symbol} on ${item.exDate}; verify withholding status or parser extraction.`
+        `[REVIEW_REQUIRED] Gross equals net (${item.netDps}) for ${item.symbol} on ${item.exDate}; flagging ${item.source}_GROSS_EQUALS_NET_REVIEW (is_confirmed=false).`
       );
     }
 
     // Strict Cash-Ledger Protection Decision Matrix:
-    // 1. Declared Net DPS + Declared Payment Date -> ${source}, is_confirmed: true, creditable
-    // 2. Declared Net DPS + Inferred T+2 Pay Date -> ${source}_PAY_DATE_INFERRED, is_confirmed: false, amount = 0
-    // 3. Gross only / unannounced net -> ${source}_GROSS_ONLY_UNCONFIRMED, is_confirmed: false, amount = 0
+    // 1. Declared Net DPS + Declared Payment Date (with withholding verified) -> ${source}, is_confirmed: true, creditable
+    // 2. Gross === Net without zero-withholding confirmation -> ${source}_GROSS_EQUALS_NET_REVIEW, is_confirmed: false, amount = 0
+    // 3. Declared Net DPS + Inferred T+2 Pay Date -> ${source}_PAY_DATE_INFERRED, is_confirmed: false, amount = 0
+    // 4. Gross only / unannounced net -> ${source}_GROSS_ONLY_UNCONFIRMED, is_confirmed: false, amount = 0
     const hasDeclaredNet = item.hasDeclaredNet === true && item.netDps !== null && item.netDps > 0;
     const hasDeclaredPayDate = item.hasDeclaredPayDate === true && Boolean(finalPayDate);
-    const isConfirmed = hasDeclaredNet && hasDeclaredPayDate;
+    const isConfirmed = hasDeclaredNet && hasDeclaredPayDate && !isGrossEqualsNetUnverified;
 
     let provenance = item.source;
     if (!hasDeclaredNet) {
       provenance = `${item.source}_GROSS_ONLY_UNCONFIRMED`;
+    } else if (isGrossEqualsNetUnverified) {
+      provenance = `${item.source}_GROSS_EQUALS_NET_REVIEW`;
     } else if (!hasDeclaredPayDate) {
       provenance = `${item.source}_PAY_DATE_INFERRED`;
     }
 
     // Do NOT write gross DPS into the field consumed as a user cash credit.
-    // Inferred payment date records are unconfirmed and must have amount = 0 to prevent accidental crediting.
+    // Unconfirmed / review-flagged records must have amount = 0 to prevent accidental crediting.
     const creditableAmount = isConfirmed ? item.netDps : 0;
 
     // Canonical BIST symbol with .IS suffix (matches asset_dividends table)
@@ -574,6 +684,8 @@ export async function ingestAuditedDividends(extractedRecords, dbClient = (defau
       ex_date: item.exDate,
       payment_date: finalPayDate,
       amount: creditableAmount,
+      net_amount: hasDeclaredNet ? item.netDps : null,
+      gross_amount: item.grossDps !== null && item.grossDps !== undefined ? item.grossDps : null,
       currency: 'TRY',
       frequency: 'Semi-Annual',
       is_confirmed: isConfirmed,

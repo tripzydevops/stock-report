@@ -378,5 +378,146 @@ test('parseTemettuHisseleriHtml extracts upcoming and historical 2026 BIST divid
   });
 });
 
+test('mergeBistDividendSources prefers Fintables net+gross and fills gaps from TemettuHisseleri', async () => {
+  process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'local-test-service-role-key';
+
+  const { mergeBistDividendSources } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
+  const merged = mergeBistDividendSources(
+    [
+      {
+        symbol: 'BIMAS',
+        exDate: '2026-12-16',
+        payDate: '2026-12-18',
+        hasDeclaredPayDate: false,
+        grossDps: 2.5,
+        netDps: 2.125,
+        hasDeclaredNet: true,
+        source: 'FINTABLES_DIVIDEND_CALENDAR',
+      },
+    ],
+    [
+      {
+        symbol: 'BIMAS',
+        exDate: '2026-12-16',
+        payDate: '2026-12-18',
+        hasDeclaredPayDate: false,
+        grossDps: null,
+        netDps: 2.125,
+        hasDeclaredNet: true,
+        source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+      },
+      {
+        symbol: 'TUPRS',
+        exDate: '2026-09-30',
+        payDate: '2026-10-02',
+        hasDeclaredPayDate: false,
+        grossDps: null,
+        netDps: 5.7349,
+        hasDeclaredNet: true,
+        source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+      },
+    ]
+  );
+
+  assert.equal(merged.length, 2);
+  const bimas = merged.find((r) => r.symbol === 'BIMAS');
+  const tuprs = merged.find((r) => r.symbol === 'TUPRS');
+  assert.equal(bimas.source, 'FINTABLES_DIVIDEND_CALENDAR');
+  assert.equal(bimas.grossDps, 2.5);
+  assert.equal(tuprs.source, 'TEMETTUHISSELERI_DIVIDEND_CALENDAR');
+});
+
+test('ingestAuditedDividends flags gross === net unverified items for review with amount=0 and persists net_amount/gross_amount', async () => {
+  const store = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && url.pathname.endsWith('/asset_dividends')) {
+        const sym = url.searchParams.get('symbol')?.replace(/^eq\./, '');
+        const ex = url.searchParams.get('ex_date')?.replace(/^eq\./, '');
+        const matches = store.filter((r) => (!sym || r.symbol === sym) && (!ex || r.ex_date === ex));
+        const accept = req.headers['accept'] || '';
+        if (accept.includes('application/vnd.pgrst.object+json')) {
+          if (matches.length === 1) {
+            res.statusCode = 200;
+            res.end(JSON.stringify(matches[0]));
+          } else {
+            res.statusCode = 406;
+            res.end(JSON.stringify({ message: 'not found' }));
+          }
+          return;
+        }
+        res.statusCode = 200;
+        res.end(JSON.stringify(matches));
+        return;
+      }
+      if (req.method === 'POST' && url.pathname.endsWith('/asset_dividends')) {
+        const incoming = JSON.parse(body || '{}');
+        const rows = Array.isArray(incoming) ? incoming : [incoming];
+        for (const r of rows) {
+          store.push({ id: `r-${store.length + 1}`, ...r });
+        }
+        res.statusCode = 201;
+        res.end(JSON.stringify(rows));
+        return;
+      }
+      res.statusCode = 200;
+      res.end('[]');
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const mockUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const { ingestAuditedDividends } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
+    const mockDb = createClient(mockUrl, 'local-test-key');
+
+    await ingestAuditedDividends([
+      {
+        symbol: 'SRVGY',
+        exDate: '2026-12-25',
+        payDate: '2026-12-29',
+        hasDeclaredPayDate: true, // even with declared pay date, gross===net without zeroWithholdingVerified flags review
+        grossDps: 0.0769,
+        netDps: 0.0769,
+        hasDeclaredNet: true,
+        source: 'FINTABLES_DIVIDEND_CALENDAR',
+      },
+      {
+        symbol: 'BEGYO',
+        exDate: '2026-12-21',
+        payDate: '2026-12-23',
+        hasDeclaredPayDate: true,
+        grossDps: 0.0184,
+        netDps: 0.0184,
+        hasDeclaredNet: true,
+        zeroWithholdingVerified: true, // explicitly stated REIT zero withholding allows confirmation
+        source: 'FINTABLES_DIVIDEND_CALENDAR',
+      },
+    ], mockDb);
+
+    const srvgy = store.find((r) => r.symbol === 'SRVGY.IS');
+    const begyo = store.find((r) => r.symbol === 'BEGYO.IS');
+    assert.equal(srvgy.is_confirmed, false);
+    assert.equal(srvgy.amount, 0);
+    assert.equal(srvgy.net_amount, 0.0769);
+    assert.equal(srvgy.gross_amount, 0.0769);
+    assert.equal(srvgy.source, 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW');
+
+    assert.equal(begyo.is_confirmed, true);
+    assert.equal(begyo.amount, 0.0184);
+    assert.equal(begyo.net_amount, 0.0184);
+    assert.equal(begyo.source, 'FINTABLES_DIVIDEND_CALENDAR');
+  } finally {
+    server.close();
+  }
+});
+
 
 

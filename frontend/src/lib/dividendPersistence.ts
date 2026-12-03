@@ -7,6 +7,8 @@ export interface IncomingDividendRow {
   ex_date: string;
   payment_date: string | null;
   amount: number;
+  net_amount?: number | null;
+  gross_amount?: number | null;
   currency: string;
   frequency: string;
   is_confirmed: boolean;
