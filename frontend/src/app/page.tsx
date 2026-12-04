@@ -4874,6 +4874,7 @@ export default function Home() {
         onOpenShortcuts={() => setIsShortcutsModalOpen(true)}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onOpenReports={() => setIsReportsModalOpen(true)}
+        isAdmin={Boolean(user && !isDemoMode && isAdminUser(user))}
       />
 
       {/* Right Main Content Canvas */}

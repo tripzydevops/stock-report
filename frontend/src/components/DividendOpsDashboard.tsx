@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Activity,
   CheckCircle2,
@@ -189,17 +190,27 @@ export default function DividendOpsDashboard({
             {language === 'tr' ? 'Temettü Senkron Operasyon Paneli v1.1' : 'Dividend Sync Operations Panel v1.1'}
           </h4>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            onRefreshStatus?.();
-            if (isAdmin) fetchReviewQueue();
-          }}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#1E293B] hover:border-sky-500/50 cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>{language === 'tr' ? 'Yenile' : 'Refresh'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20"
+            >
+              <span>{language === 'tr' ? 'Tam Admin Paneli →' : 'Full Admin Panel →'}</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onRefreshStatus?.();
+              if (isAdmin) fetchReviewQueue();
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#1E293B] hover:border-sky-500/50 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{language === 'tr' ? 'Yenile' : 'Refresh'}</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}

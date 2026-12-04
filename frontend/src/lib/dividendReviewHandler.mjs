@@ -3,6 +3,8 @@
  * Pure ESM so both Next.js API routes and Node unit tests can exercise all branches without HTTP coupling.
  */
 
+import { recordAdminAuditLog, resolveAdminActor } from './adminAuth.mjs';
+
 export const VALID_REVIEW_STATUSES = ['PENDING', 'RESOLVED', 'IGNORED'];
 export const ADMIN_EMAIL_ALLOWLIST = ['successofmentors@gmail.com'];
 
@@ -179,7 +181,9 @@ export async function handleReviewQueueGet({
 
 export async function handleReviewQueuePatch({
   supabase,
+  actorUserId = null,
   actorEmail,
+  actorRole = 'DATA_ADMIN',
   body,
 } = {}) {
   if (!supabase || typeof supabase.from !== 'function') {
@@ -274,11 +278,37 @@ export async function handleReviewQueuePatch({
     return { status: 500, body: { error: updateErr.message } };
   }
 
+  const finalItem = updated || { ...existing, ...updateFields };
+
+  await recordAdminAuditLog(supabase, {
+    actorUserId,
+    actorEmail,
+    actorRole,
+    action: `DIVIDEND_REVIEW_${patch.review_status}`,
+    targetType: 'asset_dividends',
+    targetId: existing.id,
+    beforeState: {
+      review_status: existing.review_status,
+      net_amount: existing.net_amount,
+      amount: existing.amount,
+      is_confirmed: existing.is_confirmed,
+      source: existing.source,
+    },
+    afterState: {
+      review_status: finalItem.review_status,
+      net_amount: finalItem.net_amount,
+      amount: finalItem.amount,
+      is_confirmed: finalItem.is_confirmed,
+      source: finalItem.source,
+    },
+    reason: patch.resolution_notes || null,
+  });
+
   return {
     status: 200,
     body: {
       success: true,
-      item: updated || { ...existing, ...updateFields },
+      item: finalItem,
     },
   };
 }
@@ -291,7 +321,11 @@ export async function handleDividendReviewRequest({
   queryLimit = 50,
   body = null,
 } = {}) {
-  const session = await resolveAdminSession(authClient);
+  const session = await resolveAdminActor({
+    authClient,
+    adminSupabase,
+    minRole: 'DATA_ADMIN',
+  });
   if (!session.ok) {
     return {
       status: session.status,
@@ -310,7 +344,9 @@ export async function handleDividendReviewRequest({
   if (method === 'PATCH') {
     return handleReviewQueuePatch({
       supabase: adminSupabase,
+      actorUserId: session.actorUserId || null,
       actorEmail: session.actorEmail,
+      actorRole: session.actorRole || 'DATA_ADMIN',
       body,
     });
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   TrendingUp,
   PanelLeftClose,
@@ -12,6 +13,7 @@ import {
   FileText,
   Sun,
   Moon,
+  Shield,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { RegimeStatus } from './MarketRegimeBanner';
@@ -35,6 +37,7 @@ interface SidebarNavProps {
   onOpenShortcuts?: () => void;
   onOpenAuthModal?: () => void;
   onOpenReports?: () => void;
+  isAdmin?: boolean;
 }
 
 export default function SidebarNav({
@@ -45,6 +48,7 @@ export default function SidebarNav({
   onCloseMobile,
   onOpenShortcuts,
   onOpenReports,
+  isAdmin = false,
 }: SidebarNavProps) {
   const { language, setLanguage } = useLanguage();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -228,6 +232,24 @@ export default function SidebarNav({
 
         {/* Sidebar Footer: Calm AI Copilot Button + Subtle Utility Controls */}
         <div className="p-3 border-t border-slate-200 dark:border-[#1A2234] space-y-2.5 shrink-0">
+          {isAdmin && (
+            <Link
+              href="/admin"
+              data-testid="sidebar-admin-link"
+              onClick={onCloseMobile}
+              className={`w-full rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-400 flex items-center gap-2.5 transition-colors duration-150 ${
+                showLabels ? 'px-3 py-2' : 'p-2 justify-center'
+              }`}
+              title={language === 'tr' ? 'Yönetici Konsolu' : 'Admin Console'}
+            >
+              <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {showLabels && (
+                <span className="font-semibold text-[12px] truncate">
+                  {language === 'tr' ? 'Yönetici Paneli' : 'Admin Console'}
+                </span>
+              )}
+            </Link>
+          )}
           <button
             type="button"
             data-tab="assistant"

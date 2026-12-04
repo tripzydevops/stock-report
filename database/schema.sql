@@ -434,3 +434,67 @@ CREATE TABLE IF NOT EXISTS public.asset_dividends (
 CREATE INDEX IF NOT EXISTS idx_asset_dividends_review_status
     ON public.asset_dividends (review_status, ex_date DESC)
     WHERE review_status IS NOT NULL;
+
+-- 18. user_profiles table (RBAC + SaaS/Crypto billing readiness)
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+    user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT,
+    display_name TEXT,
+    role TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('USER', 'SUPPORT', 'DATA_ADMIN', 'SUPER_ADMIN')),
+    plan_tier TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_tier IN ('FREE', 'PRO', 'PRO_PLUS')),
+    account_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (account_status IN ('ACTIVE', 'SUSPENDED')),
+    billing_provider TEXT CHECK (
+        billing_provider IS NULL OR
+        billing_provider IN ('manual', 'nowpayments', 'coinbase_commerce', 'btcpay', 'x402', 'stripe', 'paddle')
+    ),
+    billing_asset TEXT,
+    plan_expires_at TIMESTAMPTZ,
+    last_seen_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_profiles_role_status
+    ON public.user_profiles (role, account_status);
+
+CREATE INDEX IF NOT EXISTS idx_user_profiles_plan_tier
+    ON public.user_profiles (plan_tier);
+
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'user_profiles'
+          AND policyname = 'Users read own profile'
+    ) THEN
+        CREATE POLICY "Users read own profile"
+            ON public.user_profiles
+            FOR SELECT
+            USING (auth.uid() = user_id);
+    END IF;
+END $$;
+
+-- 19. admin_audit_logs table (Immutable Admin Audit Trail)
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    actor_email TEXT NOT NULL,
+    actor_role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT,
+    before_state JSONB,
+    after_state JSONB,
+    reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
+    ON public.admin_audit_logs (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target
+    ON public.admin_audit_logs (target_type, target_id, created_at DESC);
+
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
