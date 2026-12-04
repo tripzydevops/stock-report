@@ -82,7 +82,7 @@ jobs:
         if: failure() || steps.monitor.outcome == 'failure' || steps.monitor.outputs.fintables_repeatedly_blocked == 'true'
         working-directory: frontend
         env:
-          ALERT_REASON: ${{ (failure() || steps.monitor.outcome == 'failure') && 'Dividend sync workflow failed or reported CRITICAL health status' || 'Primary source Fintables repeatedly blocked while fallback kept dividend sync healthy' }}
+          ALERT_REASON: ${{ (steps.scraper.outcome == 'failure' || steps.smoke.outcome == 'failure' || steps.monitor.outcome == 'failure') && 'Dividend sync workflow failed or reported CRITICAL health status' || 'Primary source Fintables repeatedly blocked while fallback kept dividend sync healthy' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || secrets.SUPABASE_URL }}
