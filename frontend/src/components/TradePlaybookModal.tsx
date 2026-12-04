@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PortfolioItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface TradePlaybookModalProps {
@@ -21,6 +22,7 @@ export default function TradePlaybookModal({
   onSelectTicker,
 }: TradePlaybookModalProps) {
   const { language } = useLanguage();
+  const { session } = useAuth();
   const isEn = language === 'en';
   const [loading, setLoading] = useState(false);
   const [playbookData, setPlaybookData] = useState<any>(null);
@@ -44,9 +46,13 @@ export default function TradePlaybookModal({
     const fetchPlaybook = async () => {
       setLoading(true);
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (session?.access_token) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+        }
         const res = await fetch('/api/assistant/playbook', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             symbol: holding.symbol,
             shares: holding.shares,

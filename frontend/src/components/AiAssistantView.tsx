@@ -22,7 +22,7 @@ interface Message {
 
 export default function AiAssistantView() {
   const { language } = useLanguage();
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const isEn = language === 'en';
 
   const [guestId, setGuestId] = useState<string>(() => {
@@ -177,9 +177,14 @@ export default function AiAssistantView() {
           }
         } catch {}
 
+        const aiHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (session?.access_token) {
+          aiHeaders.Authorization = `Bearer ${session.access_token}`;
+        }
+
         const maRes = await fetch('/api/assistant/multi-agent-analyze', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: aiHeaders,
           body: JSON.stringify({
             symbol: targetSym,
             user_profile: userProfile
@@ -282,13 +287,17 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
 
       let response: Response | null = null;
       let lastError: any = null;
+      const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) {
+        chatHeaders.Authorization = `Bearer ${session.access_token}`;
+      }
 
       // Retry up to 2 times to handle transient mobile carrier network handovers (WiFi to 4G/LTE)
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           response = await fetch('/api/assistant/chat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: chatHeaders,
             body: JSON.stringify({
               messages: [...messages, userMessage].map((m) => ({
                 role: m.role,
@@ -298,7 +307,9 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
               apiKey: typeof window !== 'undefined' ? localStorage.getItem('gemini_api_key') || '' : '',
             }),
           });
-          if (response && response.ok) break;
+          if (response && (response.ok || (response.status >= 400 && response.status < 500) || response.status === 503)) {
+            break;
+          }
         } catch (fetchErr: any) {
           lastError = fetchErr;
           if (attempt === 0) {
@@ -309,7 +320,14 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
       }
 
       if (!response || !response.ok) {
-        throw lastError || new Error(`API returned ${response?.status || 'network error'}`);
+        let serverErrorMsg = '';
+        if (response) {
+          try {
+            const errJson = await response.json();
+            if (errJson?.error) serverErrorMsg = String(errJson.error);
+          } catch {}
+        }
+        throw lastError || new Error(serverErrorMsg || `API returned ${response?.status || 'network error'}`);
       }
 
       const data = await response.json();

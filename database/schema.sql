@@ -595,3 +595,79 @@ DO $$ BEGIN
             USING (auth.uid() = user_id);
     END IF;
 END $$;
+
+-- 22. system_settings table (Feature Flags, Maintenance Mode, AI Quotas)
+CREATE TABLE IF NOT EXISTS public.system_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    description TEXT,
+    updated_by TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'system_settings'
+          AND policyname = 'Anyone can read public system settings'
+    ) THEN
+        CREATE POLICY "Anyone can read public system settings"
+            ON public.system_settings
+            FOR SELECT
+            USING (
+                key IN (
+                    'maintenance_mode',
+                    'maintenance_message',
+                    'signups_enabled',
+                    'ai_copilot_enabled',
+                    'ai_daily_limit_free',
+                    'ai_daily_limit_pro',
+                    'ai_daily_limit_pro_plus'
+                )
+            );
+    END IF;
+END $$;
+
+-- 23. ai_usage_logs table (Per-Plan AI Copilot Request & Quota Telemetry)
+CREATE TABLE IF NOT EXISTS public.ai_usage_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    user_email TEXT,
+    client_key TEXT,
+    endpoint TEXT NOT NULL,
+    plan_tier TEXT NOT NULL DEFAULT 'FREE',
+    outcome TEXT NOT NULL DEFAULT 'ALLOWED' CHECK (outcome IN ('ALLOWED', 'QUOTA_EXCEEDED', 'DISABLED', 'SUSPENDED')),
+    meta JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_user_created
+    ON public.ai_usage_logs (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_client_created
+    ON public.ai_usage_logs (client_key, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created_at
+    ON public.ai_usage_logs (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_endpoint_created
+    ON public.ai_usage_logs (endpoint, created_at DESC);
+
+ALTER TABLE public.ai_usage_logs ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'ai_usage_logs'
+          AND policyname = 'Users read own AI usage logs'
+    ) THEN
+        CREATE POLICY "Users read own AI usage logs"
+            ON public.ai_usage_logs
+            FOR SELECT
+            USING (auth.uid() = user_id);
+    END IF;
+END $$;

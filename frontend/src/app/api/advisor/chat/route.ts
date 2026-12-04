@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 export async function POST(req: NextRequest) {
   try {
+    const quotaError = await enforceAiRouteQuota(req, '/api/advisor/chat');
+    if (quotaError) return quotaError;
+
     const body = await req.json();
     const { message, language = 'tr', holdings = [], metrics = {}, geminiApiKey: clientApiKey } = body;
 

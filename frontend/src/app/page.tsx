@@ -49,6 +49,7 @@ import WatchlistView from '../components/WatchlistView';
 import AssetHistoryModal from '../components/AssetHistoryModal';
 import AiTradeCoPilotModal, { CoPilotAssetContext } from '../components/AiTradeCoPilotModal';
 import { AuthModal } from '../components/AuthModal';
+import SystemStatusBanner from '../components/SystemStatusBanner';
 import DateFilterBar from '../components/DateFilterBar';
 import MobileBottomNav from '../components/MobileBottomNav';
 import KeyboardShortcutsModal from '../components/KeyboardShortcutsModal';
@@ -4879,6 +4880,7 @@ export default function Home() {
 
       {/* Right Main Content Canvas */}
       <div className="flex-1 flex flex-col min-w-0 max-w-full min-h-screen overflow-x-hidden">
+        <SystemStatusBanner />
         {/* Single Compact 52px Institutional Top Utility Bar */}
         <header className="h-13 bg-white/95 dark:bg-[#0A0F1A]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1A2234] px-3 sm:px-5 flex items-center justify-between gap-3 sticky top-0 z-30">
           {/* Left: Mobile Hamburger + Mobile Title (sr-only on desktop) + Desktop Omnibar & Macro Chips */}

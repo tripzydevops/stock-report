@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,9 @@ interface PlaybookRequest {
 
 export async function POST(req: NextRequest) {
   try {
+    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/playbook');
+    if (quotaError) return quotaError;
+
     const body = (await req.json()) as PlaybookRequest;
     const {
       symbol,

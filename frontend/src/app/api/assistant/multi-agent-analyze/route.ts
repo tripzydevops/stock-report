@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8000';
 
 export async function POST(req: NextRequest) {
   try {
+    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/multi-agent-analyze');
+    if (quotaError) return quotaError;
+
     const body = await req.json();
     const { symbol, user_profile, market = 'BIST' } = body;
 

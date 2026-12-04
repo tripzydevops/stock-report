@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { DividendAsset } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 interface DividendAdvisorViewProps {
   dividendAssets: DividendAsset[];
@@ -61,6 +62,7 @@ export default function DividendAdvisorView({
   onOpenLabWithStrategy,
 }: DividendAdvisorViewProps) {
   const { language } = useLanguage();
+  const { session } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'sector_showdown' | 'actions' | 'chat'>('sector_showdown');
   const [selectedSector, setSelectedSector] = useState<DividendSectorKey>('BANKING');
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'advisor'; text: string; time: string }>>([
@@ -1948,6 +1950,9 @@ Ask about any sector or company for deep qualitative diagnostics.`;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (storedKey) {
         headers['x-gemini-key'] = storedKey;
+      }
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
       }
 
       const apiRes = await fetch('/api/advisor/chat', {

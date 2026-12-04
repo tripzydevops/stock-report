@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 interface SourceCitation {
   title: string;
@@ -10,6 +11,9 @@ interface SourceCitation {
 
 export async function POST(req: NextRequest) {
   try {
+    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/chat');
+    if (quotaError) return quotaError;
+
     const body = await req.json();
     const { messages, language = 'tr' } = body;
 

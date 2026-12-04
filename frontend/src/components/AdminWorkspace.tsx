@@ -16,18 +16,21 @@ import {
   Play,
   Search,
   Lock,
+  Sliders,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import DividendOpsDashboard from './DividendOpsDashboard';
 import AdminBillingPanel from './AdminBillingPanel';
+import AdminUsersPanel from './AdminUsersPanel';
+import AdminSystemPanel from './AdminSystemPanel';
 import type {
   AdminOverviewResponse,
   AdminCatalogAssetItem,
   AdminAuditLogEntry,
 } from '../lib/adminHandlers';
 
-type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'billing' | 'audit-logs';
+type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'users' | 'billing' | 'system' | 'audit-logs';
 
 export default function AdminWorkspace() {
   const { user, session, isAdmin, isDemoMode, isLoading } = useAuth();
@@ -312,7 +315,9 @@ export default function AdminWorkspace() {
               { id: 'overview', labelEn: 'Executive Overview', labelTr: 'Genel Bakış', icon: Activity },
               { id: 'data-ops', labelEn: 'Data Ops & Review Queue', labelTr: 'Veri Op. & İnceleme', icon: FileCheck2 },
               { id: 'catalog', labelEn: 'Asset Catalog & Sectors', labelTr: 'Varlık Kataloğu', icon: Database },
+              { id: 'users', labelEn: 'Users & Plans', labelTr: 'Kullanıcılar & Planlar', icon: Users },
               { id: 'billing', labelEn: 'Billing & Crypto', labelTr: 'Ödeme & Kripto', icon: Coins },
+              { id: 'system', labelEn: 'AI & Feature Flags', labelTr: 'AI & Ayarlar', icon: Sliders },
               { id: 'audit-logs', labelEn: 'Admin Audit Logs', labelTr: 'Denetim Kayıtları', icon: Shield },
             ] as const
           ).map((tab) => {
@@ -638,12 +643,26 @@ export default function AdminWorkspace() {
           </div>
         )}
 
-        {/* TAB 4: BILLING & CRYPTO */}
+        {/* TAB 4: USERS & PLANS */}
+        {activeTab === 'users' && (
+          <AdminUsersPanel
+            buildHeaders={buildHeaders}
+            language={language}
+            onUsersUpdated={fetchOverview}
+          />
+        )}
+
+        {/* TAB 5: BILLING & CRYPTO */}
         {activeTab === 'billing' && (
           <AdminBillingPanel buildHeaders={buildHeaders} language={language} />
         )}
 
-        {/* TAB 5: AUDIT LOGS */}
+        {/* TAB 6: AI & FEATURE FLAGS */}
+        {activeTab === 'system' && (
+          <AdminSystemPanel buildHeaders={buildHeaders} language={language} />
+        )}
+
+        {/* TAB 7: AUDIT LOGS */}
         {activeTab === 'audit-logs' && (
           <div data-testid="admin-tab-audit-logs" className="space-y-4">
             {auditError && (

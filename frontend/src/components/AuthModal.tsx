@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
@@ -14,6 +14,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const { signInWithEmail, signUpWithEmail, signInAsAdmin, enterDemoMode } = useAuth();
   const { language } = useLanguage();
   const [isSignUp, setIsSignUp] = useState(false);
+  const [signupsEnabled, setSignupsEnabled] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -23,12 +24,39 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
   useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetch('/api/system/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const enabled = data.signups_enabled !== false;
+        setSignupsEnabled(enabled);
+        if (!enabled) setIsSignUp(false);
+      })
+      .catch(() => {
+        // Non-fatal fallback: keep signups enabled
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    if (isSignUp && !signupsEnabled) {
+      setErrorMsg(
+        language === 'tr'
+          ? 'Yeni kullanıcı kayıtları yönetici tarafından geçici olarak durdurulmuştur.'
+          : 'New user registrations are currently paused by the administrator.'
+      );
+      return;
+    }
     setLoading(true);
 
     try {
@@ -176,19 +204,27 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
             <span>{language === 'tr' ? '1-Tık Yönetici Girişi (successofmentors@gmail.com)' : '1-Click Admin Login (successofmentors@gmail.com)'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setIsSignUp(!isSignUp);
-              setErrorMsg(null);
-              setSuccessMsg(null);
-            }}
-            className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
-          >
-            {isSignUp
-              ? (language === 'tr' ? 'Zaten hesabınız var mı? Giriş Yapın' : 'Already have an account? Sign In')
-              : (language === 'tr' ? 'Hesabınız yok mu? Yeni Hesap Açın' : "Don't have an account? Sign Up")}
-          </button>
+          {signupsEnabled ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsSignUp(!isSignUp);
+                setErrorMsg(null);
+                setSuccessMsg(null);
+              }}
+              className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+            >
+              {isSignUp
+                ? (language === 'tr' ? 'Zaten hesabınız var mı? Giriş Yapın' : 'Already have an account? Sign In')
+                : (language === 'tr' ? 'Hesabınız yok mu? Yeni Hesap Açın' : "Don't have an account? Sign Up")}
+            </button>
+          ) : (
+            <div data-testid="auth-signups-paused" className="text-[11px] text-amber-400 text-center">
+              {language === 'tr'
+                ? 'Yeni kayıtlar yönetici tarafından geçici olarak kapatılmıştır.'
+                : 'New user signups are currently paused by the administrator.'}
+            </div>
+          )}
 
           <span className="text-gray-400 text-[11px]">— {language === 'tr' ? 'veya' : 'or'} —</span>
 
