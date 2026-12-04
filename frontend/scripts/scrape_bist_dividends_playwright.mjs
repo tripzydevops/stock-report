@@ -17,6 +17,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateDividendUpsert, normalizeBistSymbol } from '../src/lib/dividendPrecedence.mjs';
 import { runSyncWithRetry } from '../src/lib/dividendSyncRunner.mjs';
+import {
+  classifySourceOutcome,
+  detectChallengePage,
+  evaluateMultiSourceRun,
+} from '../src/lib/dividendSourceResilience.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -460,6 +465,227 @@ export async function scrapeAndIngestBistDividends({
   return outcome.result;
 }
 
+export async function fetchFintablesLive(page) {
+  const MAX_FINTABLES_URLS = 2;
+  const fintablesUrls = ['https://fintables.com/sermaye-artirimlari/temettuler'];
+  const telemetry = {
+    source: 'fintables',
+    httpStatus: 0,
+    finalUrl: fintablesUrls[0],
+    challenged: false,
+    challengeReason: null,
+    parsedCount: 0,
+    outcome: 'ERROR',
+    fallbackUsed: false,
+    error: null,
+  };
+  let records = [];
+
+  try {
+    let tableData = null;
+    for (let i = 0; i < fintablesUrls.length; i++) {
+      const targetUrl = fintablesUrls[i];
+      console.log(`🌐 Navigating to Fintables Temettüler (${targetUrl})...`);
+      const resp = await page.goto(targetUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      });
+      const status = resp ? resp.status() : 0;
+      const finalUrl = page.url();
+      const title = await page.title().catch(() => '');
+      const htmlSnippet = await page.content().then((c) => c.slice(0, 4000)).catch(() => '');
+      const challenge = detectChallengePage({ status, url: finalUrl, htmlSnippet, title });
+
+      telemetry.httpStatus = status;
+      telemetry.finalUrl = finalUrl;
+      telemetry.challenged = challenge.challenged;
+      telemetry.challengeReason = challenge.reason;
+
+      if (status >= 400 || challenge.challenged) {
+        console.warn(`⚠️ Fintables returned HTTP ${status} for ${targetUrl} (final URL: ${finalUrl}).`);
+        if (status === 403 || status === 429 || challenge.challenged) {
+          // Do not retry or attempt to bypass WAF/bot protection; immediately proceed to fallback sources.
+          break;
+        }
+        if (i === 0 && fintablesUrls.length < MAX_FINTABLES_URLS) {
+          await page.goto('https://fintables.com', { waitUntil: 'domcontentloaded', timeout: 20000 });
+          const discovered = await page.evaluate(() => {
+            const link = Array.from(document.querySelectorAll('a[href]')).find((a) =>
+              /sermaye-artirimlari\/temett|temettu/i.test(a.getAttribute('href') || '')
+            );
+            return link ? new URL(link.getAttribute('href'), location.origin).href : null;
+          });
+          if (discovered && !fintablesUrls.includes(discovered) && fintablesUrls.length < MAX_FINTABLES_URLS) {
+            try {
+              const parsedUrl = new URL(discovered);
+              if (parsedUrl.hostname === 'fintables.com' && /sermaye-artirimlari|temett/i.test(parsedUrl.pathname)) {
+                console.log(`🔎 Discovered fallback Fintables dividend URL: ${discovered}`);
+                fintablesUrls.push(discovered);
+              }
+            } catch {
+              // Ignore invalid URLs
+            }
+          }
+        }
+        continue;
+      }
+
+      await page.waitForSelector('table tbody tr a[href*="/sirketler/"]', { state: 'attached', timeout: 15000 }).catch(() => null);
+      await page.waitForTimeout(1500);
+
+      tableData = await collectFintablesVirtualizedTableData(page);
+      if (tableData && tableData.rows.length > 0) break;
+      console.warn(`⚠️ Fintables returned 0 table rows on ${targetUrl} (HTTP ${status}).`);
+    }
+
+    if (tableData && tableData.rows.length > 0) {
+      console.log(`📋 Resolved Table Headers: ${JSON.stringify(tableData.headers)}`);
+      records = parseFintablesTableData(tableData);
+      console.log(`📊 Successfully extracted ${records.length} records from Fintables (${tableData.rows.length} virtualized DOM rows).`);
+    }
+  } catch (fintablesErr) {
+    telemetry.error = fintablesErr.message;
+    console.warn(`⚠️ Fintables scrape note: ${fintablesErr.message}`);
+  }
+
+  telemetry.parsedCount = records.length;
+  telemetry.outcome = classifySourceOutcome(telemetry);
+  return { records, telemetry };
+}
+
+export async function fetchTemettuHisseleriLive({ fallbackUsed = false } = {}) {
+  const thUrl = 'https://temettuhisseleri.com/temettutarihleri/';
+  const telemetry = {
+    source: 'temettuhisseleri',
+    httpStatus: 0,
+    finalUrl: thUrl,
+    challenged: false,
+    challengeReason: null,
+    parsedCount: 0,
+    outcome: 'ERROR',
+    fallbackUsed: Boolean(fallbackUsed),
+    error: null,
+  };
+  let records = [];
+
+  console.log(`🌐 Fetching TemettüHisseleri (${thUrl}) for merge & gap-fill...`);
+  try {
+    const res = await fetch(thUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8',
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    telemetry.httpStatus = res.status;
+    telemetry.finalUrl = res.url || thUrl;
+
+    const html = await res.text();
+    const challenge = detectChallengePage({
+      status: res.status,
+      url: telemetry.finalUrl,
+      htmlSnippet: html.slice(0, 4000),
+    });
+    telemetry.challenged = challenge.challenged;
+    telemetry.challengeReason = challenge.reason;
+
+    if (res.ok && !challenge.challenged) {
+      records = parseTemettuHisseleriHtml(html);
+      console.log(`📊 Extracted ${records.length} records from TemettüHisseleri.`);
+    } else {
+      console.warn(`⚠️ TemettüHisseleri returned HTTP ${res.status}.`);
+    }
+  } catch (thErr) {
+    telemetry.error = thErr.message;
+    console.warn(`⚠️ TemettüHisseleri fetch note: ${thErr.message}`);
+  }
+
+  telemetry.parsedCount = records.length;
+  telemetry.outcome = classifySourceOutcome(telemetry);
+  return { records, telemetry };
+}
+
+export async function fetchIsYatirimLive(page, { fallbackUsed = true } = {}) {
+  const targetUrl = 'https://arastirma.isyatirim.com.tr/sermaye-artirimlari/';
+  const telemetry = {
+    source: 'isyatirim',
+    httpStatus: 0,
+    finalUrl: targetUrl,
+    challenged: false,
+    challengeReason: null,
+    parsedCount: 0,
+    outcome: 'ERROR',
+    fallbackUsed: Boolean(fallbackUsed),
+    error: null,
+  };
+  const records = [];
+
+  console.log('🌐 Attempting fallback to İş Yatırım Sermaye Artırımları...');
+  try {
+    const resp = await page.goto(targetUrl, {
+      waitUntil: 'networkidle',
+      timeout: 30000,
+    });
+    const status = resp ? resp.status() : 0;
+    const finalUrl = page.url();
+    const title = await page.title().catch(() => '');
+    const htmlSnippet = await page.content().then((c) => c.slice(0, 4000)).catch(() => '');
+    const challenge = detectChallengePage({ status, url: finalUrl, htmlSnippet, title });
+
+    telemetry.httpStatus = status;
+    telemetry.finalUrl = finalUrl;
+    telemetry.challenged = challenge.challenged;
+    telemetry.challengeReason = challenge.reason;
+
+    if (status < 400 && !challenge.challenged) {
+      await page.waitForTimeout(3000);
+      const isTableData = await page.evaluate(() => {
+        const table = document.querySelector('table');
+        if (!table) return null;
+        const ths = Array.from(table.querySelectorAll('th')).map((th) => th.innerText.trim().toLowerCase());
+        const trs = Array.from(table.querySelectorAll('tbody tr')).map((tr) =>
+          Array.from(tr.querySelectorAll('td')).map((td) => td.innerText.trim())
+        );
+        return { headers: ths, rows: trs };
+      });
+
+      if (isTableData && isTableData.rows.length > 0) {
+        const { headers, rows } = isTableData;
+        const symIdx = headers.findIndex((h) => /kod|hisse|şirket/i.test(h));
+        const exIdx = headers.findIndex((h) => /tarih|hak kullanım/i.test(h));
+        const grossIdx = headers.findIndex((h) => /temettü|brüt|nakit/i.test(h));
+
+        for (const row of rows) {
+          const sym = (row[symIdx !== -1 ? symIdx : 0] || '').replace('.IS', '').trim().toUpperCase();
+          const exDate = parseDateToIso(row[exIdx !== -1 ? exIdx : 1] || '');
+          const grossDps = parseTurkishNumber(row[grossIdx !== -1 ? grossIdx : 2] || '0');
+          if (sym && exDate && grossDps > 0) {
+            const payDate = calculateBistTPlus2Settlement(exDate);
+            records.push({
+              symbol: sym,
+              exDate,
+              payDate,
+              hasDeclaredPayDate: false,
+              grossDps,
+              netDps: null,
+              hasDeclaredNet: false,
+              source: 'ISYATIRIM_CORPORATE_ACTIONS',
+            });
+          }
+        }
+        console.log(`📊 Successfully extracted ${records.length} fallback records from İş Yatırım.`);
+      }
+    }
+  } catch (isErr) {
+    telemetry.error = isErr.message;
+    console.warn(`⚠️ İş Yatırım fallback note: ${isErr.message}`);
+  }
+
+  telemetry.parsedCount = records.length;
+  telemetry.outcome = classifySourceOutcome(telemetry);
+  return { records, telemetry };
+}
+
 async function runScrapeOnce(client) {
   console.log('🚀 Launching Playwright browser for BIST Dividend Scraping...');
   const browser = await chromium.launch({
@@ -477,142 +703,39 @@ async function runScrapeOnce(client) {
   let fintablesRecords = [];
   let temettuHisseleriRecords = [];
   const extractedRecords = [];
+  let sourceTelemetry = {};
 
   try {
     // 1. Primary Source: Fintables Temettüler (with virtual-scroll expansion)
-    const MAX_FINTABLES_URLS = 2;
-    const fintablesUrls = ['https://fintables.com/sermaye-artirimlari/temettuler'];
-    try {
-      let tableData = null;
-      for (let i = 0; i < fintablesUrls.length; i++) {
-        const targetUrl = fintablesUrls[i];
-        console.log(`🌐 Navigating to Fintables Temettüler (${targetUrl})...`);
-        const resp = await page.goto(targetUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: 30000
-        });
-        const status = resp ? resp.status() : 0;
-        if (status >= 400) {
-          console.warn(`⚠️ Fintables returned HTTP ${status} for ${targetUrl} (final URL: ${page.url()}).`);
-          if (status === 403 || status === 429) {
-            // Do not retry or attempt to bypass WAF/bot protection; immediately proceed to fallback sources.
-            break;
-          }
-          if (i === 0 && fintablesUrls.length < MAX_FINTABLES_URLS) {
-            // Self-healing fallback: discover dividend link from Fintables homepage
-            await page.goto('https://fintables.com', { waitUntil: 'domcontentloaded', timeout: 20000 });
-            const discovered = await page.evaluate(() => {
-              const link = Array.from(document.querySelectorAll('a[href]')).find(a =>
-                /sermaye-artirimlari\/temett|temettu/i.test(a.getAttribute('href') || '')
-              );
-              return link ? new URL(link.getAttribute('href'), location.origin).href : null;
-            });
-            if (discovered && !fintablesUrls.includes(discovered) && fintablesUrls.length < MAX_FINTABLES_URLS) {
-              try {
-                const parsedUrl = new URL(discovered);
-                if (parsedUrl.hostname === 'fintables.com' && /sermaye-artirimlari|temett/i.test(parsedUrl.pathname)) {
-                  console.log(`🔎 Discovered fallback Fintables dividend URL: ${discovered}`);
-                  fintablesUrls.push(discovered);
-                }
-              } catch {
-                // Ignore invalid URLs
-              }
-            }
-          }
-          continue;
-        }
-
-        await page.waitForSelector('table tbody tr a[href*="/sirketler/"]', { state: 'attached', timeout: 15000 }).catch(() => null);
-        await page.waitForTimeout(1500);
-
-        tableData = await collectFintablesVirtualizedTableData(page);
-        if (tableData && tableData.rows.length > 0) break;
-        console.warn(`⚠️ Fintables returned 0 table rows on ${targetUrl} (HTTP ${status}).`);
-      }
-
-      if (tableData && tableData.rows.length > 0) {
-        console.log(`📋 Resolved Table Headers: ${JSON.stringify(tableData.headers)}`);
-        fintablesRecords = parseFintablesTableData(tableData);
-        console.log(`📊 Successfully extracted ${fintablesRecords.length} records from Fintables (${tableData.rows.length} virtualized DOM rows).`);
-      }
-    } catch (fintablesErr) {
-      console.warn(`⚠️ Fintables scrape note: ${fintablesErr.message}`);
-    }
+    const finRes = await fetchFintablesLive(page);
+    fintablesRecords = finRes.records;
+    sourceTelemetry.fintables = finRes.telemetry;
 
     // 2. Broad-Coverage Complement: Always fetch TemettüHisseleri so partial virtual-scroll Fintables never suppresses universe coverage
-    const thUrl = 'https://temettuhisseleri.com/temettutarihleri/';
-    console.log(`🌐 Fetching TemettüHisseleri (${thUrl}) for merge & gap-fill...`);
-    try {
-      const res = await fetch(thUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-          'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8'
-        },
-        signal: AbortSignal.timeout(20000)
-      });
-      if (res.ok) {
-        const html = await res.text();
-        temettuHisseleriRecords = parseTemettuHisseleriHtml(html);
-        console.log(`📊 Extracted ${temettuHisseleriRecords.length} records from TemettüHisseleri.`);
-      } else {
-        console.warn(`⚠️ TemettüHisseleri returned HTTP ${res.status}.`);
-      }
-    } catch (thErr) {
-      console.warn(`⚠️ TemettüHisseleri fetch note: ${thErr.message}`);
-    }
+    const thRes = await fetchTemettuHisseleriLive({ fallbackUsed: fintablesRecords.length === 0 });
+    temettuHisseleriRecords = thRes.records;
+    sourceTelemetry.temettuhisseleri = thRes.telemetry;
 
     extractedRecords.push(...mergeBistDividendSources(fintablesRecords, temettuHisseleriRecords));
     console.log(`🔀 Merged BIST dividend set: ${extractedRecords.length} unique (symbol, exDate) records.`);
 
     // 3. Secondary Fallback: İş Yatırım Sermaye Artırımları (only when both Fintables & TemettüHisseleri yield 0 rows)
     if (extractedRecords.length === 0) {
-      console.log('🌐 Attempting fallback to İş Yatırım Sermaye Artırımları...');
-      try {
-        await page.goto('https://arastirma.isyatirim.com.tr/sermaye-artirimlari/', {
-          waitUntil: 'networkidle',
-          timeout: 30000
-        });
-        await page.waitForTimeout(3000);
-
-        const isTableData = await page.evaluate(() => {
-          const table = document.querySelector('table');
-          if (!table) return null;
-          const ths = Array.from(table.querySelectorAll('th')).map(th => th.innerText.trim().toLowerCase());
-          const trs = Array.from(table.querySelectorAll('tbody tr')).map(tr =>
-            Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim())
-          );
-          return { headers: ths, rows: trs };
-        });
-
-        if (isTableData && isTableData.rows.length > 0) {
-          const { headers, rows } = isTableData;
-          const symIdx = headers.findIndex(h => /kod|hisse|şirket/i.test(h));
-          const exIdx = headers.findIndex(h => /tarih|hak kullanım/i.test(h));
-          const grossIdx = headers.findIndex(h => /temettü|brüt|nakit/i.test(h));
-
-          for (const row of rows) {
-            const sym = (row[symIdx !== -1 ? symIdx : 0] || '').replace('.IS', '').trim().toUpperCase();
-            const exDate = parseDateToIso(row[exIdx !== -1 ? exIdx : 1] || '');
-            const grossDps = parseTurkishNumber(row[grossIdx !== -1 ? grossIdx : 2] || '0');
-            if (sym && exDate && grossDps > 0) {
-              const payDate = calculateBistTPlus2Settlement(exDate);
-              extractedRecords.push({
-                symbol: sym,
-                exDate,
-                payDate,
-                hasDeclaredPayDate: false, // Inferred via T+2 settlement
-                grossDps,
-                netDps: null, // No net DPS column in İş Yatırım
-                hasDeclaredNet: false,
-                source: 'ISYATIRIM_CORPORATE_ACTIONS'
-              });
-            }
-          }
-          console.log(`📊 Successfully extracted ${extractedRecords.length} fallback records from İş Yatırım.`);
-        }
-      } catch (isErr) {
-        console.warn(`⚠️ İş Yatırım fallback note: ${isErr.message}`);
-      }
+      const isRes = await fetchIsYatirimLive(page, { fallbackUsed: true });
+      extractedRecords.push(...isRes.records);
+      sourceTelemetry.isyatirim = isRes.telemetry;
+    } else {
+      sourceTelemetry.isyatirim = {
+        source: 'isyatirim',
+        httpStatus: 0,
+        finalUrl: 'https://arastirma.isyatirim.com.tr/sermaye-artirimlari/',
+        challenged: false,
+        challengeReason: null,
+        parsedCount: 0,
+        outcome: 'SKIPPED',
+        fallbackUsed: false,
+        error: null,
+      };
     }
 
   } catch (err) {
@@ -622,13 +745,30 @@ async function runScrapeOnce(client) {
     await browser.close();
   }
 
+  const multiEval = evaluateMultiSourceRun(sourceTelemetry);
+  sourceTelemetry = multiEval.entries;
+
   // Priority 8: Fail loudly if no records extracted
   if (extractedRecords.length === 0) {
-    throw new Error('Scraper extracted 0 records from all sources.');
+    const emptyErr = new Error('Scraper extracted 0 records from all sources.');
+    emptyErr.partialMetrics = {
+      recordsProcessed: 0,
+      recordsUpserted: 0,
+      recordsSkipped: 0,
+      recordsFailed: 1,
+      reviewFlaggedCount: 0,
+      sourceBreakdown: {},
+      sourceHealth: multiEval.sourceHealth,
+      sourceTelemetry,
+    };
+    throw emptyErr;
   }
 
   console.log(`\n🔍 Extracted ${extractedRecords.length} announced dividend declarations.`);
   const summary = await ingestAuditedDividends(extractedRecords, client);
+  summary.sourceHealth = multiEval.sourceHealth;
+  summary.sourceTelemetry = sourceTelemetry;
+
   if (summary.audited === 0 && summary.extracted > 0) {
     const err = new Error('All records failed database ingestion.');
     err.partialMetrics = {
@@ -638,6 +778,8 @@ async function runScrapeOnce(client) {
       recordsFailed: summary.failed,
       reviewFlaggedCount: summary.reviewFlagged,
       sourceBreakdown: summary.sourceBreakdown,
+      sourceHealth: multiEval.sourceHealth,
+      sourceTelemetry,
     };
     throw err;
   }

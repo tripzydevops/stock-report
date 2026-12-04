@@ -283,4 +283,171 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
 
     await context.close();
   });
+
+  test('displays fallback source-health DEGRADED badge and FINTABLES_REPEATEDLY_BLOCKED alert while pipeline stays HEALTHY', async ({ browser }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+
+    const fallbackPayload = {
+      ...MOCK_STATUS_PAYLOAD,
+      healthStatus: 'HEALTHY',
+      sourceHealth: 'DEGRADED',
+      fintablesConsecutiveBlocks: 3,
+      fintablesRepeatedlyBlocked: true,
+      latestSourceTelemetry: {
+        fintables: {
+          source: 'fintables',
+          httpStatus: 403,
+          challenged: true,
+          challengeReason: 'url_marker:__cf_chl_rt_tk',
+          parsedCount: 0,
+          outcome: 'CHALLENGED',
+          fallbackUsed: false,
+        },
+        temettuhisseleri: {
+          source: 'temettuhisseleri',
+          httpStatus: 200,
+          challenged: false,
+          parsedCount: 220,
+          outcome: 'SUCCESS',
+          fallbackUsed: true,
+        },
+        isyatirim: {
+          source: 'isyatirim',
+          httpStatus: 0,
+          challenged: false,
+          parsedCount: 0,
+          outcome: 'SKIPPED',
+          fallbackUsed: false,
+        },
+      },
+      alerts: [
+        {
+          severity: 'warning',
+          code: 'FINTABLES_REPEATEDLY_BLOCKED',
+          message: 'Primary source Fintables was blocked/challenged for 3 consecutive sync runs (threshold: 3); fallback kept pipeline operational.',
+        },
+      ],
+    };
+
+    await page.route('**/api/market/regime**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ regime: 'NEUTRAL', vix: 18, xu100: 10000 }) });
+    });
+
+    await page.route('**/api/sync/dividends/status**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fallbackPayload) });
+    });
+
+    await page.route(/\/rest\/v1\/v_dividend_summary/, async (route) => {
+      await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem('marketpulse_explicit_logout', 'true');
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    const navBtn = page.locator('nav').getByRole('button', { name: /Temettü|Dividend/i }).first();
+    await expect(navBtn).toBeVisible({ timeout: 25000 });
+    await expect(async () => {
+      await navBtn.click();
+      await expect(page.getByTestId('dividend-sync-health-strip')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000 });
+
+    await expect(page.getByTestId('dividend-sync-health-badge')).toHaveText('HEALTHY');
+    await expect(page.getByTestId('dividend-source-health-badge')).toHaveText('Source: DEGRADED');
+
+    await page.getByTestId('toggle-dividend-ops-panel').click();
+    await expect(page.getByTestId('ops-source-health')).toHaveText('DEGRADED');
+    await expect(page.getByTestId('ops-active-alerts')).toContainText('FINTABLES_REPEATEDLY_BLOCKED');
+    await expect(page.getByTestId('ops-source-card-fintables')).toContainText('WAF Challenged');
+    await expect(page.getByTestId('ops-source-card-temettuhisseleri')).toContainText('Fallback active');
+
+    await context.close();
+  });
+
+  test('displays CRITICAL pipeline and BLOCKED source health when all dividend sources fail', async ({ browser }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+
+    const blockedPayload = {
+      ...MOCK_STATUS_PAYLOAD,
+      healthStatus: 'CRITICAL',
+      sourceHealth: 'BLOCKED',
+      fintablesConsecutiveBlocks: 2,
+      fintablesRepeatedlyBlocked: false,
+      consecutiveFailures: 2,
+      latestSourceTelemetry: {
+        fintables: {
+          source: 'fintables',
+          httpStatus: 403,
+          challenged: true,
+          parsedCount: 0,
+          outcome: 'CHALLENGED',
+          fallbackUsed: false,
+        },
+        temettuhisseleri: {
+          source: 'temettuhisseleri',
+          httpStatus: 503,
+          challenged: false,
+          parsedCount: 0,
+          outcome: 'ERROR',
+          fallbackUsed: true,
+        },
+        isyatirim: {
+          source: 'isyatirim',
+          httpStatus: 403,
+          challenged: true,
+          parsedCount: 0,
+          outcome: 'CHALLENGED',
+          fallbackUsed: true,
+        },
+      },
+      alerts: [
+        {
+          severity: 'critical',
+          code: 'CONSECUTIVE_SYNC_FAILURES',
+          message: '2 consecutive dividend sync runs failed (threshold: 2).',
+        },
+        {
+          severity: 'critical',
+          code: 'ALL_SOURCES_BLOCKED',
+          message: 'All configured BIST dividend sources failed or returned challenge responses on the latest sync.',
+        },
+      ],
+    };
+
+    await page.route('**/api/market/regime**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ regime: 'NEUTRAL', vix: 18, xu100: 10000 }) });
+    });
+
+    await page.route('**/api/sync/dividends/status**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(blockedPayload) });
+    });
+
+    await page.route(/\/rest\/v1\/v_dividend_summary/, async (route) => {
+      await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem('marketpulse_explicit_logout', 'true');
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    const navBtn = page.locator('nav').getByRole('button', { name: /Temettü|Dividend/i }).first();
+    await expect(navBtn).toBeVisible({ timeout: 25000 });
+    await expect(async () => {
+      await navBtn.click();
+      await expect(page.getByTestId('dividend-sync-health-strip')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000 });
+
+    await expect(page.getByTestId('dividend-sync-health-badge')).toHaveText('CRITICAL');
+    await expect(page.getByTestId('dividend-source-health-badge')).toHaveText('Source: BLOCKED');
+
+    await page.getByTestId('toggle-dividend-ops-panel').click();
+    await expect(page.getByTestId('ops-source-health')).toHaveText('BLOCKED');
+    await expect(page.getByTestId('ops-active-alerts')).toContainText('ALL_SOURCES_BLOCKED');
+
+    await context.close();
+  });
 });

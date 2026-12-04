@@ -87,6 +87,10 @@ export async function GET() {
     return NextResponse.json(
       {
         healthStatus: 'DEGRADED',
+        sourceHealth: 'DEGRADED',
+        fintablesConsecutiveBlocks: 0,
+        fintablesRepeatedlyBlocked: false,
+        latestSourceTelemetry: null,
         lastRun: null,
         lastSuccessAt: null,
         ageHours: null,

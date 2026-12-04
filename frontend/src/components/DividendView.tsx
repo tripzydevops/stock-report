@@ -164,6 +164,10 @@ export default function DividendView({
         if (active && data?.healthStatus) {
           setSyncHealth({
             healthStatus: data.healthStatus,
+            sourceHealth: data.sourceHealth || undefined,
+            fintablesConsecutiveBlocks: Number(data.fintablesConsecutiveBlocks) || 0,
+            fintablesRepeatedlyBlocked: Boolean(data.fintablesRepeatedlyBlocked),
+            latestSourceTelemetry: data.latestSourceTelemetry || null,
             lastSuccessAt: data.lastSuccessAt || null,
             ageHours: typeof data.ageHours === 'number' ? data.ageHours : null,
             reviewQueueCount: Number(data.reviewQueueCount) || 0,
@@ -892,6 +896,20 @@ export default function DividendView({
               >
                 {syncHealth.healthStatus}
               </span>
+              {syncHealth.sourceHealth && (
+                <span
+                  data-testid="dividend-source-health-badge"
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider ${
+                    syncHealth.sourceHealth === 'HEALTHY'
+                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/25'
+                      : syncHealth.sourceHealth === 'DEGRADED'
+                      ? 'bg-amber-500/10 text-amber-400 border border-amber-500/25'
+                      : 'bg-rose-500/10 text-rose-400 border border-rose-500/25'
+                  }`}
+                >
+                  Source: {syncHealth.sourceHealth}
+                </span>
+              )}
               <span className="text-slate-600 dark:text-slate-300 font-medium">
                 {syncHealth.ageHours !== null
                   ? language === 'tr'

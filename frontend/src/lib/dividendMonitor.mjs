@@ -3,6 +3,12 @@
  * Compatibility: pure ES module (.mjs) for direct execution under Node test runner and CLI scripts.
  */
 
+import {
+  DEFAULT_FINTABLES_BLOCKED_THRESHOLD,
+  SOURCE_HEALTH_STATUS,
+  evaluateSourceHealthFromRuns,
+} from './dividendSourceResilience.mjs';
+
 export const DEFAULT_STALE_THRESHOLD_HOURS = 36;
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES = 2;
 export const DEFAULT_MAX_REVIEW_QUEUE = 10;
@@ -22,6 +28,7 @@ export function evaluateDividendSyncHealth({
   staleThresholdHours = DEFAULT_STALE_THRESHOLD_HOURS,
   maxConsecutiveFailures = DEFAULT_MAX_CONSECUTIVE_FAILURES,
   maxReviewQueue = DEFAULT_MAX_REVIEW_QUEUE,
+  fintablesBlockedThreshold = DEFAULT_FINTABLES_BLOCKED_THRESHOLD,
   nowMs = Date.now(),
 } = {}) {
   const sortedRuns = [...(Array.isArray(runs) ? runs : [])].sort((a, b) => {
@@ -141,15 +148,25 @@ export function evaluateDividendSyncHealth({
     });
   }
 
+  const sourceSummary = evaluateSourceHealthFromRuns(sortedRuns, {
+    fintablesBlockedThreshold,
+  });
+
+  const mergedAlerts = [...alerts, ...(sourceSummary.sourceAlerts || [])];
+
   return {
     healthStatus,
+    sourceHealth: sourceSummary.sourceHealth,
+    fintablesConsecutiveBlocks: sourceSummary.fintablesConsecutiveBlocks,
+    fintablesRepeatedlyBlocked: sourceSummary.fintablesRepeatedlyBlocked,
+    latestSourceTelemetry: sourceSummary.latestSourceTelemetry,
     lastRun,
     lastSuccessAt,
     ageHours,
     consecutiveFailures,
     failedRuns7d,
     reviewQueueCount: normalizedReviewCount,
-    alerts,
+    alerts: mergedAlerts,
   };
 }
 
@@ -331,6 +348,12 @@ export async function recordDividendSyncRun(supabase, payload) {
       duration_ms: Math.max(0, Math.round(Number(payload?.durationMs) || 0)),
       source_breakdown: payload?.sourceBreakdown && typeof payload.sourceBreakdown === 'object'
         ? payload.sourceBreakdown
+        : {},
+      source_health: Object.values(SOURCE_HEALTH_STATUS).includes(payload?.sourceHealth)
+        ? payload.sourceHealth
+        : null,
+      source_telemetry: payload?.sourceTelemetry && typeof payload.sourceTelemetry === 'object'
+        ? payload.sourceTelemetry
         : {},
       error_summary: payload?.errorSummary ? String(payload.errorSummary).slice(0, 1000) : null,
       started_at: payload?.startedAt || new Date().toISOString(),

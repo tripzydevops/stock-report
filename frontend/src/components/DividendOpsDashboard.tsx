@@ -13,9 +13,14 @@ import {
 } from 'lucide-react';
 import type { DividendSyncRunRecord, SourceCoverageSummary } from '../lib/dividendMonitor';
 import type { DividendReviewItem } from '../lib/dividendReviewHandler';
+import type { SourceHealthStatus, SourceTelemetryMap } from '../lib/dividendSourceResilience';
 
 export interface DividendOpsSyncHealth {
   healthStatus: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  sourceHealth?: SourceHealthStatus;
+  fintablesConsecutiveBlocks?: number;
+  fintablesRepeatedlyBlocked?: boolean;
+  latestSourceTelemetry?: SourceTelemetryMap | null;
   lastSuccessAt?: string | null;
   ageHours: number | null;
   reviewQueueCount: number;
@@ -175,6 +180,14 @@ export default function DividendOpsDashboard({
   const totalRows = coverage?.totalRows || 0;
   const confirmedRows = coverage?.confirmedRows || 0;
   const confirmedPct = totalRows > 0 ? ((confirmedRows / totalRows) * 100).toFixed(1) : '0.0';
+  const sourceHealth = syncHealth.sourceHealth || 'HEALTHY';
+  const sourceTelemetry = syncHealth.latestSourceTelemetry || null;
+  const activeAlerts = Array.isArray(syncHealth.alerts) ? syncHealth.alerts : [];
+  const sourceEntries = sourceTelemetry
+    ? (['fintables', 'temettuhisseleri', 'isyatirim'] as const)
+        .map((key) => ({ key, entry: sourceTelemetry[key] }))
+        .filter((item) => Boolean(item.entry))
+    : [];
 
   return (
     <div
@@ -203,7 +216,7 @@ export default function DividendOpsDashboard({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3">
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             {language === 'tr' ? 'Pipeline Sağlığı' : 'Pipeline Health'}
@@ -215,6 +228,31 @@ export default function DividendOpsDashboard({
             <span className="text-[11px] font-mono text-slate-400">
               {syncHealth.ageHours !== null ? `${syncHealth.ageHours.toFixed(1)}h` : 'N/A'}
             </span>
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {language === 'tr' ? 'Kaynak Sağlığı' : 'Source Health'}
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <span
+              data-testid="ops-source-health"
+              className={`text-base font-black ${
+                sourceHealth === 'HEALTHY'
+                  ? 'text-emerald-400'
+                  : sourceHealth === 'DEGRADED'
+                  ? 'text-amber-400'
+                  : 'text-rose-400'
+              }`}
+            >
+              {sourceHealth}
+            </span>
+            {(syncHealth.fintablesConsecutiveBlocks ?? 0) > 0 && (
+              <span className="text-[10px] font-mono text-amber-400">
+                ({syncHealth.fintablesConsecutiveBlocks}x blk)
+              </span>
+            )}
           </div>
         </div>
 
@@ -255,6 +293,85 @@ export default function DividendOpsDashboard({
           </div>
         </div>
       </div>
+
+      {/* Active Operational Alerts */}
+      {activeAlerts.length > 0 && (
+        <div
+          data-testid="ops-active-alerts"
+          className="space-y-1.5"
+        >
+          {activeAlerts.map((alert, idx) => (
+            <div
+              key={`${alert.code}-${idx}`}
+              className={`px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                alert.severity === 'critical'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="font-mono font-bold text-[10px]">{alert.code}</span>
+              <span>{alert.message}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Per-Source Resilience Telemetry */}
+      {sourceEntries.length > 0 && (
+        <div
+          data-testid="ops-source-telemetry"
+          className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3.5 space-y-2.5"
+        >
+          <div className="text-xs font-bold text-slate-900 dark:text-white">
+            {language === 'tr' ? 'Kaynak Dayanıklılık Telemetrisi' : 'Per-Source Resilience Telemetry'}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {sourceEntries.map(({ key, entry }) => {
+              if (!entry) return null;
+              const outcomeLabel =
+                entry.outcome === 'SUCCESS'
+                  ? 'OK'
+                  : entry.outcome === 'CHALLENGED'
+                  ? 'WAF Challenged'
+                  : entry.outcome === 'PARSER_REGRESSION'
+                  ? 'Parser Regression'
+                  : entry.outcome === 'SKIPPED'
+                  ? 'Skipped'
+                  : 'Error';
+              const badgeCls =
+                entry.outcome === 'SUCCESS'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                  : entry.outcome === 'CHALLENGED'
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                  : entry.outcome === 'SKIPPED'
+                  ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
+                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+              return (
+                <div
+                  key={key}
+                  data-testid={`ops-source-card-${key}`}
+                  className="rounded-lg bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-2.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase text-slate-900 dark:text-white">{key}</span>
+                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}`}>
+                      {outcomeLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    <span>HTTP {entry.httpStatus || 0}</span>
+                    <span>parsed: {entry.parsedCount}</span>
+                  </div>
+                  {entry.fallbackUsed && (
+                    <div className="text-[10px] font-semibold text-sky-400">Fallback active</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Source Coverage Breakdown + Recent Runs */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

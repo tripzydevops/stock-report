@@ -109,6 +109,10 @@ const summary = evaluateDividendSyncHealth({
 
 console.log(JSON.stringify({
   healthStatus: summary.healthStatus,
+  sourceHealth: summary.sourceHealth,
+  fintablesConsecutiveBlocks: summary.fintablesConsecutiveBlocks,
+  fintablesRepeatedlyBlocked: summary.fintablesRepeatedlyBlocked,
+  latestSourceTelemetry: summary.latestSourceTelemetry,
   lastSuccessAt: summary.lastSuccessAt,
   ageHours: summary.ageHours,
   consecutiveFailures: summary.consecutiveFailures,
@@ -122,6 +126,22 @@ console.log(JSON.stringify({
   },
   alerts: summary.alerts,
 }, null, 2));
+
+if (process.env.GITHUB_OUTPUT) {
+  try {
+    fs.appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      [
+        `health_status=${summary.healthStatus}`,
+        `source_health=${summary.sourceHealth}`,
+        `fintables_repeatedly_blocked=${summary.fintablesRepeatedlyBlocked ? 'true' : 'false'}`,
+      ].join('\n') + '\n',
+      'utf8'
+    );
+  } catch (outErr) {
+    console.warn('Warning writing GITHUB_OUTPUT:', outErr instanceof Error ? outErr.message : String(outErr));
+  }
+}
 
 if (summary.healthStatus === 'CRITICAL') {
   process.exit(1);

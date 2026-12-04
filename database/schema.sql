@@ -369,6 +369,8 @@ CREATE TABLE IF NOT EXISTS public.dividend_sync_runs (
     parent_run_id UUID REFERENCES public.dividend_sync_runs(id) ON DELETE SET NULL,
     duration_ms INTEGER NOT NULL DEFAULT 0,
     source_breakdown JSONB NOT NULL DEFAULT '{}'::jsonb,
+    source_health TEXT CHECK (source_health IS NULL OR source_health IN ('HEALTHY', 'DEGRADED', 'BLOCKED')),
+    source_telemetry JSONB NOT NULL DEFAULT '{}'::jsonb,
     error_summary TEXT,
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

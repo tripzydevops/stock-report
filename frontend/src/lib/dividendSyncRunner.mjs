@@ -29,6 +29,9 @@ function extractMetricsFromResult(res) {
   );
   const sourceBreakdown =
     safeObj.sourceBreakdown && typeof safeObj.sourceBreakdown === 'object' ? safeObj.sourceBreakdown : {};
+  const sourceTelemetry =
+    safeObj.sourceTelemetry && typeof safeObj.sourceTelemetry === 'object' ? safeObj.sourceTelemetry : {};
+  const sourceHealth = safeObj.sourceHealth || null;
   const errorSummary =
     Array.isArray(safeObj.errors) && safeObj.errors.length > 0
       ? safeObj.errors.slice(0, 5).join('; ')
@@ -41,6 +44,8 @@ function extractMetricsFromResult(res) {
     recordsFailed,
     reviewFlaggedCount,
     sourceBreakdown,
+    sourceTelemetry,
+    sourceHealth,
     errorSummary,
   };
 }
@@ -133,6 +138,8 @@ export async function runSyncWithRetry({
         parentRunId,
         durationMs,
         sourceBreakdown: metrics.sourceBreakdown,
+        sourceHealth: metrics.sourceHealth,
+        sourceTelemetry: metrics.sourceTelemetry,
         errorSummary: metrics.errorSummary,
         startedAt: attemptStartedAt,
         completedAt: finishedAt,
@@ -173,6 +180,9 @@ export async function runSyncWithRetry({
       const reviewFlaggedCount = Math.max(0, Math.round(Number(partial.reviewFlaggedCount) || 0));
       const sourceBreakdown =
         partial.sourceBreakdown && typeof partial.sourceBreakdown === 'object' ? partial.sourceBreakdown : {};
+      const sourceTelemetry =
+        partial.sourceTelemetry && typeof partial.sourceTelemetry === 'object' ? partial.sourceTelemetry : {};
+      const sourceHealth = partial.sourceHealth || null;
 
       const hasMoreAttempts = attempt < safeMaxAttempts;
       const attemptStatus = hasMoreAttempts ? 'RETRYING' : 'FAILED';
@@ -193,6 +203,8 @@ export async function runSyncWithRetry({
         parentRunId,
         durationMs,
         sourceBreakdown,
+        sourceHealth,
+        sourceTelemetry,
         errorSummary: errMsg,
         startedAt: attemptStartedAt,
         completedAt: finishedAt,

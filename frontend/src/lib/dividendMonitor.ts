@@ -9,6 +9,7 @@ import {
   classifyCoverageSourceFamily as _classifyFamily,
   recordDividendSyncRun as _record,
 } from './dividendMonitor.mjs';
+import type { SourceHealthStatus, SourceTelemetryMap } from './dividendSourceResilience';
 
 export const DEFAULT_STALE_THRESHOLD_HOURS: number = _STALE_HOURS;
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES: number = _MAX_FAILS;
@@ -38,6 +39,8 @@ export interface DividendSyncRunRecord {
   parent_run_id?: string | null;
   duration_ms: number;
   source_breakdown?: Record<string, unknown>;
+  source_health?: SourceHealthStatus | null;
+  source_telemetry?: SourceTelemetryMap;
   error_summary?: string | null;
   started_at?: string;
   completed_at?: string;
@@ -53,6 +56,10 @@ export interface DividendSyncAlert {
 
 export interface DividendSyncHealthSummary {
   healthStatus: DividendSyncHealthStatus;
+  sourceHealth: SourceHealthStatus;
+  fintablesConsecutiveBlocks: number;
+  fintablesRepeatedlyBlocked: boolean;
+  latestSourceTelemetry: SourceTelemetryMap | null;
   lastRun: DividendSyncRunRecord | null;
   lastSuccessAt: string | null;
   ageHours: number | null;
@@ -86,6 +93,7 @@ export function evaluateDividendSyncHealth(params: {
   staleThresholdHours?: number;
   maxConsecutiveFailures?: number;
   maxReviewQueue?: number;
+  fintablesBlockedThreshold?: number;
   nowMs?: number;
 }): DividendSyncHealthSummary {
   return _eval(params as any) as DividendSyncHealthSummary;
@@ -125,6 +133,8 @@ export async function recordDividendSyncRun(
     parentRunId?: string | null;
     durationMs?: number;
     sourceBreakdown?: Record<string, unknown>;
+    sourceHealth?: SourceHealthStatus | null;
+    sourceTelemetry?: SourceTelemetryMap;
     errorSummary?: string | null;
     startedAt?: string;
     completedAt?: string;

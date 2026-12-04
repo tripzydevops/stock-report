@@ -52,21 +52,39 @@ function buildAlertMarkdown(context) {
   const reason = process.env.ALERT_REASON || 'Dividend sync pipeline failure or CRITICAL health state';
 
   const status = context?.healthStatus || 'CRITICAL';
+  const sourceHealth = context?.sourceHealth || 'UNKNOWN';
+  const fintablesBlocks = context?.fintablesConsecutiveBlocks ?? 'unknown';
   const lastRun = context?.lastRun || null;
   const errSummary = lastRun?.error_summary || 'See workflow logs for full trace.';
   const alertLines = (context?.alerts || [])
     .map((a) => `- **${String(a.severity).toUpperCase()}** \`${a.code}\`: ${a.message}`)
     .join('\n');
 
+  const telemetryMap = context?.latestSourceTelemetry || lastRun?.source_telemetry || null;
+  const telemetryLines = telemetryMap && typeof telemetryMap === 'object'
+    ? Object.entries(telemetryMap)
+        .filter(([, val]) => val && typeof val === 'object')
+        .map(([key, val]) => {
+          const st = val.httpStatus ? `HTTP ${val.httpStatus}` : 'N/A';
+          const flag = val.challenged ? `challenged (${val.challengeReason || 'WAF'})` : val.outcome;
+          const fb = val.fallbackUsed ? ' [fallback]' : '';
+          return `- **${key}:** ${flag} · ${st} · parsed=${val.parsedCount ?? 0}${fb}`;
+        })
+        .join('\n')
+    : '';
+
   return [
-    `## MarketPulse Dividend Sync Alert (${status})`,
+    `## MarketPulse Dividend Sync Alert (${status} / Source: ${sourceHealth})`,
     '',
     `- **Reason:** ${reason}`,
     `- **Workflow Run:** ${runUrl}`,
+    `- **Source Health:** ${sourceHealth}`,
+    `- **Fintables Consecutive Blocks:** ${fintablesBlocks}`,
     `- **Consecutive Failures:** ${context?.consecutiveFailures ?? 'unknown'}`,
     `- **Failed Runs (7d):** ${context?.failedRuns7d ?? 'unknown'}`,
     `- **Pending Gross=Net Reviews:** ${context?.reviewQueueCount ?? 'unknown'}`,
     `- **Last Error Summary:** ${errSummary}`,
+    telemetryLines ? `\n### Per-Source Telemetry\n${telemetryLines}` : '',
     alertLines ? `\n### Active Alerts\n${alertLines}` : '',
     '',
   ]

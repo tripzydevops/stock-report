@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/__tests__/dividendPrecedence.test.mjs src/lib/__tests__/dividendTaxonomy.test.mjs src/lib/__tests__/dividendMonitor.test.mjs src/lib/__tests__/dividendSyncRunner.test.mjs src/lib/__tests__/dividendReviewHandler.test.mjs src/lib/__tests__/dividendCashFlowStrategy.test.mjs src/lib/__tests__/scraperIngestion.test.mjs src/lib/__tests__/portfolioMutationStorage.test.mjs src/lib/__tests__/portfolioMutationCore.test.mjs src/lib/__tests__/portfolioTransfersRoute.test.mjs src/lib/__tests__/pendingDeposits.test.mjs src/lib/__tests__/pendingWithdrawals.test.mjs src/lib/__tests__/pendingBuys.test.mjs src/lib/__tests__/pendingSells.test.mjs src/lib/__tests__/pendingSellReservations.test.mjs src/lib/__tests__/portfolioSellValidation.test.mjs src/lib/__tests__/pendingDeletes.test.mjs",
-    "test:scraper:smoke": "node scripts/smoke_live_scraper.mjs"
+    "test": "node --test src/lib/__tests__/dividendPrecedence.test.mjs src/lib/__tests__/dividendTaxonomy.test.mjs src/lib/__tests__/dividendMonitor.test.mjs src/lib/__tests__/dividendSourceResilience.test.mjs src/lib/__tests__/dividendSyncRunner.test.mjs src/lib/__tests__/dividendReviewHandler.test.mjs src/lib/__tests__/dividendCashFlowStrategy.test.mjs src/lib/__tests__/scraperIngestion.test.mjs src/lib/__tests__/portfolioMutationStorage.test.mjs src/lib/__tests__/portfolioMutationCore.test.mjs src/lib/__tests__/portfolioTransfersRoute.test.mjs src/lib/__tests__/pendingDeposits.test.mjs src/lib/__tests__/pendingWithdrawals.test.mjs src/lib/__tests__/pendingBuys.test.mjs src/lib/__tests__/pendingSells.test.mjs src/lib/__tests__/pendingSellReservations.test.mjs src/lib/__tests__/portfolioSellValidation.test.mjs src/lib/__tests__/pendingDeletes.test.mjs",
+    "test:scraper:smoke": "node scripts/smoke_live_scraper.mjs",
+    "probe:dividends": "node scripts/probe_dividend_sources.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
