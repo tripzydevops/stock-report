@@ -445,7 +445,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     account_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (account_status IN ('ACTIVE', 'SUSPENDED')),
     billing_provider TEXT CHECK (
         billing_provider IS NULL OR
-        billing_provider IN ('manual', 'nowpayments', 'coinbase_commerce', 'btcpay', 'x402', 'stripe', 'paddle')
+        billing_provider IN ('manual', 'nowpayments', 'coinbase_commerce', 'btcpay', 'x402', 'stripe', 'paddle', 'direct_crypto')
     ),
     billing_asset TEXT,
     plan_expires_at TIMESTAMPTZ,
@@ -498,3 +498,100 @@ CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target
     ON public.admin_audit_logs (target_type, target_id, created_at DESC);
 
 ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- 20. crypto_payment_rails table (Admin-Configurable Receiving Wallets / Networks / Coins)
+CREATE TABLE IF NOT EXISTS public.crypto_payment_rails (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    label TEXT NOT NULL,
+    network TEXT NOT NULL,
+    network_type TEXT NOT NULL DEFAULT 'EVM' CHECK (network_type IN ('EVM', 'SOLANA', 'TRON', 'OTHER')),
+    chain_id INTEGER,
+    coin TEXT NOT NULL,
+    wallet_address TEXT NOT NULL,
+    token_contract TEXT,
+    token_decimals INTEGER NOT NULL DEFAULT 6 CHECK (token_decimals >= 0 AND token_decimals <= 18),
+    rpc_url TEXT,
+    explorer_tx_url_template TEXT,
+    min_confirmations INTEGER NOT NULL DEFAULT 5 CHECK (min_confirmations >= 1 AND min_confirmations <= 200),
+    verification_mode TEXT NOT NULL DEFAULT 'AUTO_EVM_RPC' CHECK (verification_mode IN ('AUTO_EVM_RPC', 'MANUAL_REVIEW')),
+    warning_note TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_crypto_payment_rails_active
+    ON public.crypto_payment_rails (is_active, is_default DESC, created_at ASC);
+
+ALTER TABLE public.crypto_payment_rails ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'crypto_payment_rails'
+          AND policyname = 'Authenticated users read active crypto rails'
+    ) THEN
+        CREATE POLICY "Authenticated users read active crypto rails"
+            ON public.crypto_payment_rails
+            FOR SELECT
+            USING (is_active = TRUE);
+    END IF;
+END $$;
+
+-- 21. crypto_payment_invoices table (Direct Crypto Checkout Invoices & Verification Receipts)
+CREATE TABLE IF NOT EXISTS public.crypto_payment_invoices (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_email TEXT,
+    rail_id UUID REFERENCES public.crypto_payment_rails(id) ON DELETE SET NULL,
+    plan_tier TEXT NOT NULL CHECK (plan_tier IN ('PRO', 'PRO_PLUS')),
+    billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('MONTHLY', 'YEARLY')),
+    duration_days INTEGER NOT NULL CHECK (duration_days > 0),
+    base_amount_usd NUMERIC(12, 4) NOT NULL,
+    expected_amount NUMERIC(18, 6) NOT NULL,
+    coin TEXT NOT NULL,
+    network TEXT NOT NULL,
+    network_type TEXT NOT NULL DEFAULT 'EVM',
+    chain_id INTEGER,
+    wallet_address TEXT NOT NULL,
+    token_contract TEXT,
+    token_decimals INTEGER NOT NULL DEFAULT 6,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+        status IN ('PENDING', 'SUBMITTED', 'VERIFIED', 'MANUAL_REVIEW', 'EXPIRED', 'REJECTED')
+    ),
+    tx_hash TEXT UNIQUE,
+    sender_address TEXT,
+    paid_amount NUMERIC(18, 6),
+    confirmations INTEGER,
+    verification_details JSONB,
+    admin_notes TEXT,
+    verified_by TEXT,
+    verified_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_crypto_payment_invoices_user
+    ON public.crypto_payment_invoices (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_crypto_payment_invoices_status
+    ON public.crypto_payment_invoices (status, created_at DESC);
+
+ALTER TABLE public.crypto_payment_invoices ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'crypto_payment_invoices'
+          AND policyname = 'Users read own crypto invoices'
+    ) THEN
+        CREATE POLICY "Users read own crypto invoices"
+            ON public.crypto_payment_invoices
+            FOR SELECT
+            USING (auth.uid() = user_id);
+    END IF;
+END $$;

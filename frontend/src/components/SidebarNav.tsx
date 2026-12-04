@@ -14,6 +14,7 @@ import {
   Sun,
   Moon,
   Shield,
+  Coins,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { RegimeStatus } from './MarketRegimeBanner';
@@ -250,6 +251,22 @@ export default function SidebarNav({
               )}
             </Link>
           )}
+          <Link
+            href="/billing"
+            data-testid="sidebar-billing-link"
+            onClick={onCloseMobile}
+            className={`w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-400 flex items-center gap-2.5 transition-colors duration-150 ${
+              showLabels ? 'px-3 py-2' : 'p-2 justify-center'
+            }`}
+            title={language === 'tr' ? 'Plan & Kripto Ödeme' : 'Billing / Upgrade'}
+          >
+            <Coins className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            {showLabels && (
+              <span className="font-semibold text-[12px] truncate">
+                {language === 'tr' ? 'Plan & Kripto' : 'Billing / Upgrade'}
+              </span>
+            )}
+          </Link>
           <button
             type="button"
             data-tab="assistant"

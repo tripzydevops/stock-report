@@ -20,13 +20,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import DividendOpsDashboard from './DividendOpsDashboard';
+import AdminBillingPanel from './AdminBillingPanel';
 import type {
   AdminOverviewResponse,
   AdminCatalogAssetItem,
   AdminAuditLogEntry,
 } from '../lib/adminHandlers';
 
-type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'audit-logs';
+type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'billing' | 'audit-logs';
 
 export default function AdminWorkspace() {
   const { user, session, isAdmin, isDemoMode, isLoading } = useAuth();
@@ -311,6 +312,7 @@ export default function AdminWorkspace() {
               { id: 'overview', labelEn: 'Executive Overview', labelTr: 'Genel Bakış', icon: Activity },
               { id: 'data-ops', labelEn: 'Data Ops & Review Queue', labelTr: 'Veri Op. & İnceleme', icon: FileCheck2 },
               { id: 'catalog', labelEn: 'Asset Catalog & Sectors', labelTr: 'Varlık Kataloğu', icon: Database },
+              { id: 'billing', labelEn: 'Billing & Crypto', labelTr: 'Ödeme & Kripto', icon: Coins },
               { id: 'audit-logs', labelEn: 'Admin Audit Logs', labelTr: 'Denetim Kayıtları', icon: Shield },
             ] as const
           ).map((tab) => {
@@ -636,7 +638,12 @@ export default function AdminWorkspace() {
           </div>
         )}
 
-        {/* TAB 4: AUDIT LOGS */}
+        {/* TAB 4: BILLING & CRYPTO */}
+        {activeTab === 'billing' && (
+          <AdminBillingPanel buildHeaders={buildHeaders} language={language} />
+        )}
+
+        {/* TAB 5: AUDIT LOGS */}
         {activeTab === 'audit-logs' && (
           <div data-testid="admin-tab-audit-logs" className="space-y-4">
             {auditError && (
