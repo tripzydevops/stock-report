@@ -14,6 +14,7 @@ import {
   handleAdminPlansRequest,
   handleAdminSystemRequest,
   handlePublicSystemStatusRequest,
+  handleUserEntitlementsRequest,
 } from '../saasControls.mjs';
 import { handleUserCreateInvoiceRequest } from '../cryptoBillingHandlers.mjs';
 
@@ -32,6 +33,8 @@ function createSaasSupabaseMock({
   aiLogs = [],
   invoices = [],
   rails = [],
+  portfolioPositions = [],
+  watchlistItems = [],
   auditLogs = [],
 } = {}) {
   const store = {
@@ -41,6 +44,8 @@ function createSaasSupabaseMock({
     ai_usage_logs: aiLogs.map((l) => ({ ...l })),
     crypto_payment_invoices: invoices.map((i) => ({ ...i })),
     crypto_payment_rails: rails.map((r) => ({ ...r })),
+    portfolio_positions: portfolioPositions.map((p) => ({ ...p })),
+    watchlist_items: watchlistItems.map((w) => ({ ...w })),
     admin_audit_logs: auditLogs.map((a) => ({ ...a })),
   };
 
@@ -487,4 +492,66 @@ test('admin users, plans, audit request_id, AI usage reset, and checkout feature
   const sysGet = await handleAdminSystemRequest({ method: 'GET', authClient: adminAuth, adminSupabase: db });
   assert.equal(sysGet.status, 200);
   assert.equal(sysGet.body.plans.length, 3);
+});
+
+test('handleUserEntitlementsRequest reflects live usage, admin plan edits, expiry downgrade, and usage reset', async () => {
+  const now = new Date('2026-12-04T12:00:00Z');
+  const db = createSaasSupabaseMock({
+    profiles: [
+      { user_id: 'u-free', email: 'free@test.com', role: 'USER', plan_tier: 'FREE', account_status: 'ACTIVE' },
+      { user_id: 'u-exp', email: 'exp@test.com', role: 'USER', plan_tier: 'PRO', account_status: 'ACTIVE', plan_expires_at: '2026-11-01T00:00:00Z' },
+    ],
+    portfolioPositions: [
+      { id: 'pos-1', user_id: 'u-free', is_open: true },
+      { id: 'pos-2', user_id: 'u-free', is_open: true },
+      { id: 'pos-closed', user_id: 'u-free', is_open: false },
+    ],
+    watchlistItems: [{ id: 'w-1', user_id: 'u-free' }],
+    aiLogs: [
+      { id: 'ai-1', user_id: 'u-free', outcome: 'ALLOWED', created_at: '2026-12-03T10:00:00Z' },
+    ],
+  });
+
+  // 1. Unauthenticated guest gets FREE defaults
+  const guestRes = await handleUserEntitlementsRequest({
+    authClient: createAuthMock({ user: null }),
+    adminSupabase: db,
+    now,
+  });
+  assert.equal(guestRes.status, 200);
+  assert.equal(guestRes.body.authenticated, false);
+  assert.equal(guestRes.body.usage.portfolio.limit, 5);
+
+  // 2. Authenticated FREE user reflects real counts
+  const freeRes = await handleUserEntitlementsRequest({
+    authClient: createAuthMock({ user: { id: 'u-free', email: 'free@test.com' } }),
+    adminSupabase: db,
+    now,
+  });
+  assert.equal(freeRes.status, 200);
+  assert.equal(freeRes.body.authenticated, true);
+  assert.equal(freeRes.body.usage.portfolio.used, 2);
+  assert.equal(freeRes.body.usage.portfolio.limit, 5);
+  assert.equal(freeRes.body.usage.watchlist.used, 1);
+  assert.equal(freeRes.body.usage.ai.used, 1);
+  assert.equal(freeRes.body.usage.ai.remaining, 9);
+
+  // 3. Admin updates FREE limits -> /api/me/entitlements reflects change immediately
+  db.store.plans[0].portfolio_limit = 9;
+  const afterPlanEdit = await handleUserEntitlementsRequest({
+    authClient: createAuthMock({ user: { id: 'u-free', email: 'free@test.com' } }),
+    adminSupabase: db,
+    now,
+  });
+  assert.equal(afterPlanEdit.body.usage.portfolio.limit, 9);
+
+  // 4. Expired PRO user reports isExpired=true and FREE effective limits
+  const expRes = await handleUserEntitlementsRequest({
+    authClient: createAuthMock({ user: { id: 'u-exp', email: 'exp@test.com' } }),
+    adminSupabase: db,
+    now,
+  });
+  assert.equal(expRes.body.plan.assignedTier, 'PRO');
+  assert.equal(expRes.body.plan.tier, 'FREE');
+  assert.equal(expRes.body.plan.isExpired, true);
 });

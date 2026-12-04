@@ -1329,3 +1329,168 @@ export async function handlePublicSystemStatusRequest({ adminSupabase = null } =
     },
   };
 }
+
+async function countUserTableSafe(adminSupabase, table, userId, extraFilters = {}) {
+  if (!adminSupabase || typeof adminSupabase.from !== 'function' || !userId) return 0;
+  try {
+    let qb = adminSupabase.from(table).select('id', { count: 'exact', head: true }).eq('user_id', userId);
+    for (const [col, val] of Object.entries(extraFilters)) {
+      qb = qb.eq(col, val);
+    }
+    const res = await qb;
+    if (typeof res?.count === 'number') return res.count;
+    if (Array.isArray(res?.data)) return res.data.length;
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Returns the caller's effective plan entitlements (backed by public.plans),
+ * live consumption (portfolio, watchlist, monthly AI), and active feature flags.
+ */
+export async function handleUserEntitlementsRequest({
+  authClient = null,
+  adminSupabase = null,
+  now = new Date(),
+} = {}) {
+  const resetAt = getNextUtcMonthStartIso(now);
+  const [settings, plansMap] = await Promise.all([
+    loadSystemSettingsSafe(adminSupabase),
+    loadPlansSafe(adminSupabase),
+  ]);
+
+  let user = null;
+  if (authClient?.auth && typeof authClient.auth.getUser === 'function') {
+    try {
+      const { data } = await authClient.auth.getUser();
+      user = data?.user || null;
+    } catch {
+      user = null;
+    }
+  }
+
+  const publicFlags = {
+    maintenance_mode: Boolean(settings.maintenance_mode),
+    maintenance_message: String(settings.maintenance_message || ''),
+    ai_copilot_enabled: settings.ai_copilot_enabled !== false,
+    crypto_checkout_enabled: settings.crypto_checkout_enabled !== false,
+  };
+
+  if (!user?.id) {
+    const freePlan = plansMap.FREE || DEFAULT_PLANS.FREE;
+    return {
+      status: 200,
+      body: {
+        authenticated: false,
+        plan: {
+          tier: 'FREE',
+          assignedTier: 'FREE',
+          displayName: freePlan.display_name,
+          expiresAt: null,
+          isExpired: false,
+          isAdmin: false,
+          billingProvider: null,
+          billingAsset: null,
+          accountStatus: 'ACTIVE',
+        },
+        usage: {
+          portfolio: { used: 0, limit: freePlan.portfolio_limit },
+          watchlist: { used: 0, limit: freePlan.watchlist_limit },
+          ai: {
+            used: 0,
+            limit: Number(freePlan.ai_monthly_limit),
+            remaining: Number(freePlan.ai_monthly_limit),
+            resetAt,
+          },
+        },
+        flags: publicFlags,
+      },
+    };
+  }
+
+  let profile = null;
+  if (adminSupabase && typeof adminSupabase.from === 'function') {
+    try {
+      const { data } = await adminSupabase
+        .from('user_profiles')
+        .select('user_id, email, role, plan_tier, account_status, billing_provider, billing_asset, plan_expires_at, ai_usage_reset_at')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      profile = data || null;
+    } catch {
+      profile = null;
+    }
+  }
+
+  const role = normalizeRole(profile?.role || user.app_metadata?.role || user.user_metadata?.role);
+  const isAdmin = role === 'SUPER_ADMIN';
+  const assignedRaw = String(profile?.plan_tier || 'FREE').trim().toUpperCase();
+  const assignedTier = VALID_PLAN_TIERS.includes(assignedRaw) ? assignedRaw : 'FREE';
+  const effectiveTier = resolveEffectivePlanTier(profile, now);
+  const isExpired = Boolean(
+    !isAdmin &&
+      assignedTier !== 'FREE' &&
+      effectiveTier === 'FREE' &&
+      profile?.plan_expires_at
+  );
+
+  const planConfig = plansMap[effectiveTier] || DEFAULT_PLANS.FREE;
+  const monthlyLimit = Number(planConfig.ai_monthly_limit ?? DEFAULT_PLANS.FREE.ai_monthly_limit);
+
+  const utcMonthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0);
+  const resetTsMs = profile?.ai_usage_reset_at ? new Date(profile.ai_usage_reset_at).getTime() : 0;
+  const monthSinceIso = new Date(
+    Math.max(utcMonthStartMs, Number.isFinite(resetTsMs) ? resetTsMs : 0)
+  ).toISOString();
+
+  const [portfolioUsed, watchlistUsed, aiUsed] = await Promise.all([
+    countUserTableSafe(adminSupabase, 'portfolio_positions', user.id, { is_open: true }),
+    countUserTableSafe(adminSupabase, 'watchlist_items', user.id),
+    adminSupabase && typeof adminSupabase.from === 'function'
+      ? countAllowedAiLogsSince(adminSupabase, {
+          userId: user.id,
+          clientKey: '',
+          sinceIso: monthSinceIso,
+        })
+      : Promise.resolve(0),
+  ]);
+
+  const remaining = isAdmin ? monthlyLimit : Math.max(0, monthlyLimit - aiUsed);
+
+  return {
+    status: 200,
+    body: {
+      authenticated: true,
+      plan: {
+        tier: effectiveTier,
+        assignedTier,
+        displayName: planConfig.display_name,
+        expiresAt: profile?.plan_expires_at || null,
+        isExpired,
+        isAdmin,
+        billingProvider: profile?.billing_provider || null,
+        billingAsset: profile?.billing_asset || null,
+        accountStatus: String(profile?.account_status || 'ACTIVE').trim().toUpperCase(),
+      },
+      usage: {
+        portfolio: {
+          used: portfolioUsed,
+          limit: isAdmin ? null : planConfig.portfolio_limit,
+        },
+        watchlist: {
+          used: watchlistUsed,
+          limit: isAdmin ? null : planConfig.watchlist_limit,
+        },
+        ai: {
+          used: aiUsed,
+          limit: monthlyLimit,
+          remaining,
+          resetAt,
+        },
+      },
+      flags: publicFlags,
+    },
+  };
+}

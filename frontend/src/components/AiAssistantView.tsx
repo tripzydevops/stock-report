@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -118,7 +119,43 @@ export default function AiAssistantView() {
     }
   }, [inputQuery, draftKey, isHydrated]);
   const [isLoading, setIsLoading] = useState(false);
+  const [aiQuota, setAiQuota] = useState<{
+    used: number;
+    limit: number;
+    remaining: number;
+    resetAt: string;
+    planTier?: string;
+  } | null>(null);
+  const [quotaAlert, setQuotaAlert] = useState<{
+    kind: 'quota' | 'paused';
+    message: string;
+    resetAt?: string;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const headers: Record<string, string> = {};
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+    fetch('/api/me/entitlements', { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.usage?.ai) return;
+        setAiQuota({
+          used: Number(data.usage.ai.used || 0),
+          limit: Number(data.usage.ai.limit || 10),
+          remaining: Number(data.usage.ai.remaining ?? 0),
+          resetAt: String(data.usage.ai.resetAt || ''),
+          planTier: data.plan?.displayName || data.plan?.tier || 'FREE',
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.access_token]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const scrollToBottom = () => {
@@ -193,6 +230,10 @@ export default function AiAssistantView() {
 
         if (maRes.ok) {
           const maData = await maRes.json();
+          if (maData?.aiUsage) {
+            setAiQuota((prev) => ({ ...prev, ...maData.aiUsage }));
+            setQuotaAlert(null);
+          }
           const rec = maData.recommendation;
           const formattedReply = isEn ? `### 🧠 Autonomous Multi-Agent Recommendation: **${rec.symbol}**
 **Overall Verdict:** \`${rec.overall_verdict}\` (Conviction: **${rec.conviction_score}/10**)  
@@ -325,12 +366,33 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
           try {
             const errJson = await response.json();
             if (errJson?.error) serverErrorMsg = String(errJson.error);
+            if (response.status === 429) {
+              setQuotaAlert({
+                kind: 'quota',
+                message: serverErrorMsg || 'Monthly AI Copilot quota reached.',
+                resetAt: errJson?.resetAt ? String(errJson.resetAt) : undefined,
+              });
+              setAiQuota((prev) =>
+                prev
+                  ? { ...prev, remaining: 0, used: Number(errJson?.usedThisPeriod ?? prev.limit) }
+                  : null
+              );
+            } else if (response.status === 503) {
+              setQuotaAlert({
+                kind: 'paused',
+                message: serverErrorMsg || 'AI Copilot is temporarily paused by administrator.',
+              });
+            }
           } catch {}
         }
         throw lastError || new Error(serverErrorMsg || `API returned ${response?.status || 'network error'}`);
       }
 
       const data = await response.json();
+      if (data?.aiUsage) {
+        setAiQuota((prev) => ({ ...prev, ...data.aiUsage }));
+        setQuotaAlert(null);
+      }
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
@@ -606,6 +668,21 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
               <span className="text-[10px] text-gray-500 dark:text-gray-400 truncate max-w-[200px]">
                 {user ? user.email : (isEn ? 'Local Device' : 'Cihazınıza Özel')}
               </span>
+              {aiQuota && (
+                <>
+                  <span className="text-[10px] text-gray-400">·</span>
+                  <span
+                    data-testid="ai-quota-pill"
+                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                      aiQuota.remaining <= 0
+                        ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                        : 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+                    }`}
+                  >
+                    {aiQuota.remaining}/{aiQuota.limit} left
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -619,6 +696,34 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
           <span>{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
         </button>
       </div>
+
+      {quotaAlert && (
+        <div
+          data-testid={quotaAlert.kind === 'quota' ? 'ai-quota-exceeded-banner' : 'ai-service-paused-banner'}
+          className={`mb-2 px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+            quotaAlert.kind === 'quota'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              : 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+          }`}
+        >
+          <div>
+            <span className="font-semibold">{quotaAlert.message}</span>
+            {quotaAlert.resetAt && (
+              <span className="ml-2 text-[11px] font-mono opacity-80">
+                (Resets {quotaAlert.resetAt.slice(0, 10)})
+              </span>
+            )}
+          </div>
+          {quotaAlert.kind === 'quota' && (
+            <Link
+              href="/billing"
+              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+            >
+              {isEn ? 'Upgrade Plan →' : 'Planı Yükselt →'}
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* Quick Action Chips for Multi-Agent & Live Ingestion */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 shrink-0 mb-1">

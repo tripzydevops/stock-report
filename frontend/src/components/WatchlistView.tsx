@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import Pagination from './Pagination';
@@ -81,6 +82,7 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
   const [catalog, setCatalog] = useState<CatalogAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [limitAlert, setLimitAlert] = useState<{ kind: 'limit' | 'maintenance'; message: string } | null>(null);
 
   // Helper: Load guest items from localStorage
   const loadGuestItems = useCallback((): WatchlistItemData[] => {
@@ -334,12 +336,19 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
 
         if (res.ok) {
           setQuickAddSymbol('');
+          setLimitAlert(null);
           await fetchData();
           setFeedbackMsg(language === 'tr' ? `✓ ${cleanSym} takip listesine eklendi` : `✓ ${cleanSym} added to watchlist`);
           setTimeout(() => setFeedbackMsg(null), 3000);
         } else {
           const data = await res.json();
-          alert(data.error || 'Varlık bulunamadı');
+          if (res.status === 403 && data?.code === 'PLAN_LIMIT_REACHED') {
+            setLimitAlert({ kind: 'limit', message: data.error || 'Watchlist limit reached.' });
+          } else if (res.status === 503) {
+            setLimitAlert({ kind: 'maintenance', message: data.error || 'Maintenance mode active.' });
+          } else {
+            alert(data.error || 'Varlık bulunamadı');
+          }
         }
       }
     } catch (err) {
@@ -484,10 +493,19 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
           setAddAlertAbove('');
           setAddAlertBelow('');
           setModalSearch('');
+          setLimitAlert(null);
           await fetchData();
         } else {
           const data = await res.json();
-          alert(data.error || 'Eklenemedi');
+          if (res.status === 403 && data?.code === 'PLAN_LIMIT_REACHED') {
+            setIsAddModalOpen(false);
+            setLimitAlert({ kind: 'limit', message: data.error || 'Watchlist limit reached.' });
+          } else if (res.status === 503) {
+            setIsAddModalOpen(false);
+            setLimitAlert({ kind: 'maintenance', message: data.error || 'Maintenance mode active.' });
+          } else {
+            alert(data.error || 'Eklenemedi');
+          }
         }
       }
     } catch (err) {
@@ -893,6 +911,36 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
             </button>
           </div>
         </div>
+
+        {limitAlert && (
+          <div
+            data-testid="watchlist-limit-banner"
+            className={`mt-3 px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              limitAlert.kind === 'limit'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                : 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+            }`}
+          >
+            <span>{limitAlert.message}</span>
+            <div className="flex items-center gap-2">
+              {limitAlert.kind === 'limit' && (
+                <Link
+                  href="/billing"
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                >
+                  {language === 'tr' ? 'Planı Yükselt →' : 'Upgrade Plan →'}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setLimitAlert(null)}
+                className="text-slate-400 hover:text-white px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 1-Click Quick Add Bar with Intelligent Autocomplete */}
         <div ref={quickAddRef} className="relative mt-3">

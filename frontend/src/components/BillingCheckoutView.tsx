@@ -22,6 +22,7 @@ import {
   type CryptoPaymentRail,
   type CryptoPaymentInvoice,
 } from '../lib/cryptoBilling';
+import type { UserEntitlementsResponse } from '../lib/saasControls';
 
 interface UserProfileSummary {
   user_id: string;
@@ -42,6 +43,7 @@ export default function BillingCheckoutView() {
   const [rails, setRails] = useState<CryptoPaymentRail[]>([]);
   const [plansCatalog, setPlansCatalog] = useState(PLAN_CATALOG);
   const [cryptoCheckoutEnabled, setCryptoCheckoutEnabled] = useState(true);
+  const [entitlements, setEntitlements] = useState<UserEntitlementsResponse | null>(null);
   const [selectedRailId, setSelectedRailId] = useState<string>('');
   const [selectedPlan, setSelectedPlan] = useState<'PRO' | 'PRO_PLUS'>('PRO');
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
@@ -75,8 +77,17 @@ export default function BillingCheckoutView() {
     setLoadingConfig(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/billing/config', { headers: buildHeaders() });
+      const [res, entRes] = await Promise.all([
+        fetch('/api/billing/config', { headers: buildHeaders() }),
+        fetch('/api/me/entitlements', { headers: buildHeaders() }).catch(() => null),
+      ]);
       const data = await res.json();
+      if (entRes && entRes.ok) {
+        const entData = await entRes.json().catch(() => null);
+        if (entData?.plan && entData?.usage) {
+          setEntitlements(entData as UserEntitlementsResponse);
+        }
+      }
       if (!res.ok) {
         setErrorMsg(data?.error || `HTTP ${res.status}`);
         return;
@@ -237,33 +248,110 @@ export default function BillingCheckoutView() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Current Membership Banner */}
-        <div className="rounded-xl bg-[#0F1624] border border-[#1E293B] p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-              {isTr ? 'Mevcut Üyelik' : 'Current Subscription'}
-            </div>
-            <div className="flex items-center gap-2.5">
-              <span
-                data-testid="billing-current-plan"
-                className="text-lg font-black text-white font-mono"
-              >
-                {profile?.plan_tier || (user && !isDemoMode ? 'FREE' : 'GUEST / DEMO')}
-              </span>
-              {profile?.billing_asset && (
-                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
-                  {profile.billing_asset}
+        {/* Current Membership Banner + Live Usage Meters */}
+        <div className="rounded-xl bg-[#0F1624] border border-[#1E293B] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                {isTr ? 'Mevcut Üyelik' : 'Current Subscription'}
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span
+                  data-testid="billing-current-plan"
+                  className="text-lg font-black text-white font-mono"
+                >
+                  {profile?.plan_tier || entitlements?.plan?.tier || (user && !isDemoMode ? 'FREE' : 'GUEST / DEMO')}
                 </span>
-              )}
-            </div>
-            <div className="text-xs text-slate-400">
-              {profile?.plan_expires_at
-                ? `Active through ${profile.plan_expires_at.slice(0, 10)}`
-                : user && !isDemoMode
-                ? 'Choose a plan and pay directly with stablecoins below.'
-                : 'Sign in with a real account to upgrade your subscription.'}
+                {entitlements?.plan?.displayName && (
+                  <span className="text-xs text-slate-400 font-semibold">
+                    ({entitlements.plan.displayName})
+                  </span>
+                )}
+                {entitlements?.plan?.isExpired && (
+                  <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-mono text-[10px] font-bold">
+                    EXPIRED
+                  </span>
+                )}
+                {profile?.billing_asset && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
+                    {profile.billing_asset}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-slate-400">
+                {profile?.plan_expires_at
+                  ? `Active through ${profile.plan_expires_at.slice(0, 10)}`
+                  : user && !isDemoMode
+                  ? 'Choose a plan and pay directly with stablecoins below.'
+                  : 'Sign in with a real account to upgrade your subscription.'}
+              </div>
             </div>
           </div>
+
+          {entitlements && (
+            <div
+              data-testid="billing-usage-meters"
+              className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-[#1E293B]"
+            >
+              {(
+                [
+                  {
+                    key: 'portfolio',
+                    label: isTr ? 'Portföy Pozisyonları' : 'Portfolio Positions',
+                    used: entitlements.usage.portfolio.used,
+                    limit: entitlements.usage.portfolio.limit,
+                    sub: entitlements.usage.portfolio.limit === null ? 'Unlimited' : 'Open holdings',
+                  },
+                  {
+                    key: 'watchlist',
+                    label: isTr ? 'İzleme Listesi' : 'Watchlist Symbols',
+                    used: entitlements.usage.watchlist.used,
+                    limit: entitlements.usage.watchlist.limit,
+                    sub: entitlements.usage.watchlist.limit === null ? 'Unlimited' : 'Tracked assets',
+                  },
+                  {
+                    key: 'ai',
+                    label: isTr ? 'Aylık AI Copilot' : 'Monthly AI Copilot',
+                    used: entitlements.usage.ai.used,
+                    limit: entitlements.usage.ai.limit,
+                    sub: `${entitlements.usage.ai.remaining} left · Resets ${entitlements.usage.ai.resetAt.slice(0, 10)}`,
+                  },
+                ] as const
+              ).map((meter) => {
+                const pct =
+                  meter.limit && meter.limit > 0
+                    ? Math.min(100, Math.round((meter.used / meter.limit) * 100))
+                    : 0;
+                const barColor =
+                  meter.limit !== null && meter.used >= meter.limit
+                    ? 'bg-rose-500'
+                    : pct >= 85
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500';
+                return (
+                  <div
+                    key={meter.key}
+                    data-testid={`usage-meter-${meter.key}`}
+                    className="rounded-lg bg-[#0A0F1A] border border-[#1E293B] p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-300 font-semibold">{meter.label}</span>
+                      <span className="font-mono font-bold text-white">
+                        {meter.used} / {meter.limit === null ? '∞' : meter.limit}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#162238] overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${barColor}`}
+                        style={{ width: meter.limit === null ? '15%' : `${pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400">{meter.sub}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {errorMsg && (
@@ -585,25 +673,49 @@ export default function BillingCheckoutView() {
                         </td>
                         <td className="p-2.5 font-mono text-slate-300">{inv.network}</td>
                         <td className="p-2.5">
-                          <span className="px-2 py-0.5 rounded bg-[#0A0F1A] border border-[#1E293B] font-mono text-[10px]">
+                          <span
+                            className={`px-2 py-0.5 rounded border font-mono text-[10px] font-bold ${
+                              inv.status === 'VERIFIED'
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : inv.status === 'MANUAL_REVIEW' || inv.status === 'SUBMITTED'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                : inv.status === 'REJECTED' || inv.status === 'EXPIRED'
+                                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                : 'bg-[#0A0F1A] text-slate-300 border-[#1E293B]'
+                            }`}
+                          >
                             {inv.status}
                           </span>
                         </td>
                         <td className="p-2.5 font-mono text-[11px]">
                           {inv.tx_hash ? (
-                            url ? (
-                              <a
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-sky-400 hover:underline"
-                              >
-                                <span>{inv.tx_hash.slice(0, 10)}…</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            ) : (
-                              <span>{inv.tx_hash.slice(0, 12)}…</span>
-                            )
+                            <div className="inline-flex items-center gap-2">
+                              {url ? (
+                                <a
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-sky-400 hover:underline"
+                                >
+                                  <span>{inv.tx_hash.slice(0, 10)}…</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              ) : (
+                                <span>{inv.tx_hash.slice(0, 12)}…</span>
+                              )}
+                              {inv.status === 'SUBMITTED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveInvoice(inv);
+                                    setTxHashInput(inv.tx_hash || '');
+                                  }}
+                                  className="text-amber-300 hover:underline cursor-pointer"
+                                >
+                                  Re-check
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <button
                               type="button"

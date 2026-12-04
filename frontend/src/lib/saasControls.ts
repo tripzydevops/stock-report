@@ -10,6 +10,7 @@ import {
   handleAdminPlansRequest as _handleAdminPlans,
   handleAdminSystemRequest as _handleAdminSystem,
   handlePublicSystemStatusRequest as _handlePublicStatus,
+  handleUserEntitlementsRequest as _handleUserEntitlements,
 } from './saasControls.mjs';
 
 export { DEFAULT_PLANS, DEFAULT_SYSTEM_SETTINGS };
@@ -165,8 +166,41 @@ export async function handleAdminSystemRequest(params: {
   return _handleAdminSystem(params as any) as Promise<{ status: number; body: Record<string, unknown> }>;
 }
 
+export interface UserEntitlementsResponse {
+  authenticated: boolean;
+  plan: {
+    tier: 'FREE' | 'PRO' | 'PRO_PLUS';
+    assignedTier: 'FREE' | 'PRO' | 'PRO_PLUS';
+    displayName: string;
+    expiresAt: string | null;
+    isExpired: boolean;
+    isAdmin: boolean;
+    billingProvider: string | null;
+    billingAsset: string | null;
+    accountStatus: string;
+  };
+  usage: {
+    portfolio: { used: number; limit: number | null };
+    watchlist: { used: number; limit: number | null };
+    ai: { used: number; limit: number; remaining: number; resetAt: string };
+  };
+  flags: {
+    maintenance_mode: boolean;
+    maintenance_message: string;
+    ai_copilot_enabled: boolean;
+    crypto_checkout_enabled: boolean;
+  };
+}
+
 export async function handlePublicSystemStatusRequest(params: {
   adminSupabase?: unknown;
 }): Promise<{ status: number; body: SystemSettingsState & { plans: PlanEntitlement[] } }> {
   return _handlePublicStatus(params as any) as Promise<{ status: number; body: SystemSettingsState & { plans: PlanEntitlement[] } }>;
+}
+
+export async function handleUserEntitlementsRequest(params: {
+  authClient?: unknown;
+  adminSupabase?: unknown;
+}): Promise<{ status: number; body: UserEntitlementsResponse }> {
+  return _handleUserEntitlements(params as any) as Promise<{ status: number; body: UserEntitlementsResponse }>;
 }

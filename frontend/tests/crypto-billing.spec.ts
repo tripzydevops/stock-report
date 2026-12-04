@@ -207,7 +207,40 @@ test.describe('Configurable Crypto Billing (/admin Billing & /billing checkout)'
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ rails: [activeRail], profile: currentProfile, invoices }),
+        body: JSON.stringify({ rails: [activeRail], cryptoCheckoutEnabled: true, profile: currentProfile, invoices }),
+      });
+    });
+
+    await page.route('**/api/me/entitlements**', async (route) => {
+      const isPro = currentProfile.plan_tier === 'PRO';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          authenticated: true,
+          plan: {
+            tier: currentProfile.plan_tier,
+            assignedTier: currentProfile.plan_tier,
+            displayName: isPro ? 'Pro' : 'Free',
+            expiresAt: currentProfile.plan_expires_at,
+            isExpired: false,
+            isAdmin: false,
+            billingProvider: currentProfile.billing_provider,
+            billingAsset: currentProfile.billing_asset,
+            accountStatus: 'ACTIVE',
+          },
+          usage: {
+            portfolio: { used: 5, limit: isPro ? 50 : 5 },
+            watchlist: { used: 4, limit: isPro ? 100 : 10 },
+            ai: { used: 10, limit: isPro ? 300 : 10, remaining: isPro ? 290 : 0, resetAt: '2027-01-01T00:00:00.000Z' },
+          },
+          flags: {
+            maintenance_mode: false,
+            maintenance_message: '',
+            ai_copilot_enabled: true,
+            crypto_checkout_enabled: true,
+          },
+        }),
       });
     });
 
@@ -278,6 +311,10 @@ test.describe('Configurable Crypto Billing (/admin Billing & /billing checkout)'
 
     await page.goto(`${baseUrl}/billing`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('billing-checkout-page')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('billing-usage-meters')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('usage-meter-portfolio')).toContainText('5 / 5');
+    await expect(page.getByTestId('usage-meter-ai')).toContainText('10 / 10');
+
     await page.getByTestId('billing-generate-invoice-btn').click();
 
     await expect(page.getByTestId('billing-transfer-details')).toBeVisible({ timeout: 15000 });
@@ -289,6 +326,8 @@ test.describe('Configurable Crypto Billing (/admin Billing & /billing checkout)'
     await page.getByTestId('billing-verify-payment-btn').click();
 
     await expect(page.getByTestId('billing-current-plan')).toHaveText('PRO', { timeout: 15000 });
+    await expect(page.getByTestId('usage-meter-portfolio')).toContainText('5 / 50', { timeout: 15000 });
+    await expect(page.getByTestId('usage-meter-ai')).toContainText('10 / 300');
     await context.close();
   });
 });
