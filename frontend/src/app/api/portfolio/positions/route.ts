@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
+import { getAuthenticatedSupabase, getServerSupabase, getAdminSupabase } from '@/lib/supabaseServer';
 import { handleDeletePosition } from '@/lib/portfolioRouteHandlers';
 import { validateSellPositionAvailability, mapSellRpcConflictError } from '@/lib/portfolioSellValidation';
+import { evaluateWriteAccessAndEntitlement } from '@/lib/saasControls';
 
 export const dynamic = 'force-dynamic';
 
@@ -268,6 +269,52 @@ export async function POST(request: NextRequest) {
       }
     }
 
+
+    const adminSupabase = getAdminSupabase();
+    if (adminSupabase) {
+      let checkResource: 'portfolio' | 'general_write' = 'general_write';
+      let openPosCount = 0;
+
+      if (resolvedSide === 'BUY') {
+        const { data: existingPos } = await adminSupabase
+          .from('portfolio_positions')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('asset_id', assetId)
+          .eq('is_open', true)
+          .maybeSingle();
+
+        if (!existingPos) {
+          checkResource = 'portfolio';
+          const { count } = await adminSupabase
+            .from('portfolio_positions')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', user.id)
+            .eq('is_open', true);
+          openPosCount = count || 0;
+        }
+      }
+
+      const ent = await evaluateWriteAccessAndEntitlement({
+        authClient: authSupabase,
+        adminSupabase,
+        resource: checkResource,
+        currentCount: openPosCount,
+      });
+
+      if (!ent.allowed) {
+        return NextResponse.json(
+          {
+            error: ent.error || 'Action blocked by plan entitlement or maintenance mode.',
+            code: ent.code,
+            limit: ent.limit,
+            currentCount: ent.currentCount,
+            planTier: ent.planTier,
+          },
+          { status: ent.status || 403 }
+        );
+      }
+    }
 
     const executionDateStr = entryDate || orderDate || new Date().toISOString().slice(0, 10);
     const executionIso = executionDateStr

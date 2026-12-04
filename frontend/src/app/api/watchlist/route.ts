@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
+import { getAuthenticatedSupabase, getServerSupabase, getAdminSupabase } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote } from '@/lib/tradingViewScanner';
+import { evaluateWriteAccessAndEntitlement } from '@/lib/saasControls';
 
 export const dynamic = 'force-dynamic';
 
@@ -486,6 +487,38 @@ export async function POST(request: NextRequest) {
       .eq('user_id', user.id)
       .eq('asset_id', assetId)
       .maybeSingle();
+
+    const adminSupabase = getAdminSupabase();
+    if (adminSupabase) {
+      let currentWatchCount = 0;
+      if (!existing) {
+        const { count } = await adminSupabase
+          .from('watchlist_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id);
+        currentWatchCount = count || 0;
+      }
+
+      const ent = await evaluateWriteAccessAndEntitlement({
+        authClient: authSupabase,
+        adminSupabase,
+        resource: existing ? 'general_write' : 'watchlist',
+        currentCount: currentWatchCount,
+      });
+
+      if (!ent.allowed) {
+        return NextResponse.json(
+          {
+            error: ent.error || 'Watchlist limit reached or maintenance mode active.',
+            code: ent.code,
+            limit: ent.limit,
+            currentCount: ent.currentCount,
+            planTier: ent.planTier,
+          },
+          { status: ent.status || 403 }
+        );
+      }
+    }
 
     let resultData;
     if (existing) {

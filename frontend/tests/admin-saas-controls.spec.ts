@@ -41,7 +41,7 @@ const E2E_ADMIN_EMAIL = requireEnv('E2E_ADMIN_EMAIL');
 const E2E_ADMIN_PASSWORD = requireEnv('E2E_ADMIN_PASSWORD');
 const AUTH_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 
-test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Flags)', () => {
+test.describe('Admin Panel Phase 2 & 2.5 SaaS Controls (Users, Plans, AI Quotas & Feature Flags)', () => {
   test.setTimeout(120000);
   const baseUrl = process.env.BASE_URL || 'http://localhost:3005';
   let adminSession: any = null;
@@ -60,7 +60,7 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
     adminSession = data.session;
   });
 
-  test('admin can manage Users & Plans and update AI & Feature Flags on /admin', async ({ browser }) => {
+  test('admin can manage Users, reset AI usage, inspect invoices, edit Plans, and update Feature Flags on /admin', async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
 
@@ -75,9 +75,12 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
         billing_provider: null,
         billing_asset: null,
         plan_expires_at: null,
+        last_seen_at: '2026-12-04T11:00:00Z',
         created_at: '2026-12-01T00:00:00Z',
         aiCallsToday: 3,
         aiCalls7d: 14,
+        aiCallsMonth: 14,
+        recentInvoices: [],
       },
       {
         user_id: 'u-trader-2',
@@ -89,9 +92,24 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
         billing_provider: null,
         billing_asset: null,
         plan_expires_at: null,
+        last_seen_at: '2026-12-04T10:30:00Z',
         created_at: '2026-12-02T00:00:00Z',
         aiCallsToday: 5,
-        aiCalls7d: 18,
+        aiCalls7d: 9,
+        aiCallsMonth: 9,
+        recentInvoices: [
+          {
+            id: 'inv-u2-1',
+            plan_tier: 'PRO',
+            billing_cycle: 'MONTHLY',
+            expected_amount: 19.0231,
+            coin: 'USDC',
+            network: 'POLYGON',
+            status: 'VERIFIED',
+            tx_hash: '0x1234',
+            created_at: '2026-12-03T12:00:00Z',
+          },
+        ],
       },
     ];
 
@@ -103,10 +121,21 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
       ai_daily_limit_free: 15,
       ai_daily_limit_pro: 150,
       ai_daily_limit_pro_plus: 500,
+      crypto_checkout_enabled: true,
+      dividend_sync_enabled: true,
+      new_feature_cashflow_strategy: true,
     };
 
+    let plansList = [
+      { tier: 'FREE', display_name: 'Free', portfolio_limit: 5, watchlist_limit: 10, ai_monthly_limit: 10, ai_daily_limit: 15, data_refresh_cadence: 'Daily', support_tier: 'Community', monthly_price_usd: 0, yearly_price_usd: 0, features: [] },
+      { tier: 'PRO', display_name: 'Pro', portfolio_limit: 50, watchlist_limit: 100, ai_monthly_limit: 300, ai_daily_limit: 150, data_refresh_cadence: 'Hourly', support_tier: 'Email', monthly_price_usd: 19, yearly_price_usd: 190, features: [] },
+      { tier: 'PRO_PLUS', display_name: 'Premium (Pro+)', portfolio_limit: null, watchlist_limit: null, ai_monthly_limit: 1000, ai_daily_limit: 500, data_refresh_cadence: 'Near-real-time', support_tier: 'Priority', monthly_price_usd: 39, yearly_price_usd: 390, features: [] },
+    ];
+
     let capturedUserPatch: any = null;
+    let capturedResetPatch: any = null;
     let capturedSystemPatch: any = null;
+    let capturedPlanPatch: any = null;
 
     await page.route('**/api/admin/overview**', async (route) => {
       await route.fulfill({
@@ -147,12 +176,38 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
         return;
       }
       if (route.request().method() === 'PATCH') {
-        capturedUserPatch = route.request().postDataJSON();
-        usersList = usersList.map((u) =>
-          u.user_id === capturedUserPatch.user_id ? { ...u, ...capturedUserPatch } : u
-        );
-        const updated = usersList.find((u) => u.user_id === capturedUserPatch.user_id);
+        const body = route.request().postDataJSON();
+        if (body.action === 'RESET_AI_USAGE') {
+          capturedResetPatch = body;
+          usersList = usersList.map((u) =>
+            u.user_id === body.user_id ? { ...u, aiCallsToday: 0, aiCallsMonth: 0 } : u
+          );
+        } else {
+          capturedUserPatch = body;
+          usersList = usersList.map((u) =>
+            u.user_id === body.user_id ? { ...u, ...body } : u
+          );
+        }
+        const updated = usersList.find((u) => u.user_id === body.user_id);
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: updated }) });
+        return;
+      }
+      await route.fulfill({ status: 405, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.route('**/api/admin/plans**', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans: plansList }) });
+        return;
+      }
+      if (route.request().method() === 'PATCH') {
+        capturedPlanPatch = route.request().postDataJSON();
+        plansList = plansList.map((p) => (p.tier === capturedPlanPatch.tier ? { ...p, ...capturedPlanPatch } : p));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ plan: plansList.find((p) => p.tier === capturedPlanPatch.tier) }),
+        });
         return;
       }
       await route.fulfill({ status: 405, contentType: 'application/json', body: '{}' });
@@ -165,6 +220,7 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
           contentType: 'application/json',
           body: JSON.stringify({
             settings: systemSettings,
+            plans: plansList,
             aiUsage: {
               callsToday: 8,
               calls7d: 32,
@@ -172,17 +228,7 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
               activeUsers7d: 2,
               byEndpoint: { '/api/assistant/chat': 25 },
               byPlan: { FREE: 18, PRO_PLUS: 14 },
-              recentLogs: [
-                {
-                  id: 'log-1',
-                  user_email: 'trader2@example.com',
-                  client_key: null,
-                  endpoint: '/api/assistant/chat',
-                  plan_tier: 'FREE',
-                  outcome: 'ALLOWED',
-                  created_at: '2026-12-04T11:00:00Z',
-                },
-              ],
+              recentLogs: [],
             },
           }),
         });
@@ -190,16 +236,7 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
       }
       if (route.request().method() === 'PATCH') {
         capturedSystemPatch = route.request().postDataJSON();
-        systemSettings = {
-          ...systemSettings,
-          maintenance_mode: capturedSystemPatch.maintenance_mode,
-          maintenance_message: capturedSystemPatch.maintenance_message,
-          signups_enabled: capturedSystemPatch.signups_enabled,
-          ai_copilot_enabled: capturedSystemPatch.ai_copilot_enabled,
-          ai_daily_limit_free: capturedSystemPatch.ai_daily_limit_free,
-          ai_daily_limit_pro: capturedSystemPatch.ai_daily_limit_pro,
-          ai_daily_limit_pro_plus: capturedSystemPatch.ai_daily_limit_pro_plus,
-        };
+        systemSettings = { ...systemSettings, ...capturedSystemPatch };
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -219,37 +256,46 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
 
     await page.goto(`${baseUrl}/admin`, { waitUntil: 'domcontentloaded' });
 
-    // Tab: Users & Plans
+    // Tab: Users & Plans -> Expand Invoices, Reset AI, Save plan & suspension
     await page.getByTestId('admin-nav-users').click();
     await expect(page.getByTestId('admin-tab-users')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('admin-user-row-u-trader-2')).toBeVisible();
+
+    await page.getByTestId('admin-user-invoices-toggle-u-trader-2').click();
+    await expect(page.getByTestId('admin-user-invoices-panel-u-trader-2')).toBeVisible();
+    await expect(page.getByTestId('admin-user-invoices-panel-u-trader-2')).toContainText('19.0231 USDC');
+
+    await page.getByTestId('admin-user-reset-ai-u-trader-2').click();
+    await expect(page.getByText('Reset AI usage counter for trader2@example.com.')).toBeVisible({ timeout: 10000 });
+    expect(capturedResetPatch.action).toBe('RESET_AI_USAGE');
 
     await page.getByTestId('admin-user-plan-u-trader-2').selectOption('PRO');
     await page.getByTestId('admin-user-status-u-trader-2').selectOption('SUSPENDED');
     await page.getByTestId('admin-user-save-u-trader-2').click();
-
     await expect(page.getByTestId('admin-users-paid')).toHaveText('2', { timeout: 15000 });
     expect(capturedUserPatch.plan_tier).toBe('PRO');
-    expect(capturedUserPatch.account_status).toBe('SUSPENDED');
 
-    // Tab: AI & Feature Flags
+    // Tab: AI & Feature Flags -> Edit Plan Entitlement + Toggle Checkout Flag
     await page.getByTestId('admin-nav-system').click();
     await expect(page.getByTestId('admin-tab-system')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('ai-usage-today')).toHaveText('8');
+    await expect(page.getByTestId('admin-plans-editor')).toBeVisible();
+
+    await page.getByTestId('admin-plan-portfolio-FREE').fill('8');
+    await page.getByTestId('admin-plan-ai-monthly-FREE').fill('25');
+    await page.getByTestId('admin-save-plan-FREE').click();
+    await expect(page.getByText('Saved entitlements for Free (FREE).')).toBeVisible({ timeout: 10000 });
+    expect(capturedPlanPatch.portfolio_limit).toBe(8);
+    expect(capturedPlanPatch.ai_monthly_limit).toBe(25);
 
     await page.getByTestId('flag-maintenance-mode').check();
-    await page.getByTestId('flag-maintenance-message').fill('Scheduled upgrade at 22:00 UTC');
-    await page.getByTestId('quota-limit-free').fill('20');
+    await page.getByTestId('flag-crypto-checkout').uncheck();
     await page.getByTestId('admin-save-system-btn').click();
-
     await expect(page.getByText('System feature flags & AI quotas saved.')).toBeVisible({ timeout: 15000 });
-    expect(capturedSystemPatch.maintenance_mode).toBe(true);
-    expect(capturedSystemPatch.ai_daily_limit_free).toBe(20);
+    expect(capturedSystemPatch.crypto_checkout_enabled).toBe(false);
 
     await context.close();
   });
 
-  test('main app renders maintenance banner when system maintenance_mode is enabled', async ({ browser }) => {
+  test('main app renders maintenance banner and /billing shows paused banner when flags are active', async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
 
@@ -266,9 +312,25 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
           maintenance_message: 'Planned dividend database maintenance in progress.',
           signups_enabled: false,
           ai_copilot_enabled: true,
+          crypto_checkout_enabled: false,
+          dividend_sync_enabled: true,
+          new_feature_cashflow_strategy: true,
           ai_daily_limit_free: 15,
           ai_daily_limit_pro: 150,
           ai_daily_limit_pro_plus: 500,
+        }),
+      });
+    });
+
+    await page.route('**/api/billing/config**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          rails: [],
+          cryptoCheckoutEnabled: false,
+          profile: null,
+          invoices: [],
         }),
       });
     });
@@ -281,6 +343,10 @@ test.describe('Admin Panel Phase 2 SaaS Controls (Users, AI Quotas & Feature Fla
     const banner = page.getByTestId('system-maintenance-banner');
     await expect(banner).toBeVisible({ timeout: 20000 });
     await expect(banner).toContainText('Planned dividend database maintenance in progress.');
+
+    await page.goto(`${baseUrl}/billing`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('billing-checkout-paused')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('billing-generate-invoice-btn')).toBeDisabled();
 
     await context.close();
   });

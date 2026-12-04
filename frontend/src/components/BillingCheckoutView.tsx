@@ -40,6 +40,8 @@ export default function BillingCheckoutView() {
   const isTr = language === 'tr';
 
   const [rails, setRails] = useState<CryptoPaymentRail[]>([]);
+  const [plansCatalog, setPlansCatalog] = useState(PLAN_CATALOG);
+  const [cryptoCheckoutEnabled, setCryptoCheckoutEnabled] = useState(true);
   const [selectedRailId, setSelectedRailId] = useState<string>('');
   const [selectedPlan, setSelectedPlan] = useState<'PRO' | 'PRO_PLUS'>('PRO');
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
@@ -81,6 +83,10 @@ export default function BillingCheckoutView() {
       }
       const nextRails: CryptoPaymentRail[] = Array.isArray(data.rails) ? data.rails : [];
       setRails(nextRails);
+      if (data.plans?.PRO && data.plans?.PRO_PLUS) {
+        setPlansCatalog(data.plans);
+      }
+      setCryptoCheckoutEnabled(data.cryptoCheckoutEnabled !== false);
       setSelectedRailId((prev) => {
         if (prev && nextRails.some((r) => r.id === prev)) return prev;
         const def = nextRails.find((r) => r.is_default) || nextRails[0];
@@ -199,7 +205,7 @@ export default function BillingCheckoutView() {
     }
   };
 
-  const planObj = PLAN_CATALOG[selectedPlan];
+  const planObj = plansCatalog[selectedPlan];
   const previewPrice = billingCycle === 'YEARLY' ? planObj.yearlyUsd : planObj.monthlyUsd;
 
   return (
@@ -303,7 +309,7 @@ export default function BillingCheckoutView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(['PRO', 'PRO_PLUS'] as const).map((tierKey) => {
-                const plan = PLAN_CATALOG[tierKey];
+                const plan = plansCatalog[tierKey];
                 const price = billingCycle === 'YEARLY' ? plan.yearlyUsd : plan.monthlyUsd;
                 const active = selectedPlan === tierKey;
                 return (
@@ -377,9 +383,21 @@ export default function BillingCheckoutView() {
               )}
             </div>
 
+            {!cryptoCheckoutEnabled && (
+              <div
+                data-testid="billing-checkout-paused"
+                className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3.5 py-2.5 text-xs text-amber-200 flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Crypto checkout is temporarily paused by administrator. Existing verified plans remain active.
+                </span>
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={!user || isDemoMode || !selectedRail || creatingInvoice}
+              disabled={!user || isDemoMode || !selectedRail || creatingInvoice || !cryptoCheckoutEnabled}
               data-testid="billing-generate-invoice-btn"
               onClick={handleGenerateInvoice}
               className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"

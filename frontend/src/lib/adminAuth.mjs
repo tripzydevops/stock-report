@@ -133,10 +133,16 @@ export async function recordAdminAuditLog(
     beforeState = null,
     afterState = null,
     reason = null,
+    requestId = null,
   } = {}
 ) {
   if (!adminSupabase || typeof adminSupabase.from !== 'function') {
     return { recorded: false, error: 'Database client unavailable.' };
+  }
+
+  let resolvedRequestId = requestId ? String(requestId).slice(0, 80) : null;
+  if (!resolvedRequestId && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    resolvedRequestId = crypto.randomUUID();
   }
 
   try {
@@ -150,6 +156,7 @@ export async function recordAdminAuditLog(
       before_state: beforeState ?? null,
       after_state: afterState ?? null,
       reason: reason ? String(reason).slice(0, 500) : null,
+      request_id: resolvedRequestId,
     };
 
     const { data, error } = await adminSupabase

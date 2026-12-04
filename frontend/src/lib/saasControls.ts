@@ -1,12 +1,31 @@
 import {
+  DEFAULT_PLANS,
   DEFAULT_SYSTEM_SETTINGS,
   evaluateAiAccessAndRecordUsage as _evaluateAiAccess,
+  evaluateWriteAccessAndEntitlement as _evaluateWriteAccess,
+  loadSystemSettingsSafe as _loadSystemSettingsSafe,
+  loadPlansSafe as _loadPlansSafe,
   handleAdminUsersRequest as _handleAdminUsers,
+  handleAdminPlansRequest as _handleAdminPlans,
   handleAdminSystemRequest as _handleAdminSystem,
   handlePublicSystemStatusRequest as _handlePublicStatus,
 } from './saasControls.mjs';
 
-export { DEFAULT_SYSTEM_SETTINGS };
+export { DEFAULT_PLANS, DEFAULT_SYSTEM_SETTINGS };
+
+export interface PlanEntitlement {
+  tier: 'FREE' | 'PRO' | 'PRO_PLUS';
+  display_name: string;
+  portfolio_limit: number | null;
+  watchlist_limit: number | null;
+  ai_monthly_limit: number;
+  ai_daily_limit: number;
+  data_refresh_cadence: string;
+  support_tier: string;
+  monthly_price_usd: number;
+  yearly_price_usd: number;
+  features: string[];
+}
 
 export interface SystemSettingsState {
   maintenance_mode: boolean;
@@ -16,6 +35,21 @@ export interface SystemSettingsState {
   ai_daily_limit_free: number;
   ai_daily_limit_pro: number;
   ai_daily_limit_pro_plus: number;
+  crypto_checkout_enabled: boolean;
+  dividend_sync_enabled: boolean;
+  new_feature_cashflow_strategy: boolean;
+}
+
+export interface AdminUserInvoiceSummary {
+  id: string;
+  plan_tier: string;
+  billing_cycle: string;
+  expected_amount: number;
+  coin: string;
+  network: string;
+  status: string;
+  tx_hash: string | null;
+  created_at: string;
 }
 
 export interface AdminUserItem {
@@ -28,9 +62,13 @@ export interface AdminUserItem {
   billing_provider: string | null;
   billing_asset: string | null;
   plan_expires_at: string | null;
+  ai_usage_reset_at?: string | null;
+  last_seen_at?: string | null;
   created_at: string;
   aiCallsToday: number;
   aiCalls7d: number;
+  aiCallsMonth?: number;
+  recentInvoices?: AdminUserInvoiceSummary[];
 }
 
 export interface AiAccessResult {
@@ -40,8 +78,30 @@ export interface AiAccessResult {
   error?: string;
   usedToday: number;
   dailyLimit: number;
+  usedThisPeriod: number;
+  monthlyLimit: number;
+  remaining: number;
+  resetAt: string;
   planTier: string;
   bypassed?: boolean;
+}
+
+export interface WriteEntitlementResult {
+  allowed: boolean;
+  status?: number;
+  code?: string;
+  error?: string;
+  planTier: string;
+  limit?: number | null;
+  currentCount?: number;
+}
+
+export async function loadSystemSettingsSafe(adminSupabase?: unknown): Promise<SystemSettingsState> {
+  return _loadSystemSettingsSafe(adminSupabase as any) as Promise<SystemSettingsState>;
+}
+
+export async function loadPlansSafe(adminSupabase?: unknown): Promise<Record<'FREE' | 'PRO' | 'PRO_PLUS', PlanEntitlement>> {
+  return _loadPlansSafe(adminSupabase as any) as Promise<Record<'FREE' | 'PRO' | 'PRO_PLUS', PlanEntitlement>>;
 }
 
 export async function evaluateAiAccessAndRecordUsage(params: {
@@ -53,6 +113,15 @@ export async function evaluateAiAccessAndRecordUsage(params: {
   return _evaluateAiAccess(params as any) as Promise<AiAccessResult>;
 }
 
+export async function evaluateWriteAccessAndEntitlement(params: {
+  authClient?: unknown;
+  adminSupabase?: unknown;
+  resource?: 'portfolio' | 'watchlist' | 'general_write';
+  currentCount?: number;
+}): Promise<WriteEntitlementResult> {
+  return _evaluateWriteAccess(params as any) as Promise<WriteEntitlementResult>;
+}
+
 export async function handleAdminUsersRequest(params: {
   method: 'GET' | 'PATCH';
   authClient: unknown;
@@ -61,6 +130,15 @@ export async function handleAdminUsersRequest(params: {
   body?: unknown;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   return _handleAdminUsers(params as any) as Promise<{ status: number; body: Record<string, unknown> }>;
+}
+
+export async function handleAdminPlansRequest(params: {
+  method: 'GET' | 'PATCH';
+  authClient: unknown;
+  adminSupabase: unknown;
+  body?: unknown;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  return _handleAdminPlans(params as any) as Promise<{ status: number; body: Record<string, unknown> }>;
 }
 
 export async function handleAdminSystemRequest(params: {
@@ -74,6 +152,6 @@ export async function handleAdminSystemRequest(params: {
 
 export async function handlePublicSystemStatusRequest(params: {
   adminSupabase?: unknown;
-}): Promise<{ status: number; body: SystemSettingsState }> {
-  return _handlePublicStatus(params as any) as Promise<{ status: number; body: SystemSettingsState }>;
+}): Promise<{ status: number; body: SystemSettingsState & { plans: PlanEntitlement[] } }> {
+  return _handlePublicStatus(params as any) as Promise<{ status: number; body: SystemSettingsState & { plans: PlanEntitlement[] } }>;
 }

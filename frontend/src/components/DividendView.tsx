@@ -190,6 +190,22 @@ export default function DividendView({
     return fetchSyncStatus();
   }, [fetchSyncStatus]);
   const [scope, setScope] = useState<'ALL_MARKET' | 'PORTFOLIO_ONLY'>('ALL_MARKET');
+  const [cashflowStrategyEnabled, setCashflowStrategyEnabled] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/system/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && data.new_feature_cashflow_strategy === false) {
+          setCashflowStrategyEnabled(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframePreset>('ALL');
   const [onlyConfirmed, setOnlyConfirmed] = useState<boolean>(false);
@@ -1721,14 +1737,20 @@ export default function DividendView({
 
       {/* VIEW 5: CASH-FLOW DIVIDEND STRATEGY V1 */}
       {viewMode === 'strategy' && (
-        <DividendStrategyV1
-          portfolioAssets={dividendAssets}
-          marketCandidates={allMarketDividends || effectiveAssets}
-          usdTryRate={usdTryRate}
-          currencyMode={currencyMode}
-          onImportCandidate={onImportCandidate}
-          onSelectTicker={onSelectTicker}
-        />
+        cashflowStrategyEnabled ? (
+          <DividendStrategyV1
+            portfolioAssets={dividendAssets}
+            marketCandidates={allMarketDividends || effectiveAssets}
+            usdTryRate={usdTryRate}
+            currencyMode={currencyMode}
+            onImportCandidate={onImportCandidate}
+            onSelectTicker={onSelectTicker}
+          />
+        ) : (
+          <div className="rounded-xl bg-[#0F1624] border border-amber-500/30 p-6 text-center text-xs text-amber-200">
+            Dividend Cash-Flow Strategy v1.1 is temporarily paused by administrator.
+          </div>
+        )
       )}
 
       {/* Arbitrage & Tax Avoidance Backtest Modal */}

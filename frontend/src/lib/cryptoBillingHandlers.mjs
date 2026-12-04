@@ -5,6 +5,7 @@
  */
 
 import { resolveAdminActor, recordAdminAuditLog } from './adminAuth.mjs';
+import { loadSystemSettingsSafe, loadPlansSafe } from './saasControls.mjs';
 import {
   PLAN_CATALOG,
   CRYPTO_RAIL_PRESETS,
@@ -508,18 +509,42 @@ export async function handlePublicBillingConfigRequest({ authClient, adminSupaba
     return { status: 500, body: { error: 'Database client unavailable.' } };
   }
 
-  const { data: rawRails, error: railsErr } = await adminSupabase
-    .from('crypto_payment_rails')
-    .select('*')
-    .eq('is_active', true)
-    .order('is_default', { ascending: false })
-    .order('created_at', { ascending: true });
+  const [railsRes, settings, plansMap] = await Promise.all([
+    adminSupabase
+      .from('crypto_payment_rails')
+      .select('*')
+      .eq('is_active', true)
+      .order('is_default', { ascending: false })
+      .order('created_at', { ascending: true }),
+    loadSystemSettingsSafe(adminSupabase),
+    loadPlansSafe(adminSupabase),
+  ]);
 
-  if (railsErr) {
-    return { status: 500, body: { error: railsErr.message } };
+  if (railsRes.error) {
+    return { status: 500, body: { error: railsRes.error.message } };
   }
 
-  const rails = (rawRails || []).map(sanitizeRailForPublic);
+  const rails = (railsRes.data || []).map(sanitizeRailForPublic);
+  const dynamicPlans = {
+    PRO: {
+      ...PLAN_CATALOG.PRO,
+      label: plansMap.PRO?.display_name || PLAN_CATALOG.PRO.label,
+      monthlyUsd: Number(plansMap.PRO?.monthly_price_usd ?? PLAN_CATALOG.PRO.monthlyUsd),
+      yearlyUsd: Number(plansMap.PRO?.yearly_price_usd ?? PLAN_CATALOG.PRO.yearlyUsd),
+      features: Array.isArray(plansMap.PRO?.features) && plansMap.PRO.features.length > 0
+        ? plansMap.PRO.features
+        : PLAN_CATALOG.PRO.features,
+    },
+    PRO_PLUS: {
+      ...PLAN_CATALOG.PRO_PLUS,
+      label: plansMap.PRO_PLUS?.display_name || PLAN_CATALOG.PRO_PLUS.label,
+      monthlyUsd: Number(plansMap.PRO_PLUS?.monthly_price_usd ?? PLAN_CATALOG.PRO_PLUS.monthlyUsd),
+      yearlyUsd: Number(plansMap.PRO_PLUS?.yearly_price_usd ?? PLAN_CATALOG.PRO_PLUS.yearlyUsd),
+      features: Array.isArray(plansMap.PRO_PLUS?.features) && plansMap.PRO_PLUS.features.length > 0
+        ? plansMap.PRO_PLUS.features
+        : PLAN_CATALOG.PRO_PLUS.features,
+    },
+  };
 
   let user = null;
   if (authClient?.auth && typeof authClient.auth.getUser === 'function') {
@@ -555,7 +580,8 @@ export async function handlePublicBillingConfigRequest({ authClient, adminSupaba
     status: 200,
     body: {
       rails,
-      plans: PLAN_CATALOG,
+      plans: dynamicPlans,
+      cryptoCheckoutEnabled: settings.crypto_checkout_enabled !== false,
       profile,
       invoices,
     },
@@ -580,9 +606,31 @@ export async function handleUserCreateInvoiceRequest({ authClient, adminSupabase
     return { status: 500, body: { error: 'Database client unavailable.' } };
   }
 
+  const [settings, plansMap] = await Promise.all([
+    loadSystemSettingsSafe(adminSupabase),
+    loadPlansSafe(adminSupabase),
+  ]);
+
+  if (settings.crypto_checkout_enabled === false) {
+    return {
+      status: 503,
+      body: {
+        error: 'Crypto checkout is temporarily paused by administrator.',
+        code: 'CHECKOUT_DISABLED',
+      },
+    };
+  }
+
   const plan = getPlanDetails(body?.plan_tier, body?.billing_cycle || 'MONTHLY');
   if (!plan) {
     return { status: 400, body: { error: 'Invalid plan_tier or billing_cycle.' } };
+  }
+  const dbPlan = plansMap[plan.planTier];
+  if (dbPlan) {
+    plan.baseAmountUsd =
+      plan.billingCycle === 'YEARLY'
+        ? Number(dbPlan.yearly_price_usd ?? plan.baseAmountUsd)
+        : Number(dbPlan.monthly_price_usd ?? plan.baseAmountUsd);
   }
 
   const { data: activeRails, error: railsErr } = await adminSupabase

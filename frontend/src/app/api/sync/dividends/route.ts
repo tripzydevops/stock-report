@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { syncServerlessDividends } from '@/lib/serverlessDividendSync';
 import { verifyCronAuthorization, getAuthenticatedSupabase, getAdminSupabase } from '@/lib/supabaseServer';
 import { runSyncWithRetry } from '@/lib/dividendSyncRunner';
+import { loadSystemSettingsSafe } from '@/lib/saasControls';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // Allow sufficient serverless execution time for batch auditing
@@ -60,6 +61,20 @@ async function handleDividendSync(
         { error: 'Unauthorized: valid cron secret, admin session, or same-origin request required' },
         { status: 401 }
       );
+    }
+
+    if (serverSupabase && triggerSource !== 'admin_manual') {
+      const settings = await loadSystemSettingsSafe(serverSupabase);
+      if (settings.dividend_sync_enabled === false) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Scheduled dividend sync is paused via feature flag.',
+            code: 'SYNC_DISABLED',
+          },
+          { status: 503 }
+        );
+      }
     }
 
     const outcome = await runSyncWithRetry({

@@ -7,8 +7,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
+  Layers,
 } from 'lucide-react';
-import { DEFAULT_SYSTEM_SETTINGS, type SystemSettingsState } from '../lib/saasControls';
+import {
+  DEFAULT_PLANS,
+  DEFAULT_SYSTEM_SETTINGS,
+  type PlanEntitlement,
+  type SystemSettingsState,
+} from '../lib/saasControls';
 
 interface AdminSystemPanelProps {
   buildHeaders: (json?: boolean) => Record<string, string>;
@@ -37,6 +43,14 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
   const isTr = language === 'tr';
 
   const [settings, setSettings] = useState<SystemSettingsState>(DEFAULT_SYSTEM_SETTINGS);
+  const [plans, setPlans] = useState<PlanEntitlement[]>([
+    DEFAULT_PLANS.FREE as PlanEntitlement,
+    DEFAULT_PLANS.PRO as PlanEntitlement,
+    DEFAULT_PLANS.PRO_PLUS as PlanEntitlement,
+  ]);
+  const [savingPlanTier, setSavingPlanTier] = useState<string | null>(null);
+  const [planMessage, setPlanMessage] = useState<string | null>(null);
+
   const [reason, setReason] = useState('');
   const [aiUsage, setAiUsage] = useState<AiUsageSummary>({
     callsToday: 0,
@@ -57,14 +71,25 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/admin/system', { headers: buildHeaders() });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data?.error || `HTTP ${res.status}`);
+      const [sysRes, plansRes] = await Promise.all([
+        fetch('/api/admin/system', { headers: buildHeaders() }),
+        fetch('/api/admin/plans', { headers: buildHeaders() }),
+      ]);
+      const data = await sysRes.json();
+      if (!sysRes.ok) {
+        setErrorMsg(data?.error || `HTTP ${sysRes.status}`);
         return;
       }
       if (data.settings) setSettings(data.settings);
       if (data.aiUsage) setAiUsage(data.aiUsage);
+      if (Array.isArray(data.plans) && data.plans.length > 0) {
+        setPlans(data.plans);
+      } else if (plansRes.ok) {
+        const plansJson = await plansRes.json();
+        if (Array.isArray(plansJson?.plans) && plansJson.plans.length > 0) {
+          setPlans(plansJson.plans);
+        }
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed loading system settings');
     } finally {
@@ -107,6 +132,50 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
     }
   };
 
+  const handlePlanFieldChange = (
+    tier: PlanEntitlement['tier'],
+    field: keyof PlanEntitlement,
+    value: string | number | null
+  ) => {
+    setPlans((prev) =>
+      prev.map((p) => (p.tier === tier ? { ...p, [field]: value } : p))
+    );
+  };
+
+  const handleSavePlan = async (plan: PlanEntitlement) => {
+    if (savingPlanTier) return;
+    setSavingPlanTier(plan.tier);
+    setErrorMsg(null);
+    setPlanMessage(null);
+    try {
+      const res = await fetch('/api/admin/plans', {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          tier: plan.tier,
+          display_name: plan.display_name,
+          portfolio_limit: plan.portfolio_limit,
+          watchlist_limit: plan.watchlist_limit,
+          ai_monthly_limit: plan.ai_monthly_limit,
+          monthly_price_usd: plan.monthly_price_usd,
+          yearly_price_usd: plan.yearly_price_usd,
+          reason: `Updated entitlements for ${plan.tier}`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data?.error || `HTTP ${res.status}`);
+        return;
+      }
+      setPlanMessage(`Saved entitlements for ${plan.display_name} (${plan.tier}).`);
+      await fetchSystem();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed saving plan entitlements');
+    } finally {
+      setSavingPlanTier(null);
+    }
+  };
+
   return (
     <div data-testid="admin-tab-system" className="space-y-6">
       {/* Feature Flags & AI Quotas Form */}
@@ -126,7 +195,7 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Control site-wide maintenance banner, user registration, AI Copilot availability, and per-tier daily request caps.
+              Control maintenance write-lock, registrations, crypto checkout, dividend sync, cash-flow strategy, and daily AI caps.
             </p>
           </div>
           <button
@@ -156,7 +225,7 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
           <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
             <div>
               <div className="font-bold text-white">Maintenance Mode</div>
-              <div className="text-[11px] text-slate-400">Display banner across app</div>
+              <div className="text-[11px] text-slate-400">Banner + block non-admin writes</div>
             </div>
             <input
               type="checkbox"
@@ -172,7 +241,7 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
           <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
             <div>
               <div className="font-bold text-white">Allow New Signups</div>
-              <div className="text-[11px] text-slate-400">Enable Sign Up tab in AuthModal</div>
+              <div className="text-[11px] text-slate-400">Enable Sign Up in AuthModal</div>
             </div>
             <input
               type="checkbox"
@@ -188,7 +257,7 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
           <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
             <div>
               <div className="font-bold text-white">AI Copilot Enabled</div>
-              <div className="text-[11px] text-slate-400">Kill switch for non-admin AI calls</div>
+              <div className="text-[11px] text-slate-400">Global AI endpoints toggle</div>
             </div>
             <input
               type="checkbox"
@@ -196,6 +265,54 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
               checked={settings.ai_copilot_enabled}
               onChange={(e) =>
                 setSettings((p) => ({ ...p, ai_copilot_enabled: e.target.checked }))
+              }
+              className="w-4 h-4 cursor-pointer"
+            />
+          </label>
+
+          <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="font-bold text-white">Crypto Checkout</div>
+              <div className="text-[11px] text-slate-400">Allow new invoices on /billing</div>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="flag-crypto-checkout"
+              checked={settings.crypto_checkout_enabled}
+              onChange={(e) =>
+                setSettings((p) => ({ ...p, crypto_checkout_enabled: e.target.checked }))
+              }
+              className="w-4 h-4 cursor-pointer"
+            />
+          </label>
+
+          <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="font-bold text-white">Dividend Sync</div>
+              <div className="text-[11px] text-slate-400">Scheduled & cron scraper runs</div>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="flag-dividend-sync"
+              checked={settings.dividend_sync_enabled}
+              onChange={(e) =>
+                setSettings((p) => ({ ...p, dividend_sync_enabled: e.target.checked }))
+              }
+              className="w-4 h-4 cursor-pointer"
+            />
+          </label>
+
+          <label className="rounded-xl bg-[#0A0F1A] border border-[#1E293B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="font-bold text-white">Cash-Flow Strategy v1.1</div>
+              <div className="text-[11px] text-slate-400">Dividend Strategy Lab view</div>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="flag-cashflow-strategy"
+              checked={settings.new_feature_cashflow_strategy}
+              onChange={(e) =>
+                setSettings((p) => ({ ...p, new_feature_cashflow_strategy: e.target.checked }))
               }
               className="w-4 h-4 cursor-pointer"
             />
@@ -287,6 +404,143 @@ export default function AdminSystemPanel({ buildHeaders, language }: AdminSystem
           </button>
         </div>
       </form>
+
+      {/* Plan Entitlements & Pricing Editor (public.plans) */}
+      <div
+        data-testid="admin-plans-editor"
+        className="rounded-xl bg-[#0F1624] border border-[#1E293B] p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <Layers className="w-4 h-4 text-amber-400" />
+              <span>Plan Entitlements & Pricing (`public.plans`)</span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Single source of truth enforced by `/api/portfolio/positions`, `/api/watchlist`, AI quotas, and `/billing` pricing. Leave limit blank for Unlimited.
+            </p>
+          </div>
+        </div>
+
+        {planMessage && (
+          <div className="px-3.5 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-400 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{planMessage}</span>
+          </div>
+        )}
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#1E293B] text-slate-400 text-[11px]">
+              <tr>
+                <th className="p-2.5">Tier</th>
+                <th className="p-2.5">Display Name</th>
+                <th className="p-2.5">Portfolio Limit</th>
+                <th className="p-2.5">Watchlist Limit</th>
+                <th className="p-2.5">Monthly AI</th>
+                <th className="p-2.5">USD / Mo</th>
+                <th className="p-2.5">USD / Yr</th>
+                <th className="p-2.5 text-right">Save</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#1E293B]">
+              {plans.map((p) => (
+                <tr key={p.tier} data-testid={`admin-plan-row-${p.tier}`}>
+                  <td className="p-2.5 font-mono font-bold text-white">{p.tier}</td>
+                  <td className="p-2.5">
+                    <input
+                      type="text"
+                      value={p.display_name}
+                      onChange={(e) => handlePlanFieldChange(p.tier, 'display_name', e.target.value)}
+                      className="w-32 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-white"
+                    />
+                  </td>
+                  <td className="p-2.5">
+                    <input
+                      type="number"
+                      min={1}
+                      data-testid={`admin-plan-portfolio-${p.tier}`}
+                      value={p.portfolio_limit ?? ''}
+                      placeholder="Unlimited"
+                      onChange={(e) =>
+                        handlePlanFieldChange(
+                          p.tier,
+                          'portfolio_limit',
+                          e.target.value === '' ? null : Number(e.target.value)
+                        )
+                      }
+                      className="w-24 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-white font-mono"
+                    />
+                  </td>
+                  <td className="p-2.5">
+                    <input
+                      type="number"
+                      min={1}
+                      value={p.watchlist_limit ?? ''}
+                      placeholder="Unlimited"
+                      onChange={(e) =>
+                        handlePlanFieldChange(
+                          p.tier,
+                          'watchlist_limit',
+                          e.target.value === '' ? null : Number(e.target.value)
+                        )
+                      }
+                      className="w-24 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-white font-mono"
+                    />
+                  </td>
+                  <td className="p-2.5">
+                    <input
+                      type="number"
+                      min={0}
+                      data-testid={`admin-plan-ai-monthly-${p.tier}`}
+                      value={p.ai_monthly_limit}
+                      onChange={(e) =>
+                        handlePlanFieldChange(p.tier, 'ai_monthly_limit', Number(e.target.value || 0))
+                      }
+                      className="w-24 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-sky-300 font-mono"
+                    />
+                  </td>
+                  <td className="p-2.5">
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={p.monthly_price_usd}
+                      onChange={(e) =>
+                        handlePlanFieldChange(p.tier, 'monthly_price_usd', Number(e.target.value || 0))
+                      }
+                      className="w-20 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-emerald-300 font-mono"
+                    />
+                  </td>
+                  <td className="p-2.5">
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={p.yearly_price_usd}
+                      onChange={(e) =>
+                        handlePlanFieldChange(p.tier, 'yearly_price_usd', Number(e.target.value || 0))
+                      }
+                      className="w-20 px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-emerald-300 font-mono"
+                    />
+                  </td>
+                  <td className="p-2.5 text-right">
+                    <button
+                      type="button"
+                      disabled={savingPlanTier === p.tier}
+                      data-testid={`admin-save-plan-${p.tier}`}
+                      onClick={() => handleSavePlan(p)}
+                      className="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      {savingPlanTier === p.tier ? 'Saving...' : 'Save'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {/* AI Usage & Cost Telemetry */}
       <div className="rounded-xl bg-[#0F1624] border border-[#1E293B] p-5 space-y-4">

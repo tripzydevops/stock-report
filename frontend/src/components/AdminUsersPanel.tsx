@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
+  RotateCcw,
+  Receipt,
 } from 'lucide-react';
 import type { AdminUserItem } from '../lib/saasControls';
 
@@ -49,8 +51,10 @@ export default function AdminUsersPanel({
   });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [savedUserId, setSavedUserId] = useState<string | null>(null);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [expandedInvoicesUserId, setExpandedInvoicesUserId] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [planFilter, setPlanFilter] = useState<'ALL' | 'FREE' | 'PRO' | 'PRO_PLUS'>('ALL');
@@ -123,6 +127,7 @@ export default function AdminUsersPanel({
 
     setSavingUserId(user.user_id);
     setErrorMsg(null);
+    setStatusMsg(null);
     setSavedUserId(null);
     try {
       const res = await fetch('/api/admin/users', {
@@ -149,6 +154,35 @@ export default function AdminUsersPanel({
       if (onUsersUpdated) onUsersUpdated();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed saving user');
+    } finally {
+      setSavingUserId(null);
+    }
+  };
+
+  const handleResetAiUsage = async (user: AdminUserItem) => {
+    if (savingUserId) return;
+    setSavingUserId(user.user_id);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          user_id: user.user_id,
+          action: 'RESET_AI_USAGE',
+          reason: `Manual AI quota reset for ${user.email || user.user_id}`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data?.error || `HTTP ${res.status}`);
+        return;
+      }
+      setStatusMsg(`Reset AI usage counter for ${user.email || user.user_id}.`);
+      await fetchUsers();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed resetting AI usage');
     } finally {
       setSavingUserId(null);
     }
@@ -256,18 +290,25 @@ export default function AdminUsersPanel({
         </div>
       )}
 
+      {statusMsg && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-400 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{statusMsg}</span>
+        </div>
+      )}
+
       {/* Users Table */}
       <div className="rounded-xl bg-[#0F1624] border border-[#1E293B] overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[#1E293B] text-slate-400 text-[11px]">
             <tr>
-              <th className="p-3">Email / User</th>
+              <th className="p-3">User / Activity</th>
               <th className="p-3">Role</th>
               <th className="p-3">Plan Tier</th>
               <th className="p-3">Plan Expiry</th>
               <th className="p-3">Status</th>
-              <th className="p-3">AI Calls (Today / 7d)</th>
-              <th className="p-3 text-right">Action</th>
+              <th className="p-3">AI Calls (Mo / Today)</th>
+              <th className="p-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1E293B]">
@@ -292,122 +333,188 @@ export default function AdminUsersPanel({
                   plan_expires_at: u.plan_expires_at ? u.plan_expires_at.slice(0, 10) : '',
                   reason: '',
                 };
+                const recentInvoices = Array.isArray(u.recentInvoices) ? u.recentInvoices : [];
+                const isExpanded = expandedInvoicesUserId === u.user_id;
+
                 return (
-                  <tr
-                    key={u.user_id}
-                    data-testid={`admin-user-row-${u.user_id}`}
-                    className="hover:bg-[#162238]/30"
-                  >
-                    <td className="p-3">
-                      <div className="font-mono font-bold text-white">{u.email || u.user_id}</div>
-                      <div className="text-[10px] font-mono text-slate-400">
-                        {u.billing_provider
-                          ? `${u.billing_provider}${u.billing_asset ? ` · ${u.billing_asset}` : ''}`
-                          : 'No billing method'}
-                      </div>
-                    </td>
-                    <td className="p-3">
-                      <select
-                        data-testid={`admin-user-role-${u.user_id}`}
-                        value={draft.role}
-                        onChange={(e) =>
-                          setDrafts((p) => ({
-                            ...p,
-                            [u.user_id]: { ...draft, role: e.target.value as UserDraft['role'] },
-                          }))
-                        }
-                        className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs text-white font-mono"
-                      >
-                        <option value="USER">USER</option>
-                        <option value="SUPPORT">SUPPORT</option>
-                        <option value="DATA_ADMIN">DATA_ADMIN</option>
-                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                      </select>
-                    </td>
-                    <td className="p-3">
-                      <select
-                        data-testid={`admin-user-plan-${u.user_id}`}
-                        value={draft.plan_tier}
-                        onChange={(e) =>
-                          setDrafts((p) => ({
-                            ...p,
-                            [u.user_id]: {
-                              ...draft,
-                              plan_tier: e.target.value as UserDraft['plan_tier'],
-                            },
-                          }))
-                        }
-                        className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs text-emerald-300 font-mono"
-                      >
-                        <option value="FREE">FREE</option>
-                        <option value="PRO">PRO</option>
-                        <option value="PRO_PLUS">PRO_PLUS</option>
-                      </select>
-                    </td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="date"
-                          value={draft.plan_expires_at}
+                  <React.Fragment key={u.user_id}>
+                    <tr
+                      data-testid={`admin-user-row-${u.user_id}`}
+                      className="hover:bg-[#162238]/30"
+                    >
+                      <td className="p-3">
+                        <div className="font-mono font-bold text-white">{u.email || u.user_id}</div>
+                        <div className="text-[10px] font-mono text-slate-400">
+                          Joined {u.created_at ? u.created_at.slice(0, 10) : '—'}
+                          {u.last_seen_at ? ` · Seen ${u.last_seen_at.slice(0, 10)}` : ''}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {u.billing_provider
+                            ? `${u.billing_provider}${u.billing_asset ? ` · ${u.billing_asset}` : ''}`
+                            : 'No billing method'}
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <select
+                          data-testid={`admin-user-role-${u.user_id}`}
+                          value={draft.role}
                           onChange={(e) =>
                             setDrafts((p) => ({
                               ...p,
-                              [u.user_id]: { ...draft, plan_expires_at: e.target.value },
+                              [u.user_id]: { ...draft, role: e.target.value as UserDraft['role'] },
                             }))
                           }
-                          className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-[11px] font-mono text-slate-200"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => extendExpiry(u.user_id, 30)}
-                          className="px-1.5 py-1 rounded bg-[#162238] text-[10px] font-mono text-sky-300 hover:bg-sky-600 hover:text-white cursor-pointer"
-                          title="Add 30 days"
+                          className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs text-white font-mono"
                         >
-                          +30d
-                        </button>
-                      </div>
-                    </td>
-                    <td className="p-3">
-                      <select
-                        data-testid={`admin-user-status-${u.user_id}`}
-                        value={draft.account_status}
-                        onChange={(e) =>
-                          setDrafts((p) => ({
-                            ...p,
-                            [u.user_id]: {
-                              ...draft,
-                              account_status: e.target.value as UserDraft['account_status'],
-                            },
-                          }))
-                        }
-                        className={`px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs font-mono ${
-                          draft.account_status === 'SUSPENDED' ? 'text-rose-400' : 'text-emerald-400'
-                        }`}
-                      >
-                        <option value="ACTIVE">ACTIVE</option>
-                        <option value="SUSPENDED">SUSPENDED</option>
-                      </select>
-                    </td>
-                    <td className="p-3 font-mono text-[11px] text-slate-300">
-                      <span className="text-white font-bold">{u.aiCallsToday}</span> / {u.aiCalls7d}
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {savedUserId === u.user_id && (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        )}
-                        <button
-                          type="button"
-                          disabled={savingUserId === u.user_id}
-                          data-testid={`admin-user-save-${u.user_id}`}
-                          onClick={() => handleSaveUser(u)}
-                          className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
+                          <option value="USER">USER</option>
+                          <option value="SUPPORT">SUPPORT</option>
+                          <option value="DATA_ADMIN">DATA_ADMIN</option>
+                          <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                        </select>
+                      </td>
+                      <td className="p-3">
+                        <select
+                          data-testid={`admin-user-plan-${u.user_id}`}
+                          value={draft.plan_tier}
+                          onChange={(e) =>
+                            setDrafts((p) => ({
+                              ...p,
+                              [u.user_id]: {
+                                ...draft,
+                                plan_tier: e.target.value as UserDraft['plan_tier'],
+                              },
+                            }))
+                          }
+                          className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs text-emerald-300 font-mono"
                         >
-                          {savingUserId === u.user_id ? 'Saving...' : 'Save'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                          <option value="FREE">FREE</option>
+                          <option value="PRO">PRO</option>
+                          <option value="PRO_PLUS">PRO_PLUS</option>
+                        </select>
+                      </td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="date"
+                            value={draft.plan_expires_at}
+                            onChange={(e) =>
+                              setDrafts((p) => ({
+                                ...p,
+                                [u.user_id]: { ...draft, plan_expires_at: e.target.value },
+                              }))
+                            }
+                            className="px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-[11px] font-mono text-slate-200"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => extendExpiry(u.user_id, 30)}
+                            className="px-1.5 py-1 rounded bg-[#162238] text-[10px] font-mono text-sky-300 hover:bg-sky-600 hover:text-white cursor-pointer"
+                            title="Add 30 days"
+                          >
+                            +30d
+                          </button>
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <select
+                          data-testid={`admin-user-status-${u.user_id}`}
+                          value={draft.account_status}
+                          onChange={(e) =>
+                            setDrafts((p) => ({
+                              ...p,
+                              [u.user_id]: {
+                                ...draft,
+                                account_status: e.target.value as UserDraft['account_status'],
+                              },
+                            }))
+                          }
+                          className={`px-2 py-1 rounded bg-[#0A0F1A] border border-[#1E293B] text-xs font-mono ${
+                            draft.account_status === 'SUSPENDED' ? 'text-rose-400' : 'text-emerald-400'
+                          }`}
+                        >
+                          <option value="ACTIVE">ACTIVE</option>
+                          <option value="SUSPENDED">SUSPENDED</option>
+                        </select>
+                      </td>
+                      <td className="p-3 font-mono text-[11px] text-slate-300">
+                        <span className="text-white font-bold">{u.aiCallsMonth ?? u.aiCalls7d}</span> / {u.aiCallsToday}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {savedUserId === u.user_id && (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          )}
+                          <button
+                            type="button"
+                            disabled={savingUserId === u.user_id}
+                            data-testid={`admin-user-reset-ai-${u.user_id}`}
+                            onClick={() => handleResetAiUsage(u)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#162238] hover:bg-amber-600 text-amber-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+                            title="Reset AI monthly & daily usage counter"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reset AI</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`admin-user-invoices-toggle-${u.user_id}`}
+                            onClick={() =>
+                              setExpandedInvoicesUserId(isExpanded ? null : u.user_id)
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#162238] text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            <Receipt className="w-3 h-3" />
+                            <span>Invoices ({recentInvoices.length})</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingUserId === u.user_id}
+                            data-testid={`admin-user-save-${u.user_id}`}
+                            onClick={() => handleSaveUser(u)}
+                            className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            {savingUserId === u.user_id ? 'Saving...' : 'Save'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr data-testid={`admin-user-invoices-panel-${u.user_id}`} className="bg-[#0A0F1A]">
+                        <td colSpan={7} className="p-3">
+                          {recentInvoices.length === 0 ? (
+                            <div className="text-[11px] text-slate-400">
+                              No billing invoices recorded for {u.email || u.user_id}.
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="text-[11px] font-bold text-slate-300">
+                                Recent Crypto Invoices ({u.email || u.user_id})
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {recentInvoices.map((inv) => (
+                                  <div
+                                    key={inv.id}
+                                    className="rounded-lg bg-[#0F1624] border border-[#1E293B] px-3 py-2 text-[11px] font-mono flex items-center justify-between gap-2"
+                                  >
+                                    <div>
+                                      <span className="text-white font-bold">{inv.plan_tier}</span> ({inv.billing_cycle}) ·{' '}
+                                      <span className="text-emerald-300">
+                                        {inv.expected_amount} {inv.coin}
+                                      </span>{' '}
+                                      · {inv.network}
+                                    </div>
+                                    <span className="px-1.5 py-0.5 rounded bg-[#0A0F1A] border border-[#1E293B] text-[10px]">
+                                      {inv.status}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })
             )}

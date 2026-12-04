@@ -449,6 +449,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     ),
     billing_asset TEXT,
     plan_expires_at TIMESTAMPTZ,
+    ai_usage_reset_at TIMESTAMPTZ,
     last_seen_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -488,6 +489,7 @@ CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
     before_state JSONB,
     after_state JSONB,
     reason TEXT,
+    request_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -625,7 +627,10 @@ DO $$ BEGIN
                     'ai_copilot_enabled',
                     'ai_daily_limit_free',
                     'ai_daily_limit_pro',
-                    'ai_daily_limit_pro_plus'
+                    'ai_daily_limit_pro_plus',
+                    'crypto_checkout_enabled',
+                    'dividend_sync_enabled',
+                    'new_feature_cashflow_strategy'
                 )
             );
     END IF;
@@ -669,5 +674,38 @@ DO $$ BEGIN
             ON public.ai_usage_logs
             FOR SELECT
             USING (auth.uid() = user_id);
+    END IF;
+END $$;
+
+-- 24. plans table (Single Source of Truth for SaaS Entitlements & Pricing)
+CREATE TABLE IF NOT EXISTS public.plans (
+    tier TEXT PRIMARY KEY CHECK (tier IN ('FREE', 'PRO', 'PRO_PLUS')),
+    display_name TEXT NOT NULL,
+    portfolio_limit INTEGER,
+    watchlist_limit INTEGER,
+    ai_monthly_limit INTEGER NOT NULL,
+    ai_daily_limit INTEGER NOT NULL,
+    data_refresh_cadence TEXT NOT NULL,
+    support_tier TEXT NOT NULL,
+    monthly_price_usd NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    yearly_price_usd NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    features JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_by TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'plans'
+          AND policyname = 'Anyone can read plans'
+    ) THEN
+        CREATE POLICY "Anyone can read plans"
+            ON public.plans
+            FOR SELECT
+            USING (TRUE);
     END IF;
 END $$;
