@@ -524,5 +524,268 @@ test('ingestAuditedDividends flags gross === net unverified items for review wit
   }
 });
 
+test('all dividend provenance constants fit within asset_dividends.source VARCHAR(128) bound', async () => {
+  const {
+    KAP_SOURCES,
+    AUTHORITATIVE_CONFIRMED_SOURCES,
+    AUTHORITATIVE_UNCONFIRMED_SOURCES,
+    YAHOO_ESTIMATE_SOURCES,
+  } = await import('../dividendPrecedence.mjs');
+
+  const requiredLongSources = [
+    'TEMETTUHISSELERI_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+    'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+    'ISYATIRIM_CORPORATE_ACTIONS_GROSS_EQUALS_NET_REVIEW',
+    'TEMETTUHISSELERI_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+  ];
+
+  for (const required of requiredLongSources) {
+    assert.ok(
+      AUTHORITATIVE_UNCONFIRMED_SOURCES.has(required),
+      `Expected ${required} to be registered in AUTHORITATIVE_UNCONFIRMED_SOURCES`
+    );
+    assert.ok(
+      required.length > 50,
+      `Expected ${required} to exceed legacy 50-char limit (got ${required.length})`
+    );
+  }
+
+  const allSources = new Set([
+    ...KAP_SOURCES,
+    ...AUTHORITATIVE_CONFIRMED_SOURCES,
+    ...AUTHORITATIVE_UNCONFIRMED_SOURCES,
+    ...YAHOO_ESTIMATE_SOURCES,
+  ]);
+
+  for (const src of allSources) {
+    assert.ok(typeof src === 'string' && src.length > 0, `Invalid empty source constant: ${src}`);
+    assert.ok(
+      src.length <= 128,
+      `Source constant ${src} (${src.length} chars) exceeds asset_dividends.source VARCHAR(128) limit`
+    );
+  }
+});
+
+test('long provenance strings (>50 chars) persist without truncation or PostgreSQL 22001 length errors', async () => {
+  const store = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && url.pathname.endsWith('/asset_dividends')) {
+        const sym = url.searchParams.get('symbol')?.replace(/^eq\./, '');
+        const ex = url.searchParams.get('ex_date')?.replace(/^eq\./, '');
+        const matches = store.filter((r) => (!sym || r.symbol === sym) && (!ex || r.ex_date === ex));
+        const accept = req.headers['accept'] || '';
+        if (accept.includes('application/vnd.pgrst.object+json')) {
+          if (matches.length === 1) {
+            res.statusCode = 200;
+            res.end(JSON.stringify(matches[0]));
+          } else {
+            res.statusCode = 406;
+            res.end(JSON.stringify({ message: 'not found' }));
+          }
+          return;
+        }
+        res.statusCode = 200;
+        res.end(JSON.stringify(matches));
+        return;
+      }
+
+      if ((req.method === 'POST' || req.method === 'PATCH') && url.pathname.endsWith('/asset_dividends')) {
+        const incoming = JSON.parse(body || '{}');
+        const rows = Array.isArray(incoming) ? incoming : [incoming];
+        for (const r of rows) {
+          if (String(r.source || '').length > 128) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({
+              code: '22001',
+              message: 'value too long for type character varying(128)',
+            }));
+            return;
+          }
+        }
+        const idFilter = url.searchParams.get('id')?.replace(/^eq\./, '');
+        for (const r of rows) {
+          const idx = idFilter
+            ? store.findIndex((x) => x.id === idFilter)
+            : store.findIndex((x) => x.symbol === r.symbol && x.ex_date === r.ex_date);
+          if (idx >= 0) {
+            store[idx] = { ...store[idx], ...r };
+          } else {
+            store.push({ id: `row-${store.length + 1}`, ...r });
+          }
+        }
+        res.statusCode = req.method === 'PATCH' ? 200 : 201;
+        res.end(JSON.stringify(rows));
+        return;
+      }
+
+      res.statusCode = 200;
+      res.end('[]');
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const mockUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const mockDb = createClient(mockUrl, 'local-test-service-role-key');
+    const { ingestAuditedDividends } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
+    const { upsertDividendEvent } = await import('../dividendPersistence.ts');
+
+    const longSourceCases = [
+      {
+        record: {
+          symbol: 'TCELL',
+          exDate: '2026-12-09',
+          payDate: '2026-12-11',
+          hasDeclaredPayDate: false,
+          grossDps: null,
+          netDps: 3.4,
+          hasDeclaredNet: true,
+          source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+      },
+      {
+        record: {
+          symbol: 'SRVGY',
+          exDate: '2026-12-25',
+          payDate: '2026-12-29',
+          hasDeclaredPayDate: true,
+          grossDps: 0.0769,
+          netDps: 0.0769,
+          hasDeclaredNet: true,
+          source: 'FINTABLES_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+      },
+      {
+        record: {
+          symbol: 'AKSA',
+          exDate: '2026-12-15',
+          payDate: '2026-12-17',
+          hasDeclaredPayDate: true,
+          grossDps: 1.2,
+          netDps: 1.2,
+          hasDeclaredNet: true,
+          source: 'ISYATIRIM_CORPORATE_ACTIONS',
+        },
+        expectedSource: 'ISYATIRIM_CORPORATE_ACTIONS_GROSS_EQUALS_NET_REVIEW',
+      },
+      {
+        record: {
+          symbol: 'ENJSA',
+          exDate: '2026-12-18',
+          payDate: '2026-12-22',
+          hasDeclaredPayDate: true,
+          grossDps: 2.1,
+          netDps: 2.1,
+          hasDeclaredNet: true,
+          source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+      },
+      {
+        record: {
+          symbol: 'BIMAS',
+          exDate: '2026-12-16',
+          payDate: '2026-12-18',
+          hasDeclaredPayDate: false,
+          grossDps: 2.5,
+          netDps: 2.125,
+          hasDeclaredNet: true,
+          source: 'FINTABLES_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'FINTABLES_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+      },
+      {
+        record: {
+          symbol: 'GARAN',
+          exDate: '2026-12-19',
+          payDate: '2026-12-23',
+          hasDeclaredPayDate: false,
+          grossDps: 3.1,
+          netDps: null,
+          hasDeclaredNet: false,
+          source: 'FINTABLES_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_ONLY_UNCONFIRMED',
+      },
+      {
+        record: {
+          symbol: 'TUPRS',
+          exDate: '2026-12-20',
+          payDate: '2026-12-24',
+          hasDeclaredPayDate: false,
+          grossDps: 6.5,
+          netDps: null,
+          hasDeclaredNet: false,
+          source: 'ISYATIRIM_CORPORATE_ACTIONS',
+        },
+        expectedSource: 'ISYATIRIM_CORPORATE_ACTIONS_GROSS_ONLY_UNCONFIRMED',
+      },
+      {
+        record: {
+          symbol: 'EREGL',
+          exDate: '2026-12-21',
+          payDate: '2026-12-25',
+          hasDeclaredPayDate: false,
+          grossDps: 1.5,
+          netDps: null,
+          hasDeclaredNet: false,
+          source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR',
+        },
+        expectedSource: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_GROSS_ONLY_UNCONFIRMED',
+      },
+    ];
+
+    const summary = await ingestAuditedDividends(
+      longSourceCases.map((c) => c.record),
+      mockDb
+    );
+
+    assert.equal(summary.extracted, longSourceCases.length);
+    assert.equal(summary.failed, 0);
+    assert.equal(summary.upserted, longSourceCases.length);
+
+    for (const { record, expectedSource } of longSourceCases) {
+      const canonical = `${record.symbol}.IS`;
+      const saved = store.find((r) => r.symbol === canonical && r.ex_date === record.exDate);
+      assert.ok(saved, `Expected stored row for ${canonical}`);
+      assert.equal(
+        saved.source,
+        expectedSource,
+        `Source mismatch or truncation for ${canonical}: got ${saved.source}`
+      );
+      assert.ok(saved.source.length <= 128);
+    }
+
+    // Also verify centralized dividendPersistence.ts boundary with longest provenance string (58 chars)
+    const directPersist = await upsertDividendEvent(mockDb, {
+      symbol: 'THYAO.IS',
+      ex_date: '2026-12-28',
+      payment_date: '2026-12-30',
+      amount: 0,
+      net_amount: 1.95,
+      gross_amount: 1.95,
+      currency: 'TRY',
+      frequency: 'Annual',
+      is_confirmed: false,
+      source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+    });
+
+    assert.equal(directPersist.action, 'INSERT');
+    const thyao = store.find((r) => r.symbol === 'THYAO.IS');
+    assert.equal(thyao?.source, 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW');
+  } finally {
+    server.close();
+  }
+});
+
 
 

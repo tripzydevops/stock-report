@@ -401,13 +401,34 @@ DO $$ BEGIN
     END IF;
 END $$;
 
--- 17. asset_dividends review queue extensions (columns added via forward migrations)
--- ALTER TABLE public.asset_dividends
---   ADD COLUMN IF NOT EXISTS review_status TEXT CHECK (review_status IN ('PENDING', 'RESOLVED', 'IGNORED')),
---   ADD COLUMN IF NOT EXISTS review_reason TEXT,
---   ADD COLUMN IF NOT EXISTS reviewed_by TEXT,
---   ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
---   ADD COLUMN IF NOT EXISTS resolution_notes TEXT;
--- CREATE INDEX IF NOT EXISTS idx_asset_dividends_review_status
---   ON public.asset_dividends (review_status, ex_date DESC)
---   WHERE review_status IS NOT NULL;
+-- 17. asset_dividends table (Widened source VARCHAR(128) + review queue columns)
+CREATE TABLE IF NOT EXISTS public.asset_dividends (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    asset_id UUID NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    symbol VARCHAR(50) NOT NULL,
+    ex_date DATE NOT NULL,
+    payment_date DATE,
+    record_date DATE,
+    amount NUMERIC(18,6) NOT NULL,
+    net_amount NUMERIC(18,6),
+    gross_amount NUMERIC(18,6),
+    currency VARCHAR(10) NOT NULL,
+    frequency VARCHAR(20),
+    yield_pct NUMERIC(10,4),
+    payout_ratio NUMERIC(10,4),
+    is_confirmed BOOLEAN DEFAULT FALSE,
+    source VARCHAR(128),
+    review_status TEXT CHECK (review_status IN ('PENDING', 'RESOLVED', 'IGNORED')),
+    review_reason TEXT,
+    reviewed_by TEXT,
+    reviewed_at TIMESTAMPTZ,
+    resolution_notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (asset_id, ex_date),
+    UNIQUE (symbol, ex_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_dividends_review_status
+    ON public.asset_dividends (review_status, ex_date DESC)
+    WHERE review_status IS NOT NULL;
