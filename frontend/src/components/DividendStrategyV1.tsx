@@ -7,8 +7,13 @@ import {
   buildMonthlyCashFlowPlan,
   simulateDripCashFlow,
   rankIncomeGapCandidates,
+  buildPortfolioIncomeProfile,
+  evaluatePortfolioGuardrails,
+  buildReinvestmentRecommendations,
+  buildDecisionExport,
 } from '../lib/dividendCashFlowStrategy';
 import { DividendStatusBadge } from './DividendStatusBadge';
+import { Download, Copy, Check, ShieldAlert, TrendingUp, Layers } from 'lucide-react';
 
 interface DividendStrategyV1Props {
   portfolioAssets: DividendAsset[];
@@ -41,11 +46,85 @@ export default function DividendStrategyV1({
   const [monthlyContributionTRY, setMonthlyContributionTRY] = useState<number>(5000);
   const [reinvestDividends, setReinvestDividends] = useState<boolean>(true);
   const [dividendGrowthPct, setDividendGrowthPct] = useState<number>(6);
+  const [deployableCapitalTRY, setDeployableCapitalTRY] = useState<number>(25000);
+  const [minPositionTRY, setMinPositionTRY] = useState<number>(5000);
+  const [actionFilter, setActionFilter] = useState<'ALL' | 'ADD_NEW_POSITION' | 'ADD_TO_EXISTING'>('ALL');
+  const [evidenceFilter, setEvidenceFilter] = useState<'ALL' | 'CONFIRMED' | 'MODEL_ESTIMATE'>('ALL');
+  const [copiedJson, setCopiedJson] = useState<boolean>(false);
 
   const plan = useMemo(
     () => buildMonthlyCashFlowPlan(portfolioAssets, { usdTryRate }),
     [portfolioAssets, usdTryRate]
   );
+
+  const incomeProfile = useMemo(
+    () => buildPortfolioIncomeProfile(portfolioAssets, { usdTryRate }),
+    [portfolioAssets, usdTryRate]
+  );
+
+  const guardrails = useMemo(
+    () => evaluatePortfolioGuardrails(incomeProfile),
+    [incomeProfile]
+  );
+
+  const reinvestmentPlan = useMemo(
+    () =>
+      buildReinvestmentRecommendations({
+        portfolioAssets,
+        marketCandidates,
+        gapMonths: plan.gapMonths,
+        usdTryRate,
+        deployableCapitalTRY,
+        minPositionTRY,
+        limit: 8,
+      }),
+    [portfolioAssets, marketCandidates, plan.gapMonths, usdTryRate, deployableCapitalTRY, minPositionTRY]
+  );
+
+  const filteredRecommendations = useMemo(() => {
+    return reinvestmentPlan.recommendations.filter((rec) => {
+      if (actionFilter !== 'ALL' && rec.actionType !== actionFilter) return false;
+      if (evidenceFilter !== 'ALL' && rec.evidenceBasis !== evidenceFilter) return false;
+      return true;
+    });
+  }, [reinvestmentPlan.recommendations, actionFilter, evidenceFilter]);
+
+  const decisionExport = useMemo(
+    () =>
+      buildDecisionExport({
+        recommendations: reinvestmentPlan.recommendations,
+        incomeProfile,
+        currencyMode,
+        usdTryRate,
+      }),
+    [reinvestmentPlan.recommendations, incomeProfile, currencyMode, usdTryRate]
+  );
+
+  const handleDownloadCsv = () => {
+    if (typeof window === 'undefined') return;
+    const blob = new Blob([decisionExport.csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dividend-strategy-plan.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(decisionExport.jsonText);
+      }
+      setCopiedJson(true);
+      setTimeout(() => setCopiedJson(false), 2000);
+    } catch {
+      setCopiedJson(true);
+      setTimeout(() => setCopiedJson(false), 2000);
+    }
+  };
 
   const portfolioValueTRY = useMemo(() => {
     return (portfolioAssets || []).reduce((sum, a) => {
@@ -179,6 +258,91 @@ export default function DividendStrategyV1({
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             {isTr ? 'Net doğrulanana kadar ₺0 kredili' : 'Credited ₺0 until net verified'}
           </div>
+        </div>
+      </div>
+
+      {/* Strategy v1.1: Portfolio Income Profile, Yield on Cost & Lowest-Risk Next Addition */}
+      <div
+        data-testid="strategy-v1-1-income-profile"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-3.5"
+      >
+        <div className="rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+              {isTr ? 'Maliyete Göre Net Verim (YoC)' : 'Portfolio Yield on Cost (YoC)'}
+            </span>
+            <TrendingUp className="w-4 h-4 text-sky-400" />
+          </div>
+          <div
+            data-testid="strategy-yield-on-cost"
+            className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums"
+          >
+            %{incomeProfile.totalYieldOnCostPct.toFixed(2)}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+            {isTr ? 'Onaylı YoC' : 'Confirmed YoC'}: %{incomeProfile.confirmedYieldOnCostPct.toFixed(2)} ·{' '}
+            {isTr ? 'Aylık' : 'Mo'}: {fmtAmount(incomeProfile.confirmedMonthlyNetTRY)} / {fmtAmount(incomeProfile.estimatedMonthlyNetTRY)}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-purple-400">
+              {isTr ? 'En Yüksek İhraççı Payı' : 'Top Issuer Concentration'}
+            </span>
+            <Layers className="w-4 h-4 text-purple-400" />
+          </div>
+          <div
+            data-testid="strategy-top-issuer-concentration"
+            className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums"
+          >
+            %{incomeProfile.concentration.topIssuerSharePct.toFixed(1)}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {incomeProfile.concentration.byIssuer[0]
+              ? `${incomeProfile.concentration.byIssuer[0].symbol} · Top 3: %${incomeProfile.concentration.top3IssuerSharePct.toFixed(1)}`
+              : isTr
+              ? 'Temettü geliri bulunan varlık yok'
+              : 'No eligible dividend holdings'}
+          </div>
+        </div>
+
+        <div
+          data-testid="strategy-lowest-risk-pick"
+          className="rounded-xl bg-white dark:bg-[#0F1624] border border-emerald-500/30 p-4 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              {isTr ? 'En Düşük Riskli Sonraki Adım' : 'Lowest-Risk Next Addition'}
+            </span>
+            {reinvestmentPlan.lowestRiskNextAddition && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
+                {reinvestmentPlan.lowestRiskNextAddition.evidenceBasis}
+              </span>
+            )}
+          </div>
+          {reinvestmentPlan.lowestRiskNextAddition ? (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-lg font-black text-slate-900 dark:text-white">
+                  {reinvestmentPlan.lowestRiskNextAddition.symbol}
+                </span>
+                <span className="text-xs font-mono font-bold text-emerald-400">
+                  +{fmtAmount(reinvestmentPlan.lowestRiskNextAddition.expectedAnnualNetIncomeTRY)} / yr
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                {reinvestmentPlan.lowestRiskNextAddition.actionType === 'ADD_NEW_POSITION'
+                  ? 'ADD NEW'
+                  : 'ADD TO EXISTING'}{' '}
+                · {fmtAmount(reinvestmentPlan.lowestRiskNextAddition.estimatedCostTRY)} ({reinvestmentPlan.lowestRiskNextAddition.suggestedShares} sh)
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+              {isTr ? 'Uygun aday bulunamadı.' : 'No eligible verified candidate available.'}
+            </div>
+          )}
         </div>
       </div>
 
@@ -363,6 +527,359 @@ export default function DividendStrategyV1({
             <div className="text-lg font-bold text-emerald-500 font-mono tabular-nums mt-1">
               {fmtAmount(simulation.projectedMonthlyIncomeYear10)}
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Strategy v1.1: Risk & Concentration Guardrails + Reinvestment Recommendations + Decision Export */}
+      <div
+        data-testid="strategy-guardrails"
+        className="rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-4 sm:p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-amber-400" />
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+              {isTr ? 'Risk & Konsantrasyon Koruma Kalkanı' : 'Risk & Concentration Guardrails'}
+            </h4>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              guardrails.status === 'CRITICAL'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                : guardrails.status === 'WARNING'
+                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            }`}
+          >
+            {guardrails.status}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3 space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {isTr ? 'Para Birimi Dağılımı' : 'Currency Split'}
+            </div>
+            {(incomeProfile.concentration.byCurrency || []).map((c) => (
+              <div key={c.currency} className="flex items-center justify-between font-mono text-[11px]">
+                <span className="text-slate-800 dark:text-slate-200">{c.currency}</span>
+                <span className="text-slate-500 dark:text-slate-400">%{c.sharePct.toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3 space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {isTr ? 'Piyasa Dağılımı' : 'Market Split'}
+            </div>
+            {(incomeProfile.concentration.byMarket || []).map((m) => (
+              <div key={m.market} className="flex items-center justify-between font-mono text-[11px]">
+                <span className="text-slate-800 dark:text-slate-200">{m.market}</span>
+                <span className="text-slate-500 dark:text-slate-400">%{m.sharePct.toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3 space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {isTr ? 'En Büyük İhraççılar' : 'Top Issuers'}
+            </div>
+            {(incomeProfile.concentration.byIssuer || []).slice(0, 3).map((iss) => (
+              <div key={iss.symbol} className="flex items-center justify-between font-mono text-[11px]">
+                <span className="text-slate-800 dark:text-slate-200">{iss.symbol}</span>
+                <span className="text-slate-500 dark:text-slate-400">%{iss.sharePct.toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {guardrails.flags.length > 0 && (
+          <div className="space-y-1.5">
+            {guardrails.flags.map((flag, idx) => (
+              <div
+                key={`${flag.code}-${flag.key}-${idx}`}
+                data-testid="strategy-guardrail-alert"
+                className={`px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                  flag.severity === 'critical'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                }`}
+              >
+                <span className="font-mono font-bold text-[10px]">{flag.code}</span>
+                <span>{flag.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Strategy v1.1: Portfolio-Aware Reinvestment Recommendations */}
+      <div
+        data-testid="strategy-reinvestment-recs"
+        className="rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+              {isTr ? 'Risk-Düzeltilmiş Yeniden Yatırım Önerileri (v1.1)' : 'Risk-Adjusted Reinvestment Recommendations (v1.1)'}
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {isTr
+                ? 'Yeni pozisyon ile mevcut pozisyona ekleme ayrılır; yüksek verim tuzakları ve zayıf temettü karşılama cezalandırılır.'
+                : 'Distinguishes adding new positions vs adding to existing holdings with position sizing and risk guardrails.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+              <span>{isTr ? 'Sermaye (₺):' : 'Capital (₺):'}</span>
+              <input
+                type="number"
+                data-testid="strategy-capital-input"
+                min="500"
+                step="1000"
+                value={deployableCapitalTRY}
+                onChange={(e) => setDeployableCapitalTRY(Math.max(500, Number(e.target.value) || 500))}
+                className="w-24 px-2 py-1 rounded bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] font-mono text-slate-900 dark:text-white"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+              <span>{isTr ? 'Min Pozisyon (₺):' : 'Min Size (₺):'}</span>
+              <input
+                type="number"
+                data-testid="strategy-min-position-input"
+                min="100"
+                step="500"
+                value={minPositionTRY}
+                onChange={(e) => setMinPositionTRY(Math.max(100, Number(e.target.value) || 100))}
+                className="w-20 px-2 py-1 rounded bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] font-mono text-slate-900 dark:text-white"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {(['ALL', 'ADD_NEW_POSITION', 'ADD_TO_EXISTING'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActionFilter(tab)}
+              className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer ${
+                actionFilter === tab
+                  ? 'bg-sky-600 text-white border-sky-500'
+                  : 'bg-slate-50 dark:bg-[#0A0F1A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1E293B]'
+              }`}
+            >
+              {tab === 'ALL' ? 'All Actions' : tab === 'ADD_NEW_POSITION' ? 'Add New' : 'Add Existing'}
+            </button>
+          ))}
+          {(['ALL', 'CONFIRMED', 'MODEL_ESTIMATE'] as const).map((ev) => (
+            <button
+              key={ev}
+              type="button"
+              onClick={() => setEvidenceFilter(ev)}
+              className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer ${
+                evidenceFilter === ev
+                  ? 'bg-emerald-600 text-white border-emerald-500'
+                  : 'bg-slate-50 dark:bg-[#0A0F1A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1E293B]'
+              }`}
+            >
+              {ev === 'ALL' ? 'All Evidence' : ev === 'CONFIRMED' ? 'Confirmed Only' : 'Model Estimate'}
+            </button>
+          ))}
+        </div>
+
+        {filteredRecommendations.length === 0 ? (
+          <div className="text-xs text-slate-500 py-4 text-center">
+            {isTr ? 'Seçili filtrelere uygun öneri bulunamadı.' : 'No recommendations match the current filters.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredRecommendations.map((rec) => {
+              const cleanSym = rec.symbol.replace('.IS', '').toUpperCase();
+              const riskCls =
+                rec.risk.riskLevel === 'HIGH'
+                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                  : rec.risk.riskLevel === 'MEDIUM'
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                  : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+              return (
+                <div
+                  key={rec.symbol}
+                  data-testid={`rec-card-${cleanSym}`}
+                  className="rounded-xl bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-3.5 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTicker?.(rec.symbol)}
+                        className="text-sm font-black text-slate-900 dark:text-white hover:text-sky-400 cursor-pointer"
+                      >
+                        {rec.symbol}
+                      </button>
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[10px] font-bold">
+                        {rec.actionType === 'ADD_NEW_POSITION' ? 'ADD NEW' : 'ADD TO EXISTING'}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                          rec.evidenceBasis === 'CONFIRMED'
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                        }`}
+                      >
+                        {rec.evidenceBasis === 'CONFIRMED' ? 'CONFIRMED' : 'MODEL ESTIMATE'}
+                      </span>
+                    </div>
+                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${riskCls}`}>
+                      RISK: {rec.risk.riskLevel}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
+                    <div>
+                      <span className="text-[10px] block text-slate-400">{isTr ? 'Tahmini Maliyet' : 'Est. Cost'}</span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {fmtAmount(rec.estimatedCostTRY)} ({rec.suggestedShares} sh)
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] block text-slate-400">{isTr ? 'Yıllık Net Gelir' : '+Net Annual'}</span>
+                      <span className="font-bold text-emerald-400">
+                        +{fmtAmount(rec.expectedAnnualNetIncomeTRY)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] block text-slate-400">{isTr ? 'Ödeme Ayı' : 'Pay Month(s)'}</span>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">
+                        {rec.paymentMonths.join(', ') || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{rec.rationale}</div>
+
+                  {rec.risk.riskFlags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {rec.risk.riskFlags.map((rf, idx) => (
+                        <span
+                          key={`${rf.code}-${idx}`}
+                          className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-[#162238] text-[10px] font-mono text-slate-600 dark:text-slate-300"
+                        >
+                          {rf.code}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {onImportCandidate && (
+                    <div className="flex justify-end pt-1 border-t border-slate-200 dark:border-[#1E293B]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onImportCandidate({
+                            symbol: rec.symbol,
+                            name: rec.name,
+                            market: rec.market,
+                            shares: rec.suggestedShares,
+                            price: rec.currentPrice,
+                            isDividend: true,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                      >
+                        + {isTr ? `${rec.suggestedShares} Adet Ekle` : `Add ${rec.suggestedShares} Shares`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Strategy v1.1: Decision Export (Confirmed Actions vs Model Suggestions) */}
+      <div
+        data-testid="strategy-decision-export"
+        className="rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+              {isTr ? 'Karar Listesi & Dışa Aktarım' : 'Actionable Decision List & Export'}
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {isTr
+                ? 'Onaylı aksiyonlar ile model bazlı öneriler birbirinden ayrı olarak dışa aktarılır.'
+                : 'Confirmed actions and model-based suggestions are separated for execution clarity.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="strategy-export-csv-btn"
+              onClick={handleDownloadCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{isTr ? 'CSV İndir' : 'Export CSV'}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="strategy-copy-json-btn"
+              onClick={handleCopyJson}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#162238] border border-slate-200 dark:border-[#1E293B] text-slate-800 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+            >
+              {copiedJson ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedJson ? (isTr ? 'Kopyalandı' : 'Copied JSON') : (isTr ? 'JSON Kopyala' : 'Copy JSON')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div
+            data-testid="export-confirmed-actions"
+            className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-emerald-500/25 p-3 space-y-2"
+          >
+            <div className="text-xs font-bold text-emerald-400">
+              {isTr ? 'Onaylı Aksiyonlar' : 'Confirmed Actions'} ({decisionExport.confirmedActions.length})
+            </div>
+            {decisionExport.confirmedActions.length === 0 ? (
+              <div className="text-[11px] text-slate-500">
+                {isTr ? 'Onaylı aksiyon bulunmuyor.' : 'No confirmed actions available.'}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {decisionExport.confirmedActions.map((act) => (
+                  <div key={act.symbol} className="text-[11px] font-mono flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
+                    <span>{act.symbol} · {act.action} ({act.suggestedShares} sh)</span>
+                    <span className="text-emerald-400">+{fmtAmount(act.expectedAnnualNetIncomeTRY)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div
+            data-testid="export-model-suggestions"
+            className="rounded-lg bg-slate-50 dark:bg-[#0A0F1A] border border-amber-500/25 p-3 space-y-2"
+          >
+            <div className="text-xs font-bold text-amber-400">
+              {isTr ? 'Model Bazlı Öneriler' : 'Model-Based Suggestions'} ({decisionExport.modelSuggestions.length})
+            </div>
+            {decisionExport.modelSuggestions.length === 0 ? (
+              <div className="text-[11px] text-slate-500">
+                {isTr ? 'Model önerisi bulunmuyor.' : 'No model-based suggestions available.'}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {decisionExport.modelSuggestions.map((act) => (
+                  <div key={act.symbol} className="text-[11px] font-mono flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
+                    <span>{act.symbol} · {act.action} ({act.suggestedShares} sh)</span>
+                    <span className="text-amber-400">+{fmtAmount(act.expectedAnnualNetIncomeTRY)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

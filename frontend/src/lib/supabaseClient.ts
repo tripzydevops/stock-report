@@ -201,6 +201,7 @@ export interface DividendAsset {
   announcementId?: string;
   announcementUrl?: string;
   declaredAt?: string;
+  sector?: string | null;
 }
 
 export interface StrategyStat {
