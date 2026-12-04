@@ -165,6 +165,7 @@ export default function DividendView({
           setSyncHealth({
             healthStatus: data.healthStatus,
             sourceHealth: data.sourceHealth || undefined,
+            perSourceHealth: data.perSourceHealth || undefined,
             fintablesConsecutiveBlocks: Number(data.fintablesConsecutiveBlocks) || 0,
             fintablesRepeatedlyBlocked: Boolean(data.fintablesRepeatedlyBlocked),
             latestSourceTelemetry: data.latestSourceTelemetry || null,

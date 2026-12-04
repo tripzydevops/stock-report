@@ -157,6 +157,7 @@ export function evaluateDividendSyncHealth({
   return {
     healthStatus,
     sourceHealth: sourceSummary.sourceHealth,
+    perSourceHealth: sourceSummary.perSourceHealth || {},
     fintablesConsecutiveBlocks: sourceSummary.fintablesConsecutiveBlocks,
     fintablesRepeatedlyBlocked: sourceSummary.fintablesRepeatedlyBlocked,
     latestSourceTelemetry: sourceSummary.latestSourceTelemetry,

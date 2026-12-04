@@ -78,11 +78,11 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: node scripts/check_dividend_monitor.mjs
 
-      - name: Send Failure / Critical / Repeated-Block Alert
-        if: failure() || steps.monitor.outcome == 'failure' || steps.monitor.outputs.fintables_repeatedly_blocked == 'true'
+      - name: Send Failure / Critical Alert
+        if: failure() || steps.monitor.outcome == 'failure' || steps.monitor.outputs.source_health == 'BLOCKED'
         working-directory: frontend
         env:
-          ALERT_REASON: ${{ (steps.scraper.outcome == 'failure' || steps.smoke.outcome == 'failure' || steps.monitor.outcome == 'failure') && 'Dividend sync workflow failed or reported CRITICAL health status' || 'Primary source Fintables repeatedly blocked while fallback kept dividend sync healthy' }}
+          ALERT_REASON: ${{ steps.monitor.outputs.source_health == 'BLOCKED' && 'All dividend sources are BLOCKED or failed' || 'Dividend sync workflow failed or reported CRITICAL health status' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || secrets.SUPABASE_URL }}

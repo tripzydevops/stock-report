@@ -469,3 +469,50 @@ test('Gross-only BIST scrape cannot downgrade existing inferred-net BIST record'
   assert.equal(decision.reason, 'protected_inferred_net_from_gross_only_downgrade');
 });
 
+test('Human-finalized RESOLVED and IGNORED review decisions cannot be overwritten by later scrapes', () => {
+  const incomingConfirmedFintables = {
+    symbol: 'SRVGY.IS',
+    ex_date: '2026-12-25',
+    payment_date: '2026-12-29',
+    amount: 0.0769,
+    net_amount: 0.0769,
+    gross_amount: 0.0769,
+    currency: 'TRY',
+    frequency: 'Annual',
+    is_confirmed: true,
+    source: 'FINTABLES_DIVIDEND_CALENDAR',
+  };
+
+  const resolvedDecision = evaluateDividendUpsert(
+    {
+      id: 'rev-1',
+      symbol: 'SRVGY.IS',
+      ex_date: '2026-12-25',
+      is_confirmed: true,
+      source: 'KAP_OFFICIAL',
+      amount: 0.0654,
+      review_status: 'RESOLVED',
+      resolution_notes: 'Verified via KAP',
+    },
+    incomingConfirmedFintables
+  );
+  assert.equal(resolvedDecision.action, 'SKIP');
+  assert.equal(resolvedDecision.reason, 'protected_finalized_resolved_review');
+
+  const ignoredDecision = evaluateDividendUpsert(
+    {
+      id: 'rev-2',
+      symbol: 'AKSA.IS',
+      ex_date: '2026-12-15',
+      is_confirmed: false,
+      source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+      amount: 0,
+      review_status: 'IGNORED',
+      resolution_notes: 'Cancelled dividend',
+    },
+    { ...incomingConfirmedFintables, symbol: 'AKSA.IS', ex_date: '2026-12-15' }
+  );
+  assert.equal(ignoredDecision.action, 'SKIP');
+  assert.equal(ignoredDecision.reason, 'protected_finalized_ignored_review');
+});
+

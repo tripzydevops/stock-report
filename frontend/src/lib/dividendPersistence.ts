@@ -32,7 +32,7 @@ export async function upsertDividendEvent(
 ): Promise<UpsertDividendResult> {
   const { data: existing, error: fetchErr } = await supabase
     .from('asset_dividends')
-    .select('id, is_confirmed, source, amount')
+    .select('id, is_confirmed, source, amount, review_status, resolution_notes')
     .eq('symbol', incoming.symbol)
     .eq('ex_date', incoming.ex_date)
     .maybeSingle();

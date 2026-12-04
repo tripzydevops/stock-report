@@ -88,6 +88,18 @@ export function classifySourceOutcome({
   return 'ERROR';
 }
 
+export function getIndividualSourceHealth(entry) {
+  if (!entry || typeof entry !== 'object') return 'DEGRADED';
+  const outcome = entry.outcome || classifySourceOutcome(entry);
+  if (outcome === 'SKIPPED') return 'SKIPPED';
+  if (outcome === 'SUCCESS' && (Number(entry.parsedCount) || 0) > 0) return 'HEALTHY';
+  const httpStatus = Number(entry.httpStatus) || 0;
+  if (outcome === 'CHALLENGED' || entry.challenged === true || httpStatus === 403 || httpStatus === 429) {
+    return 'BLOCKED';
+  }
+  return 'DEGRADED';
+}
+
 function normalizeSourceEntry(key, raw) {
   if (!raw || typeof raw !== 'object') {
     return null;
@@ -105,7 +117,7 @@ function normalizeSourceEntry(key, raw) {
     skipped,
   });
 
-  return {
+  const normalized = {
     source: raw.source || key,
     httpStatus,
     finalUrl: raw.finalUrl || null,
@@ -116,6 +128,8 @@ function normalizeSourceEntry(key, raw) {
     fallbackUsed: Boolean(raw.fallbackUsed),
     error,
   };
+  normalized.health = getIndividualSourceHealth(normalized);
+  return normalized;
 }
 
 /**
@@ -182,10 +196,16 @@ export function evaluateMultiSourceRun(sourceTelemetry = {}) {
     verdict = 'FAIL';
   }
 
+  const perSourceHealth = {};
+  for (const [key, entry] of Object.entries(entries)) {
+    perSourceHealth[key] = entry.health || getIndividualSourceHealth(entry);
+  }
+
   return {
     passed,
     usedFallback,
     sourceHealth,
+    perSourceHealth,
     verdict,
     succeededSources,
     challengedSources,
@@ -271,6 +291,7 @@ export function evaluateSourceHealthFromRuns(
   if (terminalRuns.length === 0) {
     return {
       sourceHealth: SOURCE_HEALTH_STATUS.DEGRADED,
+      perSourceHealth: {},
       fintablesConsecutiveBlocks: 0,
       fintablesRepeatedlyBlocked: false,
       latestSourceTelemetry: null,
@@ -279,6 +300,7 @@ export function evaluateSourceHealthFromRuns(
   }
 
   let latestTelemetry = null;
+  let latestPerSourceHealth = {};
   let latestSourceHealth = null;
   let fintablesConsecutiveBlocks = 0;
   let countingBlocks = true;
@@ -298,7 +320,8 @@ export function evaluateSourceHealthFromRuns(
       (run?.status === 'FAILED' ? SOURCE_HEALTH_STATUS.BLOCKED : SOURCE_HEALTH_STATUS.HEALTHY);
 
     if (i === 0) {
-      latestTelemetry = telemetry;
+      latestTelemetry = evalResult ? evalResult.entries : telemetry;
+      latestPerSourceHealth = evalResult ? evalResult.perSourceHealth : {};
       latestSourceHealth = runSourceHealth;
     }
 
@@ -340,6 +363,7 @@ export function evaluateSourceHealthFromRuns(
 
   return {
     sourceHealth,
+    perSourceHealth: latestPerSourceHealth,
     fintablesConsecutiveBlocks,
     fintablesRepeatedlyBlocked,
     latestSourceTelemetry: latestTelemetry,

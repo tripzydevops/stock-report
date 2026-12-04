@@ -787,5 +787,124 @@ test('long provenance strings (>50 chars) persist without truncation or PostgreS
   }
 });
 
+test('ingestAuditedDividends and upsertDividendEvent preserve finalized RESOLVED and IGNORED review records', async () => {
+  const store = [
+    {
+      id: 'finalized-resolved-1',
+      symbol: 'SRVGY.IS',
+      ex_date: '2026-12-25',
+      payment_date: '2026-12-29',
+      amount: 0.0654,
+      net_amount: 0.0654,
+      gross_amount: 0.0769,
+      currency: 'TRY',
+      frequency: 'Annual',
+      is_confirmed: true,
+      source: 'KAP_OFFICIAL',
+      review_status: 'RESOLVED',
+      resolution_notes: 'KAP disclosure #9912 verified',
+    },
+    {
+      id: 'finalized-ignored-1',
+      symbol: 'AKSA.IS',
+      ex_date: '2026-12-15',
+      payment_date: '2026-12-17',
+      amount: 0,
+      net_amount: 1.2,
+      gross_amount: 1.2,
+      currency: 'TRY',
+      frequency: 'Annual',
+      is_confirmed: false,
+      source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+      review_status: 'IGNORED',
+      resolution_notes: 'Cancelled corporate action',
+    },
+  ];
+  let mutationCount = 0;
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET' && url.pathname.endsWith('/asset_dividends')) {
+      const sym = url.searchParams.get('symbol')?.replace(/^eq\./, '');
+      const ex = url.searchParams.get('ex_date')?.replace(/^eq\./, '');
+      const matches = store.filter((r) => (!sym || r.symbol === sym) && (!ex || r.ex_date === ex));
+      const accept = req.headers['accept'] || '';
+      if (accept.includes('application/vnd.pgrst.object+json')) {
+        if (matches.length === 1) {
+          res.statusCode = 200;
+          res.end(JSON.stringify(matches[0]));
+        } else {
+          res.statusCode = 406;
+          res.end(JSON.stringify({ message: 'not found' }));
+        }
+        return;
+      }
+      res.statusCode = 200;
+      res.end(JSON.stringify(matches));
+      return;
+    }
+    if (req.method === 'POST' || req.method === 'PATCH') {
+      mutationCount++;
+      res.statusCode = 200;
+      res.end('[]');
+      return;
+    }
+    res.statusCode = 200;
+    res.end('[]');
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const mockDb = createClient(`http://127.0.0.1:${port}`, 'local-test-key');
+
+  try {
+    const { ingestAuditedDividends } = await import('../../../scripts/scrape_bist_dividends_playwright.mjs');
+    const { upsertDividendEvent } = await import('../dividendPersistence.ts');
+
+    const ingestSummary = await ingestAuditedDividends([
+      {
+        symbol: 'SRVGY',
+        exDate: '2026-12-25',
+        payDate: '2026-12-29',
+        hasDeclaredPayDate: true,
+        grossDps: 0.0769,
+        netDps: 0.0769,
+        hasDeclaredNet: true,
+        source: 'FINTABLES_DIVIDEND_CALENDAR',
+      },
+      {
+        symbol: 'AKSA',
+        exDate: '2026-12-15',
+        payDate: '2026-12-17',
+        hasDeclaredPayDate: true,
+        grossDps: 1.2,
+        netDps: 1.02,
+        hasDeclaredNet: true,
+        source: 'FINTABLES_DIVIDEND_CALENDAR',
+      },
+    ], mockDb);
+
+    assert.equal(ingestSummary.skipped, 2);
+    assert.equal(ingestSummary.upserted, 0);
+
+    const directRes = await upsertDividendEvent(mockDb, {
+      symbol: 'AKSA.IS',
+      ex_date: '2026-12-15',
+      payment_date: '2026-12-17',
+      amount: 1.02,
+      currency: 'TRY',
+      frequency: 'Annual',
+      is_confirmed: true,
+      source: 'FINTABLES_DIVIDEND_CALENDAR',
+    });
+    assert.equal(directRes.action, 'SKIP');
+    assert.equal(directRes.reason, 'protected_finalized_ignored_review');
+    assert.equal(mutationCount, 0);
+  } finally {
+    server.close();
+  }
+});
+
 
 

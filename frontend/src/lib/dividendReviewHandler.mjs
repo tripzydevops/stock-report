@@ -57,6 +57,13 @@ export function validateReviewPatchPayload(body) {
       ? String(body.resolution_notes).trim().slice(0, 500)
       : undefined;
 
+  if (reviewStatus === 'RESOLVED' && (!resolutionNotes || resolutionNotes.length === 0)) {
+    return {
+      valid: false,
+      error: 'Resolution notes are required when marking a record RESOLVED.',
+    };
+  }
+
   const isConfirmed =
     body.is_confirmed !== undefined ? Boolean(body.is_confirmed) : undefined;
 

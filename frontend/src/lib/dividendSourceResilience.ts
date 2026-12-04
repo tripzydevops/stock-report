@@ -3,11 +3,13 @@ import {
   DEFAULT_FINTABLES_BLOCKED_THRESHOLD as _DEFAULT_BLOCKED_THRESHOLD,
   detectChallengePage as _detectChallengePage,
   classifySourceOutcome as _classifySourceOutcome,
+  getIndividualSourceHealth as _getIndividualSourceHealth,
   evaluateMultiSourceRun as _evaluateMultiSourceRun,
   evaluateSourceHealthFromRuns as _evaluateSourceHealthFromRuns,
 } from './dividendSourceResilience.mjs';
 
 export type SourceHealthStatus = 'HEALTHY' | 'DEGRADED' | 'BLOCKED';
+export type IndividualSourceHealth = 'HEALTHY' | 'DEGRADED' | 'BLOCKED' | 'SKIPPED';
 export type SourceOutcome = 'SUCCESS' | 'CHALLENGED' | 'PARSER_REGRESSION' | 'ERROR' | 'SKIPPED';
 
 export interface SingleSourceTelemetry {
@@ -18,6 +20,7 @@ export interface SingleSourceTelemetry {
   challengeReason?: string | null;
   parsedCount: number;
   outcome: SourceOutcome;
+  health?: IndividualSourceHealth;
   fallbackUsed: boolean;
   error?: string | null;
 }
@@ -33,6 +36,7 @@ export interface MultiSourceEvaluation {
   passed: boolean;
   usedFallback: boolean;
   sourceHealth: SourceHealthStatus;
+  perSourceHealth: Record<string, IndividualSourceHealth>;
   verdict: 'PASS' | 'PASS_WITH_WARNING' | 'FAIL';
   succeededSources: string[];
   challengedSources: string[];
@@ -50,6 +54,7 @@ export interface SourceHealthAlert {
 
 export interface SourceHealthSummary {
   sourceHealth: SourceHealthStatus;
+  perSourceHealth: Record<string, IndividualSourceHealth>;
   fintablesConsecutiveBlocks: number;
   fintablesRepeatedlyBlocked: boolean;
   latestSourceTelemetry: SourceTelemetryMap | null;
@@ -81,6 +86,10 @@ export function classifySourceOutcome(input: {
   skipped?: boolean;
 }): SourceOutcome {
   return _classifySourceOutcome(input as any) as SourceOutcome;
+}
+
+export function getIndividualSourceHealth(entry: Partial<SingleSourceTelemetry>): IndividualSourceHealth {
+  return _getIndividualSourceHealth(entry as any) as IndividualSourceHealth;
 }
 
 export function evaluateMultiSourceRun(sourceTelemetry: SourceTelemetryMap): MultiSourceEvaluation {

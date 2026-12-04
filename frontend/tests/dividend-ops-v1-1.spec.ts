@@ -160,11 +160,11 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
     await context.close();
   });
 
-  test('admin sees review queue and can confirm & resolve a flagged dividend record', async ({ browser }) => {
+  test('admin completes full review drawer lifecycle (details, note validation, RESOLVED & IGNORED tabs)', async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
 
-    let patchPayload: any = null;
+    const patchCalls: Array<Record<string, any>> = [];
     let queueItems: Array<Record<string, any>> = [
       {
         id: 'rev-srvgy-1',
@@ -174,6 +174,23 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
         amount: 0,
         net_amount: 0.0769,
         gross_amount: 0.0769,
+        currency: 'TRY',
+        is_confirmed: false,
+        source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
+        review_status: 'PENDING',
+        review_reason: 'GROSS_EQUALS_NET_REVIEW',
+        reviewed_by: null,
+        reviewed_at: null,
+        resolution_notes: null,
+      },
+      {
+        id: 'rev-aksa-2',
+        symbol: 'AKSA.IS',
+        ex_date: '2026-12-15',
+        payment_date: '2026-12-17',
+        amount: 0,
+        net_amount: 1.2,
+        gross_amount: 1.2,
         currency: 'TRY',
         is_confirmed: false,
         source: 'FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW',
@@ -221,25 +238,28 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
       }
 
       if (method === 'PATCH') {
-        patchPayload = route.request().postDataJSON();
-        queueItems = queueItems.map((it) =>
-          it.id === patchPayload.id
-            ? {
-                ...it,
-                review_status: patchPayload.review_status,
-                net_amount: patchPayload.net_amount ?? it.net_amount,
-                amount: patchPayload.net_amount ?? it.amount,
-                is_confirmed: Boolean(patchPayload.is_confirmed),
-                source: 'KAP_OFFICIAL',
-                reviewed_by: E2E_ADMIN_EMAIL,
-                resolution_notes: patchPayload.resolution_notes || null,
-              }
-            : it
-        );
+        const patchPayload = route.request().postDataJSON();
+        patchCalls.push(patchPayload);
+        let updatedItem: Record<string, any> | null = null;
+        queueItems = queueItems.map((it) => {
+          if (it.id !== patchPayload.id) return it;
+          updatedItem = {
+            ...it,
+            review_status: patchPayload.review_status,
+            net_amount: patchPayload.net_amount ?? it.net_amount,
+            amount: patchPayload.review_status === 'RESOLVED' ? (patchPayload.net_amount ?? it.amount) : 0,
+            is_confirmed: patchPayload.review_status === 'RESOLVED' ? Boolean(patchPayload.is_confirmed) : false,
+            source: patchPayload.review_status === 'RESOLVED' ? 'KAP_OFFICIAL' : it.source,
+            reviewed_by: E2E_ADMIN_EMAIL,
+            reviewed_at: new Date().toISOString(),
+            resolution_notes: patchPayload.resolution_notes || null,
+          };
+          return updatedItem;
+        });
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ success: true, item: queueItems[0] }),
+          body: JSON.stringify({ success: true, item: updatedItem }),
         });
         return;
       }
@@ -271,15 +291,56 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
     const queue = page.getByTestId('dividend-review-queue');
     await expect(queue).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('review-item-SRVGY.IS')).toBeVisible();
+    await expect(page.getByTestId('review-item-AKSA.IS')).toBeVisible();
 
-    await page.getByTestId('review-net-input-rev-srvgy-1').fill('0.0654');
-    await page.getByTestId('review-notes-input-rev-srvgy-1').fill('KAP disclosure verified');
-    await page.getByTestId('review-resolve-btn-rev-srvgy-1').click();
+    // 1. Open drawer for SRVGY.IS and inspect all detail fields
+    await page.getByTestId('review-open-drawer-rev-srvgy-1').click();
+    const drawer = page.getByTestId('dividend-review-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId('drawer-gross-dps')).toHaveText('0.0769');
+    await expect(page.getByTestId('drawer-net-dps')).toHaveText('0.0769');
+    await expect(page.getByTestId('drawer-source')).toHaveText('FINTABLES_DIVIDEND_CALENDAR_GROSS_EQUALS_NET_REVIEW');
+    await expect(page.getByTestId('drawer-ex-date')).toHaveText('2026-12-25');
+    await expect(page.getByTestId('drawer-payment-date')).toHaveText('2026-12-29');
+    await expect(page.getByTestId('drawer-review-reason')).toHaveText('GROSS_EQUALS_NET_REVIEW');
 
-    await expect.poll(() => patchPayload?.review_status).toBe('RESOLVED');
-    expect(patchPayload.net_amount).toBe(0.0654);
-    expect(patchPayload.is_confirmed).toBe(true);
+    // 2. Attempting RESOLVED without resolution note must fail validation and NOT dispatch PATCH
+    await page.getByTestId('drawer-resolve-btn').click();
+    await expect(page.getByTestId('drawer-validation-error')).toBeVisible();
+    expect(patchCalls.length).toBe(0);
+
+    // 3. Fill verified Net DPS + required resolution note and Confirm & Resolve
+    await page.getByTestId('drawer-net-input').fill('0.0654');
+    await page.getByTestId('drawer-notes-input').fill('KAP disclosure #9912 verified');
+    await page.getByTestId('drawer-resolve-btn').click();
+
+    await expect.poll(() => patchCalls.length).toBe(1);
+    expect(patchCalls[0].review_status).toBe('RESOLVED');
+    expect(patchCalls[0].net_amount).toBe(0.0654);
+    expect(patchCalls[0].is_confirmed).toBe(true);
+    expect(patchCalls[0].resolution_notes).toBe('KAP disclosure #9912 verified');
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByTestId('dividend-sync-review-count')).toContainText('1');
+
+    // 4. Verify RESOLVED tab contains SRVGY.IS with reviewer & note
+    await page.getByTestId('review-filter-RESOLVED').click();
+    await expect(page.getByTestId('review-item-SRVGY.IS')).toBeVisible();
+    await expect(page.getByTestId('review-item-SRVGY.IS')).toContainText('KAP disclosure #9912 verified');
+
+    // 5. Return to PENDING, open AKSA.IS drawer and mark IGNORED
+    await page.getByTestId('review-filter-PENDING').click();
+    await page.getByTestId('review-open-drawer-rev-aksa-2').click();
+    await expect(page.getByTestId('dividend-review-drawer')).toBeVisible();
+    await page.getByTestId('drawer-notes-input').fill('Duplicate corporate action');
+    await page.getByTestId('drawer-ignore-btn').click();
+
+    await expect.poll(() => patchCalls.length).toBe(2);
+    expect(patchCalls[1].review_status).toBe('IGNORED');
     await expect(page.getByTestId('dividend-sync-review-count')).toContainText('0');
+
+    // 6. Verify IGNORED tab contains AKSA.IS
+    await page.getByTestId('review-filter-IGNORED').click();
+    await expect(page.getByTestId('review-item-AKSA.IS')).toBeVisible();
 
     await context.close();
   });
@@ -360,6 +421,8 @@ test.describe('Dividend Operations v1.1 Dashboard & Admin Review Queue', () => {
     await page.getByTestId('toggle-dividend-ops-panel').click();
     await expect(page.getByTestId('ops-source-health')).toHaveText('DEGRADED');
     await expect(page.getByTestId('ops-active-alerts')).toContainText('FINTABLES_REPEATEDLY_BLOCKED');
+    await expect(page.getByTestId('ops-source-health-fintables')).toHaveText('BLOCKED');
+    await expect(page.getByTestId('ops-source-health-temettuhisseleri')).toHaveText('HEALTHY');
     await expect(page.getByTestId('ops-source-card-fintables')).toContainText('WAF Challenged');
     await expect(page.getByTestId('ops-source-card-temettuhisseleri')).toContainText('Fallback active');
 

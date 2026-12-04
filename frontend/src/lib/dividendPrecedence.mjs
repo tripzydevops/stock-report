@@ -140,6 +140,17 @@ export function evaluateDividendUpsert(existing, incoming) {
     };
   }
 
+  // Rule 0: Protect human-finalized review decisions (RESOLVED / IGNORED) from automated scraper overwrites
+  if (isHumanFinalizedReview) {
+    return {
+      action: 'SKIP',
+      reason:
+        existingReviewStatus === 'IGNORED'
+          ? 'protected_finalized_ignored_review'
+          : 'protected_finalized_resolved_review',
+    };
+  }
+
   const prevConfirmed = existing.is_confirmed === true;
   const prevSource = String(existing.source || '').trim().toUpperCase();
   const prevIsAuthoritative = isExactAuthoritativeSource(prevSource);

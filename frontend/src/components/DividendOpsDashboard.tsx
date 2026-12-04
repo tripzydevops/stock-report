@@ -13,11 +13,18 @@ import {
 } from 'lucide-react';
 import type { DividendSyncRunRecord, SourceCoverageSummary } from '../lib/dividendMonitor';
 import type { DividendReviewItem } from '../lib/dividendReviewHandler';
-import type { SourceHealthStatus, SourceTelemetryMap } from '../lib/dividendSourceResilience';
+import {
+  getIndividualSourceHealth,
+  type IndividualSourceHealth,
+  type SourceHealthStatus,
+  type SourceTelemetryMap,
+} from '../lib/dividendSourceResilience';
+import DividendReviewDrawer, { type DividendReviewSubmission } from './DividendReviewDrawer';
 
 export interface DividendOpsSyncHealth {
   healthStatus: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
   sourceHealth?: SourceHealthStatus;
+  perSourceHealth?: Record<string, IndividualSourceHealth>;
   fintablesConsecutiveBlocks?: number;
   fintablesRepeatedlyBlocked?: boolean;
   latestSourceTelemetry?: SourceTelemetryMap | null;
@@ -74,8 +81,8 @@ export default function DividendOpsDashboard({
   });
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
-  const [netDrafts, setNetDrafts] = useState<Record<string, string>>({});
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [selectedReviewItem, setSelectedReviewItem] = useState<DividendReviewItem | null>(null);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   const fetchReviewQueue = useCallback(async () => {
@@ -102,16 +109,6 @@ export default function DividendOpsDashboard({
           ignored: Number(data.counts.ignored) || 0,
         });
       }
-      setNetDrafts((prev) => {
-        const next = { ...prev };
-        for (const it of items) {
-          if (next[it.id] === undefined) {
-            next[it.id] =
-              it.net_amount !== null && it.net_amount !== undefined ? String(it.net_amount) : '';
-          }
-        }
-        return next;
-      });
     } catch (err) {
       setQueueError(err instanceof Error ? err.message : 'Failed to load review queue');
     } finally {
@@ -125,12 +122,10 @@ export default function DividendOpsDashboard({
     }
   }, [isAdmin, fetchReviewQueue]);
 
-  const handleReviewAction = async (
-    item: DividendReviewItem,
-    nextStatus: 'RESOLVED' | 'IGNORED' | 'PENDING'
-  ) => {
-    if (!isAdmin || submittingId) return;
-    setSubmittingId(item.id);
+  const handleReviewSubmit = async (payload: DividendReviewSubmission): Promise<boolean> => {
+    if (!isAdmin || submittingId) return false;
+    setSubmittingId(payload.id);
+    setDrawerError(null);
     setQueueError(null);
 
     try {
@@ -141,20 +136,6 @@ export default function DividendOpsDashboard({
         headers.Authorization = `Bearer ${accessToken}`;
       }
 
-      const payload: Record<string, unknown> = {
-        id: item.id,
-        review_status: nextStatus,
-        resolution_notes: noteDrafts[item.id] ?? item.resolution_notes ?? undefined,
-      };
-
-      if (nextStatus === 'RESOLVED') {
-        const parsedNet = Number(netDrafts[item.id]);
-        if (Number.isFinite(parsedNet) && parsedNet > 0) {
-          payload.net_amount = parsedNet;
-          payload.is_confirmed = true;
-        }
-      }
-
       const res = await fetch('/api/dividends/review', {
         method: 'PATCH',
         headers,
@@ -162,14 +143,20 @@ export default function DividendOpsDashboard({
       });
       const data = await res.json();
       if (!res.ok) {
-        setQueueError(data?.error || `HTTP ${res.status}`);
-        return;
+        const msg = data?.error || `HTTP ${res.status}`;
+        setDrawerError(msg);
+        setQueueError(msg);
+        return false;
       }
 
       await fetchReviewQueue();
       onRefreshStatus?.();
+      return true;
     } catch (err) {
-      setQueueError(err instanceof Error ? err.message : 'Update failed');
+      const msg = err instanceof Error ? err.message : 'Update failed';
+      setDrawerError(msg);
+      setQueueError(msg);
+      return false;
     } finally {
       setSubmittingId(null);
     }
@@ -339,14 +326,18 @@ export default function DividendOpsDashboard({
                   : entry.outcome === 'SKIPPED'
                   ? 'Skipped'
                   : 'Error';
+              const indHealth =
+                syncHealth.perSourceHealth?.[key] ||
+                entry.health ||
+                getIndividualSourceHealth(entry);
               const badgeCls =
-                entry.outcome === 'SUCCESS'
+                indHealth === 'HEALTHY'
                   ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                  : entry.outcome === 'CHALLENGED'
-                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                  : entry.outcome === 'SKIPPED'
+                  : indHealth === 'BLOCKED'
+                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                  : indHealth === 'SKIPPED'
                   ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
-                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+                  : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
               return (
                 <div
                   key={key}
@@ -355,12 +346,15 @@ export default function DividendOpsDashboard({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase text-slate-900 dark:text-white">{key}</span>
-                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}`}>
-                      {outcomeLabel}
+                    <span
+                      data-testid={`ops-source-health-${key}`}
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}`}
+                    >
+                      {indHealth}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    <span>HTTP {entry.httpStatus || 0}</span>
+                    <span>{outcomeLabel} · HTTP {entry.httpStatus || 0}</span>
                     <span>parsed: {entry.parsedCount}</span>
                   </div>
                   {entry.fallbackUsed && (
@@ -574,43 +568,16 @@ export default function DividendOpsDashboard({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="number"
-                      step="0.0001"
-                      min="0"
-                      aria-label={`Verified Net DPS for ${item.symbol}`}
-                      data-testid={`review-net-input-${item.id}`}
-                      value={netDrafts[item.id] ?? ''}
-                      onChange={(e) => setNetDrafts((p) => ({ ...p, [item.id]: e.target.value }))}
-                      placeholder="Net DPS"
-                      className="w-24 px-2 py-1 rounded bg-slate-100 dark:bg-[#0A0F1A] border border-slate-300 dark:border-[#1E293B] text-xs font-mono text-slate-900 dark:text-white"
-                    />
-                    <input
-                      type="text"
-                      aria-label={`Resolution notes for ${item.symbol}`}
-                      data-testid={`review-notes-input-${item.id}`}
-                      value={noteDrafts[item.id] ?? item.resolution_notes ?? ''}
-                      onChange={(e) => setNoteDrafts((p) => ({ ...p, [item.id]: e.target.value }))}
-                      placeholder={language === 'tr' ? 'KAP notu...' : 'KAP note...'}
-                      className="w-40 px-2 py-1 rounded bg-slate-100 dark:bg-[#0A0F1A] border border-slate-300 dark:border-[#1E293B] text-xs text-slate-900 dark:text-white"
-                    />
                     <button
                       type="button"
-                      disabled={submittingId === item.id}
-                      data-testid={`review-resolve-btn-${item.id}`}
-                      onClick={() => handleReviewAction(item, 'RESOLVED')}
-                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                      data-testid={`review-open-drawer-${item.id}`}
+                      onClick={() => {
+                        setDrawerError(null);
+                        setSelectedReviewItem(item);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer"
                     >
-                      {language === 'tr' ? 'Onayla & Çöz' : 'Confirm & Resolve'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submittingId === item.id}
-                      data-testid={`review-ignore-btn-${item.id}`}
-                      onClick={() => handleReviewAction(item, 'IGNORED')}
-                      className="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 text-xs font-semibold cursor-pointer"
-                    >
-                      {language === 'tr' ? 'Yoksay' : 'Ignore'}
+                      {language === 'tr' ? 'İncele & Çöz' : 'Inspect & Resolve'}
                     </button>
                   </div>
                 </div>
@@ -631,6 +598,19 @@ export default function DividendOpsDashboard({
           </span>
         </div>
       )}
+
+      <DividendReviewDrawer
+        item={selectedReviewItem}
+        isOpen={Boolean(selectedReviewItem)}
+        submitting={Boolean(submittingId)}
+        error={drawerError}
+        language={language}
+        onClose={() => {
+          setSelectedReviewItem(null);
+          setDrawerError(null);
+        }}
+        onSubmit={handleReviewSubmit}
+      />
     </div>
   );
 }

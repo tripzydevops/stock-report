@@ -103,6 +103,21 @@ test('validateReviewPatchPayload rejects invalid statuses and negative amounts',
   assert.equal(ok.valid, true);
   assert.equal(ok.patch.review_status, 'RESOLVED');
   assert.equal(ok.patch.net_amount, 1.25);
+
+  const missingNote = validateReviewPatchPayload({
+    id: 'row-1',
+    review_status: 'RESOLVED',
+    net_amount: 1.25,
+    resolution_notes: '   ',
+  });
+  assert.equal(missingNote.valid, false);
+  assert.match(missingNote.error, /Resolution notes are required/i);
+
+  const ignoredNoNote = validateReviewPatchPayload({
+    id: 'row-1',
+    review_status: 'IGNORED',
+  });
+  assert.equal(ignoredNoNote.valid, true);
 });
 
 test('handleDividendReviewRequest returns 401 when unauthenticated and 403 for non-admin', async () => {
@@ -162,9 +177,26 @@ test('handleDividendReviewRequest allows admin GET and PATCH RESOLVED / IGNORED 
     method: 'PATCH',
     authClient: adminAuth,
     adminSupabase: sb,
-    body: { id: 'does-not-exist', review_status: 'RESOLVED', net_amount: 0.4 },
+    body: {
+      id: 'does-not-exist',
+      review_status: 'RESOLVED',
+      net_amount: 0.4,
+      resolution_notes: 'KAP disclosure check',
+    },
   });
   assert.equal(missingRes.status, 404);
+
+  const missingNoteRes = await handleDividendReviewRequest({
+    method: 'PATCH',
+    authClient: adminAuth,
+    adminSupabase: sb,
+    body: {
+      id: 'div-srvgy-1',
+      review_status: 'RESOLVED',
+      net_amount: 0.425,
+    },
+  });
+  assert.equal(missingNoteRes.status, 400);
 
   const resolveRes = await handleDividendReviewRequest({
     method: 'PATCH',

@@ -9,7 +9,7 @@ import {
   classifyCoverageSourceFamily as _classifyFamily,
   recordDividendSyncRun as _record,
 } from './dividendMonitor.mjs';
-import type { SourceHealthStatus, SourceTelemetryMap } from './dividendSourceResilience';
+import type { IndividualSourceHealth, SourceHealthStatus, SourceTelemetryMap } from './dividendSourceResilience';
 
 export const DEFAULT_STALE_THRESHOLD_HOURS: number = _STALE_HOURS;
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES: number = _MAX_FAILS;
@@ -57,6 +57,7 @@ export interface DividendSyncAlert {
 export interface DividendSyncHealthSummary {
   healthStatus: DividendSyncHealthStatus;
   sourceHealth: SourceHealthStatus;
+  perSourceHealth?: Record<string, IndividualSourceHealth>;
   fintablesConsecutiveBlocks: number;
   fintablesRepeatedlyBlocked: boolean;
   latestSourceTelemetry: SourceTelemetryMap | null;

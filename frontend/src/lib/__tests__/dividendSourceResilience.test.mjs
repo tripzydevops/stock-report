@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   detectChallengePage,
   classifySourceOutcome,
+  getIndividualSourceHealth,
   evaluateMultiSourceRun,
   evaluateSourceHealthFromRuns,
 } from '../dividendSourceResilience.mjs';
@@ -227,6 +228,9 @@ test('evaluateDividendSyncHealth surfaces FINTABLES_REPEATEDLY_BLOCKED while kee
 
   assert.equal(summary.healthStatus, 'HEALTHY');
   assert.equal(summary.sourceHealth, 'DEGRADED');
+  assert.equal(summary.perSourceHealth.fintables, 'BLOCKED');
+  assert.equal(summary.perSourceHealth.temettuhisseleri, 'HEALTHY');
+  assert.equal(getIndividualSourceHealth(summary.latestSourceTelemetry.fintables), 'BLOCKED');
   assert.equal(summary.fintablesConsecutiveBlocks, 3);
   assert.equal(summary.fintablesRepeatedlyBlocked, true);
   assert.ok(summary.alerts.some((a) => a.code === 'FINTABLES_REPEATEDLY_BLOCKED'));
