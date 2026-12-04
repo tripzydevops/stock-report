@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
+import { prepareAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 export async function POST(req: NextRequest) {
   try {
-    const quotaError = await enforceAiRouteQuota(req, '/api/advisor/chat');
-    if (quotaError) return quotaError;
+    const quota = await prepareAiRouteQuota(req, '/api/advisor/chat');
+    if (quota.blockedResponse) return quota.blockedResponse;
 
     const body = await req.json();
     const { message, language = 'tr', holdings = [], metrics = {}, geminiApiKey: clientApiKey } = body;
@@ -73,7 +73,8 @@ Maddeli, net yüzdeler ve profesyonel Türkçe ile doğrudan soruyu yanıtla.`
       return NextResponse.json({ success: false, fallback: true });
     }
 
-    return NextResponse.json({ success: true, reply: replyText });
+    const aiUsage = await quota.commitSuccess();
+    return NextResponse.json({ success: true, reply: replyText, aiUsage });
   } catch (error: any) {
     console.error('Advisor chat route error:', error);
     return NextResponse.json({ success: false, fallback: true, error: error.message });

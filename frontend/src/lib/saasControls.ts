@@ -2,6 +2,7 @@ import {
   DEFAULT_PLANS,
   DEFAULT_SYSTEM_SETTINGS,
   evaluateAiAccessAndRecordUsage as _evaluateAiAccess,
+  recordAllowedAiUsage as _recordAllowedAiUsage,
   evaluateWriteAccessAndEntitlement as _evaluateWriteAccess,
   loadSystemSettingsSafe as _loadSystemSettingsSafe,
   loadPlansSafe as _loadPlansSafe,
@@ -109,8 +110,22 @@ export async function evaluateAiAccessAndRecordUsage(params: {
   adminSupabase?: unknown;
   endpoint: string;
   clientKey?: string;
+  recordOnAllow?: boolean;
 }): Promise<AiAccessResult> {
   return _evaluateAiAccess(params as any) as Promise<AiAccessResult>;
+}
+
+export async function recordAllowedAiUsage(params: {
+  adminSupabase?: unknown;
+  endpoint: string;
+  access: AiAccessResult;
+}): Promise<{ used: number; limit: number; remaining: number; resetAt: string }> {
+  return _recordAllowedAiUsage(params as any) as Promise<{
+    used: number;
+    limit: number;
+    remaining: number;
+    resetAt: string;
+  }>;
 }
 
 export async function evaluateWriteAccessAndEntitlement(params: {

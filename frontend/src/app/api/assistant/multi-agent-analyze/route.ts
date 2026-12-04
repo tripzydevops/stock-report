@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
-import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
+import { prepareAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8000';
 
 export async function POST(req: NextRequest) {
   try {
-    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/multi-agent-analyze');
-    if (quotaError) return quotaError;
+    const quota = await prepareAiRouteQuota(req, '/api/assistant/multi-agent-analyze');
+    if (quota.blockedResponse) return quota.blockedResponse;
 
     const body = await req.json();
     const { symbol, user_profile, market = 'BIST' } = body;
@@ -27,7 +27,8 @@ export async function POST(req: NextRequest) {
 
       if (backendRes.ok) {
         const data = await backendRes.json();
-        return NextResponse.json(data);
+        const aiUsage = await quota.commitSuccess();
+        return NextResponse.json({ ...data, aiUsage });
       }
     } catch {
       // Backend not running locally or unreachable: fallback to edge multi-agent synthesis
@@ -173,10 +174,12 @@ export async function POST(req: NextRequest) {
       agent_orchestration_notes: 'Orchestration completed across ScreenerAgent, DividendSafetyAgent, and RiskGuardAgent.'
     };
 
+    const aiUsage = await quota.commitSuccess();
     return NextResponse.json({
       recommendation,
       latency_ms: 12.5,
-      agents_invoked: ['ScreenerAgent', 'DividendSafetyAgent', 'RiskGuardAgent', 'SynthesisAgent']
+      agents_invoked: ['ScreenerAgent', 'DividendSafetyAgent', 'RiskGuardAgent', 'SynthesisAgent'],
+      aiUsage,
     });
 
   } catch (error: any) {

@@ -578,6 +578,21 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
+    const adminSupabase = getAdminSupabase();
+    if (adminSupabase) {
+      const ent = await evaluateWriteAccessAndEntitlement({
+        authClient: authSupabase,
+        adminSupabase,
+        resource: 'general_write',
+      });
+      if (!ent.allowed) {
+        return NextResponse.json(
+          { error: ent.error, code: ent.code, planTier: ent.planTier },
+          { status: ent.status || 503 }
+        );
+      }
+    }
+
     const url = new URL(request.url);
     let id = url.searchParams.get('id');
     let assetId = url.searchParams.get('assetId');

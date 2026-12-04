@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
-import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
+import { prepareAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +20,8 @@ interface PlaybookRequest {
 
 export async function POST(req: NextRequest) {
   try {
-    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/playbook');
-    if (quotaError) return quotaError;
+    const quota = await prepareAiRouteQuota(req, '/api/assistant/playbook');
+    if (quota.blockedResponse) return quota.blockedResponse;
 
     const body = (await req.json()) as PlaybookRequest;
     const {
@@ -190,9 +190,11 @@ Respond in ${isEn ? 'English' : 'Turkish'}. No fluff, maximum precision.`;
       }
     }
 
+    const aiUsage = await quota.commitSuccess();
     return NextResponse.json({
       success: true,
       symbol: cleanSym,
+      aiUsage,
       currency,
       shares,
       entryPrice,

@@ -413,6 +413,7 @@ export async function evaluateAiAccessAndRecordUsage({
   adminSupabase = null,
   endpoint = '/api/assistant/chat',
   clientKey = 'anonymous',
+  recordOnAllow = true,
   now = new Date(),
 } = {}) {
   const safeClientKey = String(clientKey || 'anonymous').slice(0, 120);
@@ -429,6 +430,7 @@ export async function evaluateAiAccessAndRecordUsage({
       resetAt,
       planTier: 'FREE',
       bypassed: false,
+      actorContext: { userId: null, userEmail: null, clientKey: safeClientKey, planTier: 'FREE', bypassed: false },
     };
   }
 
@@ -564,31 +566,86 @@ export async function evaluateAiAccessAndRecordUsage({
     };
   }
 
-  await insertAiUsageLogSafe(adminSupabase, {
-    user_id: user?.id || null,
-    user_email: userEmail,
-    client_key: user?.id ? null : safeClientKey,
-    endpoint,
-    plan_tier: effectivePlan,
-    outcome: 'ALLOWED',
-    meta: { bypassed: isSuperAdmin },
-    created_at: nowIso,
-  });
+  const actorContext = {
+    userId: user?.id || null,
+    userEmail,
+    clientKey: user?.id ? null : safeClientKey,
+    planTier: effectivePlan,
+    bypassed: isSuperAdmin,
+  };
 
-  const remainingMonth = Math.max(0, monthlyLimit - (usedThisPeriod + 1));
-  const remainingDay = Math.max(0, dailyLimit - (usedToday + 1));
+  if (recordOnAllow) {
+    await insertAiUsageLogSafe(adminSupabase, {
+      user_id: actorContext.userId,
+      user_email: actorContext.userEmail,
+      client_key: actorContext.clientKey,
+      endpoint,
+      plan_tier: effectivePlan,
+      outcome: 'ALLOWED',
+      meta: { bypassed: isSuperAdmin },
+      created_at: nowIso,
+    });
+  }
+
+  const nextToday = recordOnAllow ? usedToday + 1 : usedToday;
+  const nextPeriod = recordOnAllow ? usedThisPeriod + 1 : usedThisPeriod;
+  const remainingMonth = Math.max(0, monthlyLimit - nextPeriod);
+  const remainingDay = Math.max(0, dailyLimit - nextToday);
   const remaining = isSuperAdmin ? monthlyLimit : Math.min(remainingMonth, remainingDay);
 
   return {
     allowed: true,
-    usedToday: usedToday + 1,
+    usedToday: nextToday,
     dailyLimit,
-    usedThisPeriod: usedThisPeriod + 1,
+    usedThisPeriod: nextPeriod,
     monthlyLimit,
     remaining,
     resetAt,
     planTier: effectivePlan,
     bypassed: isSuperAdmin,
+    actorContext,
+  };
+}
+
+/**
+ * Records an ALLOWED usage log only after upstream AI execution succeeded and returns `{ used, limit, remaining, resetAt }`.
+ */
+export async function recordAllowedAiUsage({
+  adminSupabase = null,
+  endpoint = '/api/assistant/chat',
+  access,
+  now = new Date(),
+} = {}) {
+  const monthlyLimit = Number(access?.monthlyLimit ?? DEFAULT_PLANS.FREE.ai_monthly_limit);
+  const dailyLimit = Number(access?.dailyLimit ?? DEFAULT_SYSTEM_SETTINGS.ai_daily_limit_free);
+  const nextPeriod = Number(access?.usedThisPeriod ?? 0) + 1;
+  const nextToday = Number(access?.usedToday ?? 0) + 1;
+  const bypassed = Boolean(access?.bypassed);
+  const resetAt = access?.resetAt || getNextUtcMonthStartIso(now);
+
+  if (adminSupabase && typeof adminSupabase.from === 'function') {
+    const ctx = access?.actorContext || {};
+    await insertAiUsageLogSafe(adminSupabase, {
+      user_id: ctx.userId || null,
+      user_email: ctx.userEmail || null,
+      client_key: ctx.clientKey || null,
+      endpoint,
+      plan_tier: ctx.planTier || access?.planTier || 'FREE',
+      outcome: 'ALLOWED',
+      meta: { bypassed },
+      created_at: now.toISOString(),
+    });
+  }
+
+  const remaining = bypassed
+    ? monthlyLimit
+    : Math.max(0, Math.min(monthlyLimit - nextPeriod, dailyLimit - nextToday));
+
+  return {
+    used: nextPeriod,
+    limit: monthlyLimit,
+    remaining,
+    resetAt,
   };
 }
 

@@ -8,6 +8,7 @@ import {
   normalizeSystemSettingsPatch,
   resolveEffectivePlanTier,
   evaluateAiAccessAndRecordUsage,
+  recordAllowedAiUsage,
   evaluateWriteAccessAndEntitlement,
   handleAdminUsersRequest,
   handleAdminPlansRequest,
@@ -293,10 +294,12 @@ test('evaluateAiAccessAndRecordUsage enforces monthly & daily limits, resetAt, r
   assert.equal(adminBypass.bypassed, true);
 });
 
-test('evaluateWriteAccessAndEntitlement enforces portfolio/watchlist limits and maintenance write-lock', async () => {
+test('evaluateWriteAccessAndEntitlement enforces portfolio/watchlist limits across Free, Pro, Expired Pro, Pro+, and maintenance write-lock', async () => {
   const db = createSaasSupabaseMock({
     profiles: [
       { user_id: 'free-1', email: 'free@test.com', role: 'USER', plan_tier: 'FREE', account_status: 'ACTIVE' },
+      { user_id: 'pro-1', email: 'pro@test.com', role: 'USER', plan_tier: 'PRO', account_status: 'ACTIVE', plan_expires_at: '2027-01-01T00:00:00Z' },
+      { user_id: 'pro-expired', email: 'exp@test.com', role: 'USER', plan_tier: 'PRO', account_status: 'ACTIVE', plan_expires_at: '2026-10-01T00:00:00Z' },
       { user_id: 'plus-1', email: 'plus@test.com', role: 'USER', plan_tier: 'PRO_PLUS', account_status: 'ACTIVE', plan_expires_at: '2027-01-01T00:00:00Z' },
       { user_id: 'admin-1', email: 'admin@test.com', role: 'SUPER_ADMIN', plan_tier: 'PRO_PLUS', account_status: 'ACTIVE' },
     ],
@@ -313,6 +316,31 @@ test('evaluateWriteAccessAndEntitlement enforces portfolio/watchlist limits and 
   assert.equal(portBlocked.allowed, false);
   assert.equal(portBlocked.status, 403);
   assert.equal(portBlocked.code, 'PLAN_LIMIT_REACHED');
+
+  // PRO watchlist 100/100 blocked
+  const proWatchBlocked = await evaluateWriteAccessAndEntitlement({
+    authClient: createAuthMock({ user: { id: 'pro-1' } }),
+    adminSupabase: db,
+    resource: 'watchlist',
+    currentCount: 100,
+    now: new Date('2026-12-04T12:00:00Z'),
+  });
+  assert.equal(proWatchBlocked.allowed, false);
+  assert.equal(proWatchBlocked.status, 403);
+  assert.equal(proWatchBlocked.limit, 100);
+
+  // Expired PRO user treated as FREE -> blocked at 5/5 portfolio positions
+  const expiredProBlocked = await evaluateWriteAccessAndEntitlement({
+    authClient: createAuthMock({ user: { id: 'pro-expired' } }),
+    adminSupabase: db,
+    resource: 'portfolio',
+    currentCount: 5,
+    now: new Date('2026-12-04T12:00:00Z'),
+  });
+  assert.equal(expiredProBlocked.allowed, false);
+  assert.equal(expiredProBlocked.status, 403);
+  assert.equal(expiredProBlocked.planTier, 'FREE');
+  assert.equal(expiredProBlocked.limit, 5);
 
   // FREE watchlist 10/10 blocked
   const watchBlocked = await evaluateWriteAccessAndEntitlement({
@@ -351,6 +379,41 @@ test('evaluateWriteAccessAndEntitlement enforces portfolio/watchlist limits and 
     resource: 'general_write',
   });
   assert.equal(maintAdmin.allowed, true);
+});
+
+test('recordOnAllow:false + recordAllowedAiUsage logs only after success and returns { used, limit, remaining, resetAt }', async () => {
+  const now = new Date('2026-12-04T12:00:00Z');
+  const db = createSaasSupabaseMock({
+    profiles: [
+      { user_id: 'pro-1', email: 'pro@test.com', role: 'USER', plan_tier: 'PRO', account_status: 'ACTIVE', plan_expires_at: '2027-01-01T00:00:00Z' },
+    ],
+    aiLogs: [
+      { id: 'log-1', user_id: 'pro-1', outcome: 'ALLOWED', endpoint: '/api/assistant/chat', created_at: '2026-12-04T09:00:00.000Z' },
+    ],
+  });
+
+  const access = await evaluateAiAccessAndRecordUsage({
+    authClient: createAuthMock({ user: { id: 'pro-1', email: 'pro@test.com' } }),
+    adminSupabase: db,
+    endpoint: '/api/advisor/chat',
+    recordOnAllow: false,
+    now,
+  });
+  assert.equal(access.allowed, true);
+  // Pre-commit: no new ALLOWED row written yet
+  assert.equal(db.store.ai_usage_logs.length, 1);
+
+  const aiUsage = await recordAllowedAiUsage({
+    adminSupabase: db,
+    endpoint: '/api/advisor/chat',
+    access,
+    now,
+  });
+  assert.equal(db.store.ai_usage_logs.length, 2);
+  assert.equal(aiUsage.used, 2);
+  assert.equal(aiUsage.limit, 300);
+  assert.equal(aiUsage.remaining, 148);
+  assert.equal(aiUsage.resetAt, '2027-01-01T00:00:00.000Z');
 });
 
 test('admin users, plans, audit request_id, AI usage reset, and checkout feature flag work end-to-end', async () => {

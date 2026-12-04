@@ -518,6 +518,24 @@ export async function POST(request: NextRequest) {
  * Preserves historical orders and transfers as immutable financial audit records.
  */
 export async function DELETE(request: NextRequest) {
+  const adminSupabase = getAdminSupabase();
+  if (adminSupabase) {
+    const authSupabase = getAuthenticatedSupabase(request);
+    const { data: { user } } = await authSupabase.auth.getUser();
+    if (user) {
+      const ent = await evaluateWriteAccessAndEntitlement({
+        authClient: authSupabase,
+        adminSupabase,
+        resource: 'general_write',
+      });
+      if (!ent.allowed) {
+        return NextResponse.json(
+          { error: ent.error, code: ent.code, planTier: ent.planTier },
+          { status: ent.status || 503 }
+        );
+      }
+    }
+  }
   return handleDeletePosition(request);
 }
 

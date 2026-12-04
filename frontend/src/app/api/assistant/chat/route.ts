@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
-import { enforceAiRouteQuota } from '@/lib/aiQuotaGuard';
+import { prepareAiRouteQuota } from '@/lib/aiQuotaGuard';
 
 interface SourceCitation {
   title: string;
@@ -11,8 +11,8 @@ interface SourceCitation {
 
 export async function POST(req: NextRequest) {
   try {
-    const quotaError = await enforceAiRouteQuota(req, '/api/assistant/chat');
-    if (quotaError) return quotaError;
+    const quota = await prepareAiRouteQuota(req, '/api/assistant/chat');
+    if (quota.blockedResponse) return quota.blockedResponse;
 
     const body = await req.json();
     const { messages, language = 'tr' } = body;
@@ -451,10 +451,12 @@ Her hissenin nakit temettüsünün **bir sonraki hissenin en az 1 tam hissesini*
       }
     }
 
+    const aiUsage = await quota.commitSuccess();
     return NextResponse.json({
       reply: replyText,
       tools_executed: toolsExecuted,
       sources_used: sourcesUsed,
+      aiUsage,
     });
   } catch (error: any) {
     console.error('Assistant route exception:', error);
