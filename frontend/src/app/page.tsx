@@ -26,6 +26,7 @@ import NavigationTabs, { TabId } from '../components/NavigationTabs';
 import SidebarNav from '../components/SidebarNav';
 import NavIcon from '../components/NavIcon';
 import TradeSignalsWorkspace from '../components/TradeSignalsWorkspace';
+import DailyBriefingCard from '../components/DailyBriefingCard';
 import { NavIconName } from '../config/navigation';
 import { RegimeStatus } from '../lib/regime';
 import MarketCorrectionBanner from '../components/MarketCorrectionBanner';
@@ -5424,7 +5425,13 @@ export default function Home() {
               }
 
               return (
-                <TradeSignalsWorkspace
+                <>
+                  <DailyBriefingCard
+                    signals={activeDisplaySignals}
+                    portfolio={portfolio}
+                    onSelectTicker={handleSelectTicker}
+                  />
+                  <TradeSignalsWorkspace
                   signals={activeDisplaySignals}
                   portfolio={portfolio}
                   orbItems={orbItems}
@@ -5450,6 +5457,7 @@ export default function Home() {
                   isRescanning={isHealingPipeline}
                   isSimpleMode={isSimpleMode}
                 />
+                </>
               );
             })()}
 

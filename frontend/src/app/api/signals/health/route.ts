@@ -103,19 +103,41 @@ export async function GET(request: Request) {
     const latestSignalDate = latestAnySignal?.[0]?.signal_date || openSignals?.[0]?.signal_date || null;
 
     let hoursSinceLastSignal: number | null = null;
+    let weekdayHoursSinceLastSignal: number | null = null;
     if (latestCreatedStr) {
       const dt = new Date(latestCreatedStr);
       hoursSinceLastSignal = Math.max(0, Number(((now.getTime() - dt.getTime()) / 3600000).toFixed(1)));
+      // Count only Mon-Fri hours between dt and now so weekends never trigger false Monday warnings
+      let weekdayMs = 0;
+      let cursor = dt.getTime();
+      const endMs = now.getTime();
+      while (cursor < endMs) {
+        const curDate = new Date(cursor);
+        const nextUtcMidnight = Date.UTC(
+          curDate.getUTCFullYear(),
+          curDate.getUTCMonth(),
+          curDate.getUTCDate() + 1
+        );
+        const segEnd = Math.min(endMs, nextUtcMidnight);
+        const dow = curDate.getUTCDay();
+        if (dow !== 0 && dow !== 6) {
+          weekdayMs += segEnd - cursor;
+        }
+        cursor = segEnd;
+      }
+      weekdayHoursSinceLastSignal = Math.max(0, Number((weekdayMs / 3600000).toFixed(1)));
     }
 
     const dayOfWeek = now.getUTCDay(); // 0 is Sunday, 6 is Saturday
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-    const maxStaleHours = isWeekend ? 96 : 48;
+    const maxStaleHours = 48;
 
     if (openCount === 0) {
       issues.push('CRITICAL: There are 0 active trade signals in the open pool. Scanner needs execution.');
-    } else if (hoursSinceLastSignal !== null && hoursSinceLastSignal > maxStaleHours) {
-      issues.push(`WARNING: Latest trade signal is ${hoursSinceLastSignal} hours old (threshold: ${maxStaleHours}h). Automated scan may be delayed.`);
+    } else if (weekdayHoursSinceLastSignal !== null && weekdayHoursSinceLastSignal > maxStaleHours) {
+      issues.push(
+        `WARNING: Latest trade signal is ${weekdayHoursSinceLastSignal} weekday hours old (${hoursSinceLastSignal}h total, threshold: ${maxStaleHours}h). Automated scan may be delayed.`
+      );
     }
 
     // 3. Check latest price date in price_history
