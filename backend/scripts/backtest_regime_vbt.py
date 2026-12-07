@@ -55,8 +55,8 @@ def _load_env() -> Tuple[str, str]:
     return url, key
 
 
-def fetch_market_ohlcv(market: str, max_assets: int = 30) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Fetch wide Close, High, Low DataFrames (dates x symbols) from Supabase."""
+def fetch_market_ohlcv(market: str, max_assets: int = 30) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Fetch wide Open, Close, High, Low DataFrames (dates x symbols) from Supabase."""
     url, key = _load_env()
     if create_client is None:
         raise RuntimeError("supabase-py is not installed. Run: pip install supabase")
@@ -80,7 +80,7 @@ def fetch_market_ohlcv(market: str, max_assets: int = 30) -> Tuple[pd.DataFrame,
         while True:
             res = (
                 client.table("price_history")
-                .select("asset_id, date, high, low, close")
+                .select("asset_id, date, open, high, low, close")
                 .eq("asset_id", aid)
                 .order("date", desc=False)
                 .range(offset, offset + 999)
@@ -100,18 +100,20 @@ def fetch_market_ohlcv(market: str, max_assets: int = 30) -> Tuple[pd.DataFrame,
     df = pd.DataFrame(rows)
     df["symbol"] = df["asset_id"].map(id_to_sym)
     df["date"] = pd.to_datetime(df["date"])
-    for col in ("high", "low", "close"):
+    for col in ("open", "high", "low", "close"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.dropna(subset=["symbol", "date", "close"]).drop_duplicates(subset=["date", "symbol"])
 
+    open_df = df.pivot(index="date", columns="symbol", values="open").sort_index().ffill(limit=3)
     close = df.pivot(index="date", columns="symbol", values="close").sort_index().ffill(limit=3)
     high = df.pivot(index="date", columns="symbol", values="high").sort_index().ffill(limit=3)
     low = df.pivot(index="date", columns="symbol", values="low").sort_index().ffill(limit=3)
+    open_df = open_df.fillna(close)
 
     # Keep symbols with at least 250 bars (~1 year)
     valid_cols = close.columns[close.notna().sum() >= 250]
-    return close[valid_cols], high[valid_cols], low[valid_cols]
+    return open_df[valid_cols], close[valid_cols], high[valid_cols], low[valid_cols]
 
 
 def compute_market_regime(close: pd.DataFrame) -> pd.Series:
@@ -159,6 +161,7 @@ def build_strategy_entries(close: pd.DataFrame, high: pd.DataFrame, low: pd.Data
 
 
 def evaluate_portfolio(
+    open_df: pd.DataFrame,
     close: pd.DataFrame,
     entries: pd.DataFrame,
     fees: float,
@@ -168,14 +171,17 @@ def evaluate_portfolio(
     high: pd.DataFrame | None = None,
     low: pd.DataFrame | None = None,
 ) -> Dict[str, float]:
-    # Shift entries by 1 bar to prevent look-ahead bias (enter next bar)
+    # Shift entries by 1 bar to prevent look-ahead bias (enter at next trading day's open)
     shifted_entries = entries.shift(1).fillna(False).astype(bool)
+    open_f64 = open_df.astype(np.float64)
     close_f64 = close.astype(np.float64)
     if int(shifted_entries.values.sum()) == 0:
         return {"trades": 0, "win_rate": 0.0, "avg_pnl": 0.0, "profit_factor": 0.0, "sharpe": 0.0}
 
     kwargs = dict(
         close=close_f64,
+        open=open_f64,
+        price=open_f64,
         entries=shifted_entries,
         exits=np.zeros_like(shifted_entries.values, dtype=bool),
         sl_stop=sl_stop,
@@ -212,7 +218,7 @@ def evaluate_portfolio(
 
 def run_market(market: str, fees: float, max_assets: int = 30) -> None:
     print(f"\n=== {market} 5-Year VectorBT Regime Backtest (fees={fees*100:.2f}%, slippage=0.10%, SL=-5%, TP=+10%) ===")
-    close, high, low = fetch_market_ohlcv(market, max_assets=max_assets)
+    open_df, close, high, low = fetch_market_ohlcv(market, max_assets=max_assets)
     regime = compute_market_regime(close)
     strategies = build_strategy_entries(close, high, low)
 
@@ -223,6 +229,7 @@ def run_market(market: str, fees: float, max_assets: int = 30) -> None:
     for strat_name, raw_entries in strategies.items():
         for mode_label, use_hl in (("daily_close", False), ("intraday_hl", True)):
             stats = evaluate_portfolio(
+                open_df,
                 close,
                 raw_entries,
                 fees=fees,
