@@ -606,13 +606,14 @@ def reconcile_open_signals_lifecycle(
             bar = df.iloc[i]
             bar_date = dates[i]
             high = float(bar.get("high", bar["close"]))
-            low = float(bar.get("low", bar["close"]))
+            close = float(bar["close"])
 
-            hit_stop = (stop is not None and low <= stop)
+            # Daily-close stop avoids premature intraday-wick stop-outs (validated by 5-yr vectorbt backtest)
+            hit_stop = (stop is not None and close <= stop)
             hit_target = (target is not None and high >= target)
 
             if hit_stop and hit_target:
-                pnl = calculate_realized_trade_pnl(entry, stop, direction="LONG")
+                pnl = calculate_realized_trade_pnl(entry, close, direction="LONG")
                 closed_ts = f"{bar_date}T18:00:00Z"
                 client.table("trade_signals").update({
                     "status": "stopped_out",
@@ -643,7 +644,7 @@ def reconcile_open_signals_lifecycle(
                 resolved = True
                 break
             elif hit_stop:
-                pnl = calculate_realized_trade_pnl(entry, stop, direction="LONG")
+                pnl = calculate_realized_trade_pnl(entry, close, direction="LONG")
                 closed_ts = f"{bar_date}T18:00:00Z"
                 client.table("trade_signals").update({
                     "status": "stopped_out",

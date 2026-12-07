@@ -783,11 +783,11 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
             exit_msg = ""
             exit_p = entry_p
 
-            if low_p is not None and stop_l and low_p <= stop_l:
+            if close_p is not None and stop_l and close_p <= stop_l:
                 outcome_status = "stopped_out"
-                exit_p = stop_l
-                pnl = round(((stop_l - entry_p) / entry_p) * 100, 2) if entry_p > 0 else -5.0
-                exit_msg = f"Disciplined stop loss triggered at {stop_l} (Low hit {low_p}). Archived to audit ledger."
+                exit_p = close_p
+                pnl = round(((close_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else -5.0
+                exit_msg = f"Daily-close stop loss triggered at {close_p} (below stop {stop_l}). Archived to audit ledger."
             elif high_p is not None and target_p and high_p >= target_p:
                 outcome_status = "target_hit"
                 exit_p = target_p
