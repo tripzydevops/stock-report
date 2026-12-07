@@ -383,8 +383,6 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
             "notes": str(row.get("Notes", "")),
         })
         
-    current_regime_by_market = {r["market"]: r["regime"] for r in regime_rows}
-
     if regime_rows:
         try:
             client.table("market_regime").upsert(regime_rows, on_conflict="market,date").execute()
@@ -613,25 +611,7 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
         signals_to_insert = []
         signals_to_resolve = []
         signals_reconfirmed = 0
-        signals_vetoed_by_regime = 0
         seen_keys = set()
-
-        # Regime-Aware Risk Manager Gate: suppress historically negative trend/breakout
-        # strategies when the asset's market regime is 'bearish', while allowing proven
-        # mean-reversion / oversold-bounce setups (e.g., connors_rsi-2_rebound, liquidity_sweep_reclaim).
-        bearish_blocked_strategies = {
-            "trend_pullback",
-            "momentum_breakout",
-            "volatility_squeeze",
-            "anchored_vwap_bounce",
-            "high_tight_flag",
-            "minervini_vcp",
-            "relative_strength_leader",
-        }
-        id_to_market = {
-            aid: ("BIST" if str(sym).upper().endswith(".IS") else "US")
-            for sym, aid in symbol_to_id.items()
-        }
 
         # 1. Process new daily triggers
         for sig in signal_rows:
@@ -745,17 +725,8 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
                     except Exception as upd_err:
                         print(f"Note updating reconfirmed signal {orig['id']}: {upd_err}")
             else:
-                # Brand new signal trigger: apply Regime-Aware Risk Manager Gate before insertion
-                sig_market = id_to_market.get(sig["asset_id"], "US")
-                sig_regime = current_regime_by_market.get(sig_market, "neutral")
-                sig_strat = str(sig.get("strategy", "")).lower().strip()
-                if sig_regime == "bearish" and sig_strat in bearish_blocked_strategies:
-                    signals_vetoed_by_regime += 1
-                    continue
+                # Brand new signal trigger: queue for insertion
                 signals_to_insert.append(sig)
-
-        if signals_vetoed_by_regime:
-            print(f"🛡️ Risk Manager Gate vetoed {signals_vetoed_by_regime} trend/breakout signal(s) in bearish market regime.")
 
         # 2. Process existing open trades that did not re-trigger today
         for key, orig in existing_map.items():
