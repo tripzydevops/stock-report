@@ -600,18 +600,7 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
             })
 
     try:
-        # USER CONSTRAINT: If user is holding the stock in portfolio_positions, NEVER remove or auto-archive it!
-        held_asset_ids = set()
-        try:
-            held_res = client.table("portfolio_positions").select("asset_id, quantity, is_open").eq("is_open", True).gt("quantity", 0).execute()
-            if held_res.data:
-                for p in held_res.data:
-                    if p.get("asset_id"):
-                        held_asset_ids.add(p["asset_id"])
-        except Exception as e:
-            print(f"Note checking held portfolio assets: {e}")
-
-        # Fetch current open trade signals from Supabase
+        # Fetch current open trade signals from Supabase (all signals resolve objectively regardless of portfolio holdings)
         existing_open = client.table("trade_signals").select("*").eq("status", "open").execute()
         existing_map = {}
         if existing_open.data:
@@ -746,11 +735,7 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
 
             aid = orig.get("asset_id")
 
-            # USER CRITICAL RULE: If the user holds this stock, DO NOT REMOVE OR ARCHIVE IT!
-            if aid in held_asset_ids:
-                continue
-
-            # For UNOWNED prospective signals: evaluate outcome against latest quotes and time-stop
+            # Evaluate outcome against latest quotes and time-stop objectively
             entry_p = float(orig.get("entry_price") or 0)
             stop_l = float(orig.get("stop_loss") or 0) if orig.get("stop_loss") else None
             target_p = float(orig.get("target_1") or 0) if orig.get("target_1") else None
