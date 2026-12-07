@@ -516,7 +516,8 @@ def reconcile_open_signals_lifecycle(
 ) -> Dict[str, int]:
     """
     Evaluates open prospective signals against daily price progression.
-    Protects user-held portfolio assets from auto-archival or expiration.
+    Resolves all signals objectively (stopped_out, target_hit, expired) regardless
+    of portfolio holdings; held positions remain visible via portfolio_positions in the UI.
     
     Holding-Period Enforcement (Bug 1 Fix):
     Restricts chronological evaluation strictly to the allowed holding horizon (future_indices[:max_days]).
@@ -527,18 +528,7 @@ def reconcile_open_signals_lifecycle(
     Raises RuntimeError if database querying fails.
     """
     today = today_str or datetime.date.today().isoformat()
-    held_ids = held_asset_ids or set()
-
-    # Query open portfolio positions if not provided
-    if not held_ids:
-        try:
-            held_res = client.table("portfolio_positions").select("asset_id, quantity, is_open").eq("is_open", True).gt("quantity", 0).execute()
-            if held_res.data:
-                for p in held_res.data:
-                    if p.get("asset_id"):
-                        held_ids.add(p["asset_id"])
-        except Exception as e:
-            logger.warning(f"Could not check held portfolio assets: {e}")
+    _ = held_asset_ids  # Retained in signature for backwards compatibility; signals always resolve objectively.
 
     try:
         res = client.table("trade_signals").select("*").eq("status", "open").execute()
@@ -554,10 +544,6 @@ def reconcile_open_signals_lifecycle(
 
     for sig in open_signals:
         aid = sig.get("asset_id")
-        
-        # USER CONSTRAINT: If user holds this stock, DO NOT AUTO-RESOLVE OR EXPIRE IT
-        if aid in held_ids:
-            continue
 
         symbol = id_to_symbol.get(aid)
         if not symbol or symbol not in asset_data:

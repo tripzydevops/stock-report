@@ -459,6 +459,44 @@ class TestHoldingPeriodLifecycleExpiry:
         expected_pnl = calculate_realized_trade_pnl(100.0, float(df_price.iloc[7]["close"]), direction="LONG")
         assert update_call["outcome_pnl_pct"] == expected_pnl
 
+    def test_held_asset_signal_still_resolves_objectively(self):
+        """
+        Signals for held portfolio assets must still resolve objectively (e.g., stopped_out)
+        instead of staying artificially 'open'; UI pins held positions via portfolio_positions.
+        """
+        mock_client = MagicMock()
+        dates = ["2026-10-12", "2026-10-13", "2026-10-14"]
+        bars = [
+            {"open": 97.25, "high": 98.0, "low": 96.5, "close": 97.5},
+            {"open": 97.0, "high": 97.5, "low": 94.5, "close": 95.0},  # breaches stop 95.14
+            {"open": 94.5, "high": 95.0, "low": 92.0, "close": 92.5},
+        ]
+        df_price = pd.DataFrame(bars, index=dates)
+
+        mock_signal = {
+            "id": "sig-tcell-001",
+            "asset_id": "asset-uuid-tcell",
+            "signal_date": "2026-10-12",
+            "strategy": "volatility_squeeze",
+            "entry_price": 97.25,
+            "stop_loss": 95.14,
+            "target_1": 104.0,
+            "status": "open",
+        }
+        mock_client.table("trade_signals").select().eq().execute.return_value.data = [mock_signal]
+
+        result = reconcile_open_signals_lifecycle(
+            client=mock_client,
+            asset_id_map={"TCELL.IS": "asset-uuid-tcell"},
+            asset_data={"TCELL.IS": df_price},
+            held_asset_ids={"asset-uuid-tcell"},
+            today_str="2026-10-14",
+        )
+
+        assert result["stopped_out"] == 1
+        assert result["target_hit"] == 0
+        assert result["expired"] == 0
+
 
 class TestTradeGeometryValidation:
     """Verifies pre-insert geometry validation safeguards."""

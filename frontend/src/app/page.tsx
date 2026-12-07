@@ -1856,15 +1856,17 @@ export default function Home() {
 
         let allSignalsRegistry: ScannedTradeSignal[] = [...INITIAL_SCANNED_SIGNALS];
 
-        // 3. Fetch All Trade Signals (Open + Resolved Audit Ledger) & Recovery Tracking Data
+        // 3. Fetch All Trade Signals (Open + Resolved Audit Ledger), Recovery Tracking Data & Open Holdings
         const [
           { data: allSigData },
           { data: recoveryTrackingData },
-          { data: recoveryEventsData }
+          { data: recoveryEventsData },
+          { data: openHeldPositionsData }
         ] = await Promise.all([
           supabase.from('trade_signals').select('*, assets(symbol, name, market)').order('signal_date', { ascending: false }),
           supabase.from('signal_recovery_tracking').select('*'),
           supabase.from('signal_recovery_events').select('*'),
+          supabase.from('portfolio_positions').select('assets(symbol)').eq('is_open', true).gt('quantity', 0),
         ]);
 
         const eventsBySignal: Record<string, any[]> = (recoveryEventsData || []).reduce((acc: any, ev: any) => {
@@ -2013,18 +2015,18 @@ export default function Home() {
             const earliest = group[0];
             const latest = group[group.length - 1];
 
-            const cleanSym = earliest.symbol.replace('.IS', '').toUpperCase();
+            const cleanSym = latest.symbol.replace('.IS', '').toUpperCase();
             const matchedAsset = loadedAssets.find((a: AssetData) => a.symbol.replace('.IS', '').toUpperCase() === cleanSym);
 
-            const effEntry = earliest.entryPrice > 0 ? earliest.entryPrice : (matchedAsset ? matchedAsset.price : 81.15);
-            const effStop = earliest.stopLoss > 0 ? earliest.stopLoss : Number((effEntry * 0.95).toFixed(2));
-            const effTarget = earliest.targetPrice > 0 ? earliest.targetPrice : Number((effEntry + 2 * Math.abs(effEntry - effStop)).toFixed(2));
+            const effEntry = latest.entryPrice > 0 ? latest.entryPrice : (matchedAsset ? matchedAsset.price : 81.15);
+            const effStop = latest.stopLoss > 0 ? latest.stopLoss : Number((effEntry * 0.95).toFixed(2));
+            const effTarget = latest.targetPrice > 0 ? latest.targetPrice : Number((effEntry + 2 * Math.abs(effEntry - effStop)).toFixed(2));
 
             const todayStr = new Date().toISOString().slice(0, 10);
             const originalDate = earliest.signalDate;
             const lastDate = latest.signalDate;
             const diffDays = Math.max(0, Math.round((new Date(todayStr).getTime() - new Date(originalDate).getTime()) / 86400000));
-            const isMultiDay = Boolean(group.length > 1 || diffDays >= 1 || (earliest.aiRationale && earliest.aiRationale.includes('RE-CONFIRMED')));
+            const isMultiDay = Boolean(group.length > 1 || diffDays >= 1 || (latest.aiRationale && latest.aiRationale.includes('RE-CONFIRMED')));
             const daysInZone = isMultiDay ? Math.max(2, diffDays + 1) : 1;
 
             const triggerHistory = group.map((item, idx) => ({
@@ -2039,21 +2041,21 @@ export default function Home() {
 
             return {
               id: latest.id,
-              symbol: earliest.symbol,
-              name: earliest.name,
-              strategy: earliest.strategy.replace('_', ' ').toUpperCase(),
-              entryPrice: effEntry, // Keep validated entry price of the setup
+              symbol: latest.symbol,
+              name: latest.name,
+              strategy: latest.strategy.replace('_', ' ').toUpperCase(),
+              entryPrice: effEntry, // Keep validated entry price of the latest active setup
               stopLoss: effStop,
               targetPrice: effTarget,
               confidence: typeof latest.confidence === 'number' && Number.isFinite(latest.confidence) ? Math.min(100, Math.max(0, Math.round(latest.confidence))) : 0,
               aiConvictionScore: latest.aiConvictionScore,
               rationale: latest.aiRationale,
-              market: earliest.market,
-              date: originalDate,
+              market: latest.market,
+              date: lastDate,
               lastConfirmedDate: lastDate,
               isReconfirmed: isMultiDay,
               daysInZone: daysInZone,
-              currency: earliest.currency,
+              currency: latest.currency,
               currentPrice: matchedAsset ? matchedAsset.price : effEntry,
               changePercent: matchedAsset ? matchedAsset.changePercent : 0,
               triggerHistory: triggerHistory,
@@ -2122,7 +2124,71 @@ export default function Home() {
               };
             });
 
-          const allMappedSignals = [...openSignals, ...recoveredSignals];
+          // Pin the most recent resolved signal for any currently held portfolio asset
+          // that does not already have an open or recovered signal, so holdings stay visible with their true status.
+          const heldCleanSymbols = new Set<string>(
+            (openHeldPositionsData || [])
+              .map((p: any) => (p.assets?.symbol || '').replace('.IS', '').toUpperCase())
+              .filter(Boolean)
+          );
+          const alreadyIncludedSymbols = new Set<string>([
+            ...openSignals.map(s => s.symbol.replace('.IS', '').toUpperCase()),
+            ...recoveredSignals.map(s => s.symbol.replace('.IS', '').toUpperCase()),
+          ]);
+          const pinnedHeldMap = new Map<string, typeof combinedSignals[number]>();
+          combinedSignals
+            .filter(s => s.status !== 'open' && s.status !== 'invalidated')
+            .sort((a, b) => new Date(b.signalDate).getTime() - new Date(a.signalDate).getTime())
+            .forEach(s => {
+              const cleanSym = s.symbol.replace('.IS', '').toUpperCase();
+              if (heldCleanSymbols.has(cleanSym) && !alreadyIncludedSymbols.has(cleanSym) && !pinnedHeldMap.has(cleanSym)) {
+                pinnedHeldMap.set(cleanSym, s);
+              }
+            });
+
+          const heldResolvedSignals = Array.from(pinnedHeldMap.values()).map(s => {
+            const cleanSym = s.symbol.replace('.IS', '').toUpperCase();
+            const matchedAsset = loadedAssets.find((a: AssetData) => a.symbol.replace('.IS', '').toUpperCase() === cleanSym);
+            const effEntry = s.entryPrice > 0 ? s.entryPrice : (matchedAsset ? matchedAsset.price : 81.15);
+            const effStop = s.stopLoss > 0 ? s.stopLoss : Number((effEntry * 0.95).toFixed(2));
+            const effTarget = s.targetPrice > 0 ? s.targetPrice : Number((effEntry + 2 * Math.abs(effEntry - effStop)).toFixed(2));
+
+            return {
+              id: s.id,
+              symbol: s.symbol,
+              name: s.name,
+              strategy: s.strategy.replace('_', ' ').toUpperCase(),
+              entryPrice: effEntry,
+              stopLoss: effStop,
+              targetPrice: effTarget,
+              confidence: typeof s.confidence === 'number' && Number.isFinite(s.confidence) ? Math.min(100, Math.max(0, Math.round(s.confidence))) : 0,
+              aiConvictionScore: s.aiConvictionScore,
+              rationale: s.aiRationale,
+              market: s.market,
+              date: s.signalDate,
+              lastConfirmedDate: s.lastConfirmedDate || s.signalDate,
+              isReconfirmed: s.isReconfirmed || false,
+              daysInZone: 1,
+              currency: s.currency,
+              currentPrice: matchedAsset ? matchedAsset.price : effEntry,
+              changePercent: matchedAsset ? matchedAsset.changePercent : 0,
+              direction: s.direction || 'LONG',
+              entryMode: s.entryMode || 'next_open',
+              target1: s.target1 || effTarget,
+              target2: s.target2,
+              triggerReasons: s.triggerReasons,
+              failedChecks: s.failedChecks,
+              invalidation: s.invalidation,
+              marketContext: s.marketContext,
+              risk: s.risk,
+              status: s.status,
+              outcomePnlPct: s.outcomePnlPct,
+              closedAt: s.closedAt,
+              recoveryTracking: s.recoveryTracking
+            };
+          });
+
+          const allMappedSignals = [...openSignals, ...recoveredSignals, ...heldResolvedSignals];
           if (allMappedSignals.length > 0) {
             setSignals(allMappedSignals);
             try {
