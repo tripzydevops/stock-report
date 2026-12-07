@@ -184,6 +184,8 @@ def evaluate_portfolio(
         price=open_f64,
         entries=shifted_entries,
         exits=np.zeros_like(shifted_entries.values, dtype=bool),
+        size=10_000.0,
+        size_type="value",
         sl_stop=sl_stop,
         tp_stop=tp_stop,
         fees=fees,
