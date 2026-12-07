@@ -27,6 +27,7 @@ import SidebarNav from '../components/SidebarNav';
 import NavIcon from '../components/NavIcon';
 import TradeSignalsWorkspace from '../components/TradeSignalsWorkspace';
 import DailyBriefingCard from '../components/DailyBriefingCard';
+import LandingPage from '../components/LandingPage';
 import { NavIconName } from '../config/navigation';
 import { RegimeStatus } from '../lib/regime';
 import MarketCorrectionBanner from '../components/MarketCorrectionBanner';
@@ -1247,7 +1248,7 @@ function sanitizePortfolioHoldings(holdings: any[]): PortfolioItem[] {
 
 export default function Home() {
   const { language, setLanguage, t } = useLanguage();
-  const { user, session, isDemoMode, signOut, signInAsAdmin } = useAuth();
+  const { user, session, isLoading: isAuthLoading, isDemoMode, signOut, signInAsAdmin, enterDemoMode } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('signals');
   const [geminiApiKey, setGeminiApiKey] = useState('');
@@ -4923,6 +4924,39 @@ export default function Home() {
       return 'Benchmarks consolidating at technical support';
     }
   }, [language, bistRegime, usRegime]);
+
+  if (!isAuthLoading && !user && !isDemoMode) {
+    return (
+      <>
+        <LandingPage
+          signals={signals.map((s) => ({
+            symbol: s.symbol,
+            name: s.name,
+            market: s.market,
+            strategy: s.strategy,
+            confidence: s.aiConvictionScore ?? s.confidence ?? 0,
+            entryPrice: s.entryPrice,
+            currency: s.currency,
+          }))}
+          bistRegime={String(bistRegime?.status || 'bearish').toLowerCase()}
+          usRegime={String(usRegime?.status || 'bearish').toLowerCase()}
+          onOpenAuth={() => setIsAuthModalOpen(true)}
+          onOneTapAdminSignIn={async () => {
+            await signInAsAdmin();
+          }}
+          onEnterDemo={() => enterDemoMode()}
+          onQuickSearch={(sym) => {
+            enterDemoMode();
+            handleSelectTicker(sym);
+          }}
+        />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0A0F1A] text-slate-900 dark:text-slate-100 flex antialiased selection:bg-blue-500/20">

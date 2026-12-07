@@ -52,8 +52,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
         const explicitLogout = typeof window !== 'undefined' && localStorage.getItem('marketpulse_explicit_logout') === 'true';
 
-        // Trial period policy: Assume admin account successofmentors@gmail.com is logged in always unless explicit signout
-        if (urlAdminTrigger || !explicitLogout) {
+        // Multi-user policy: Only auto-sign in as admin when explicitly triggered via URL param (?admin=1).
+        // Otherwise show the public LandingPage (which also offers a 1-Tap Sign In button for the owner).
+        if (urlAdminTrigger) {
           if (typeof window !== 'undefined' && urlAdminTrigger) {
             localStorage.setItem('marketpulse_trial_admin_enabled', 'true');
             localStorage.removeItem('marketpulse_explicit_logout');
