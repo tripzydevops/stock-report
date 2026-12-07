@@ -33,7 +33,7 @@ interface TradeSignalsWorkspaceProps {
   isSimpleMode?: boolean;
 }
 
-type FilterChip = 'ALL' | 'BIST' | 'US' | 'HIGH_CONVICTION' | 'ORB' | 'OWNED';
+type FilterChip = 'ALL' | 'TODAY' | 'BIST' | 'US' | 'HIGH_CONVICTION' | 'ORB' | 'OWNED';
 
 function buildPreviewBars(signal: TradeSignal): ChartPriceBar[] {
   const anchor = signal.currentPrice && signal.currentPrice > 0 ? signal.currentPrice : signal.entryPrice;
@@ -170,12 +170,14 @@ export default function TradeSignalsWorkspace({
 
   const filteredSignals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const todayIso = new Date().toLocaleDateString('en-CA');
     return signals.filter((sig) => {
       const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
       if (q) {
         const hay = `${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
+      if (activeFilter === 'TODAY' && (sig.date || '').slice(0, 10) !== todayIso) return false;
       if (activeFilter === 'BIST' && sig.market !== 'BIST') return false;
       if (activeFilter === 'US' && sig.market !== 'US') return false;
       if (activeFilter === 'HIGH_CONVICTION') {
@@ -393,6 +395,7 @@ export default function TradeSignalsWorkspace({
           {(
             [
               { id: 'ALL', label: isTr ? 'Tümü' : 'All' },
+              { id: 'TODAY', label: isTr ? 'Bugün' : 'Today' },
               { id: 'BIST', label: 'BIST' },
               { id: 'US', label: 'US' },
               { id: 'HIGH_CONVICTION', label: isTr ? 'Yüksek Güven' : 'High Conviction' },
