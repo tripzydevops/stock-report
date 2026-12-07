@@ -192,6 +192,8 @@ def evaluate_portfolio(
         slippage=slippage,
         freq="1D",
         init_cash=100_000.0,
+        cash_sharing=True,
+        group_by=True,
     )
     if high is not None and low is not None:
         kwargs["high"] = high.astype(np.float64)
@@ -200,7 +202,7 @@ def evaluate_portfolio(
     pf = vbt.Portfolio.from_signals(**kwargs)
     trades = pf.trades.records_readable
     if trades.empty:
-        return {"trades": 0, "win_rate": 0.0, "avg_pnl": 0.0, "profit_factor": 0.0, "sharpe": 0.0}
+        return {"trades": 0, "win_rate": 0.0, "avg_pnl": 0.0, "profit_factor": 0.0, "final_value": 100_000.0, "total_return": 0.0, "max_dd": 0.0}
 
     returns = trades["Return"].dropna()
     wins = returns[returns > 0]
@@ -214,38 +216,35 @@ def evaluate_portfolio(
         "win_rate": float((returns > 0).mean() * 100.0),
         "avg_pnl": float(returns.mean() * 100.0),
         "profit_factor": pf_ratio,
-        "sharpe": float(np.nanmedian(pf.sharpe_ratio())),
+        "final_value": float(pf.final_value()),
+        "total_return": float(pf.total_return() * 100.0),
+        "max_dd": float(pf.max_drawdown() * 100.0),
     }
 
 
 def run_market(market: str, fees: float, max_assets: int = 30) -> None:
-    print(f"\n=== {market} 5-Year VectorBT Regime Backtest (fees={fees*100:.2f}%, slippage=0.10%, SL=-5%, TP=+10%) ===")
+    print(f"\n=== {market} 5-Year ₺100,000 Shared-Cash Backtest (₺10k/trade, max 10 concurrent, daily-close SL=-5%, TP=+10%) ===")
     open_df, close, high, low = fetch_market_ohlcv(market, max_assets=max_assets)
-    regime = compute_market_regime(close)
     strategies = build_strategy_entries(close, high, low)
 
     print(f"Loaded {close.shape[1]} assets, {close.shape[0]} trading days ({close.index.min().date()} -> {close.index.max().date()})")
-    print(f"{'Strategy':<24} {'StopMode':<11} {'Trades':>7} {'Win%':>7} {'AvgPnL%':>9} {'PF':>7}")
-    print("-" * 70)
+    print(f"{'Strategy':<24} {'Trades':>7} {'Win%':>7} {'FinalValue':>13} {'TotRet%':>9} {'MaxDD%':>8} {'PF':>6}")
+    print("-" * 80)
 
     for strat_name, raw_entries in strategies.items():
-        for mode_label, use_hl in (("daily_close", False), ("intraday_hl", True)):
-            stats = evaluate_portfolio(
-                open_df,
-                close,
-                raw_entries,
-                fees=fees,
-                slippage=0.001,
-                high=high if use_hl else None,
-                low=low if use_hl else None,
-            )
-            pf_str = f"{stats['profit_factor']:.2f}" if np.isfinite(stats["profit_factor"]) else "inf"
-            print(
-                f"{strat_name:<24} {mode_label:<11} {stats['trades']:>7d} "
-                f"{stats['win_rate']:>6.1f}% {stats['avg_pnl']:>+8.2f}% {pf_str:>7}"
-            )
+        stats = evaluate_portfolio(
+            open_df,
+            close,
+            raw_entries,
+            fees=fees,
+            slippage=0.001,
+        )
+        pf_str = f"{stats['profit_factor']:.2f}" if np.isfinite(stats["profit_factor"]) else "inf"
+        print(
+            f"{strat_name:<24} {stats['trades']:>7d} {stats['win_rate']:>6.1f}% "
+            f"{stats['final_value']:>13,.0f} {stats['total_return']:>+8.1f}% {stats['max_dd']:>7.1f}% {pf_str:>6}"
+        )
 
 
 if __name__ == "__main__":
     run_market("BIST", fees=0.0015, max_assets=25)
-    run_market("US", fees=0.0005, max_assets=25)
