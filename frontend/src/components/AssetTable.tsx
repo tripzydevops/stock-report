@@ -16,6 +16,7 @@ interface AssetTableProps {
 export default function AssetTable({ assets, onSelectAsset }: AssetTableProps) {
   const { t, language } = useLanguage();
   const [filter, setFilter] = useState('All');
+  const [quickPreset, setQuickPreset] = useState<'all' | 'oversold' | 'gainers' | 'losers' | 'uptrend'>('all');
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -26,12 +27,26 @@ export default function AssetTable({ assets, onSelectAsset }: AssetTableProps) {
 
   const markets = ['All', 'US', 'BIST', 'TEFAS'];
 
+  const applyPreset = (preset: 'all' | 'oversold' | 'gainers' | 'losers' | 'uptrend') => {
+    setQuickPreset(preset);
+    setCurrentPage(1);
+    if (preset === 'oversold') setSortConfig({ key: 'rsi', direction: 'asc' });
+    else if (preset === 'gainers') setSortConfig({ key: 'changePercent', direction: 'desc' });
+    else if (preset === 'losers') setSortConfig({ key: 'changePercent', direction: 'asc' });
+    else setSortConfig({ key: 'changePercent', direction: 'desc' });
+  };
+
   const filteredAssets = assets.filter(a => {
     const matchesMarket = filter === 'All' || a.market === filter;
     const matchesSearch = search === '' || 
       a.symbol.toLowerCase().includes(search.toLowerCase()) || 
       a.name.toLowerCase().includes(search.toLowerCase());
-    return matchesMarket && matchesSearch;
+    if (!matchesMarket || !matchesSearch) return false;
+    if (quickPreset === 'oversold') return typeof a.rsi === 'number' && a.rsi > 0 && a.rsi <= 35;
+    if (quickPreset === 'gainers') return (a.changePercent ?? 0) > 0;
+    if (quickPreset === 'losers') return (a.changePercent ?? 0) < 0;
+    if (quickPreset === 'uptrend') return String(a.emaStatus || '').includes('Above 200');
+    return true;
   });
 
   const sortedAssets = [...filteredAssets].sort((a, b) => {
@@ -116,6 +131,38 @@ export default function AssetTable({ assets, onSelectAsset }: AssetTableProps) {
         </div>
       </div>
       
+      {/* Monafy-Inspired Quick Filter Presets */}
+      <div className="px-4 sm:px-5 py-2.5 border-b border-gray-200 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-900/30 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mr-1 whitespace-nowrap">
+          {language === 'tr' ? 'Hızlı Filtre:' : 'Quick Filter:'}
+        </span>
+        {(
+          [
+            { id: 'all', label: language === 'tr' ? 'Tümü' : 'All' },
+            { id: 'oversold', label: language === 'tr' ? 'Aşırı Satım (RSI ≤ 35)' : 'Oversold (RSI ≤ 35)' },
+            { id: 'gainers', label: language === 'tr' ? 'Yükselenler' : 'Top Gainers' },
+            { id: 'losers', label: language === 'tr' ? 'Düşenler' : 'Top Losers' },
+            { id: 'uptrend', label: language === 'tr' ? 'EMA 200 Üstü' : 'Above EMA 200' },
+          ] as const
+        ).map((p) => {
+          const active = quickPreset === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => applyPreset(p.id)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+                active
+                  ? 'bg-blue-600 text-white border-blue-500'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-blue-400'
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="overflow-x-auto max-h-[550px] overflow-y-auto">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
           <thead className="bg-gray-50 dark:bg-gray-900/80 sticky top-0 z-10 backdrop-blur">

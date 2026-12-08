@@ -1413,6 +1413,66 @@ export default function AssetHistoryModal({
                 />
               )}
 
+              {/* Monafy-Inspired 3-Part Technical Summary (Oscillators / Summary / Moving Averages) */}
+              {(() => {
+                const rsiVal = indicators?.rsi_14 ?? asset.rsi ?? 50;
+                const oscScore = rsiVal <= 35 ? 1 : rsiVal >= 70 ? -1 : 0;
+
+                const px = asset.price ?? 0;
+                const e50 = indicators?.ema_50;
+                const e200 = indicators?.ema_200;
+                let maScore = 0;
+                if (e50 && e200 && px > 0) {
+                  maScore = (px > e50 ? 1 : -1) + (px > e200 ? 1 : -1);
+                } else if (String(asset.emaStatus || '').includes('Above 200')) {
+                  maScore = 1;
+                } else if (String(asset.emaStatus || '').includes('Below 200')) {
+                  maScore = -1;
+                }
+
+                const totalScore = oscScore + (maScore > 0 ? 1 : maScore < 0 ? -1 : 0);
+                const toBadge = (s: number) => {
+                  if (s > 0) {
+                    return {
+                      label: 'Yükseliş',
+                      cls: 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border-emerald-500/30',
+                    };
+                  }
+                  if (s < 0) {
+                    return {
+                      label: 'Düşüş',
+                      cls: 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border-rose-500/30',
+                    };
+                  }
+                  return {
+                    label: 'Nötr',
+                    cls: 'bg-slate-500/15 text-slate-500 dark:text-slate-300 border-slate-500/30',
+                  };
+                };
+
+                const items = [
+                  { title: 'Osilatörler', badge: toBadge(oscScore) },
+                  { title: 'Genel Özet', badge: toBadge(totalScore) },
+                  { title: 'Hareketli Ort.', badge: toBadge(maScore) },
+                ];
+
+                return (
+                  <div className="grid grid-cols-3 gap-2 mb-2">
+                    {items.map((item) => (
+                      <div
+                        key={item.title}
+                        className="bg-white dark:bg-slate-900 px-3 py-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1 shadow-xs"
+                      >
+                        <span className="text-[11px] font-semibold text-slate-400 truncate">{item.title}</span>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border text-center whitespace-nowrap ${item.badge.cls}`}>
+                          {item.badge.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {/* Technical Indicator HUD */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex justify-between items-center shadow-xs">
