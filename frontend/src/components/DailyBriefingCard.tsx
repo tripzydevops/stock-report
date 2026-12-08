@@ -12,6 +12,7 @@ interface UpcomingDividendAlert {
   netAmount: number | null;
   grossAmount: number | null;
   currency: string;
+  isConfirmed: boolean;
 }
 
 interface DailyBriefingCardProps {
@@ -30,7 +31,7 @@ export default function DailyBriefingCard({
   const [expanded, setExpanded] = useState(false);
   const [upcomingDivs, setUpcomingDivs] = useState<UpcomingDividendAlert[]>([]);
 
-  const todayIso = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
+  const todayIso = new Date().toLocaleDateString('en-CA');
 
   const todaySignals = useMemo(() => {
     return signals
@@ -105,7 +106,7 @@ export default function DailyBriefingCard({
 
         const { data: divRows } = await supabase
           .from('asset_dividends')
-          .select('asset_id, ex_date, amount, gross_amount, net_amount')
+          .select('asset_id, ex_date, amount, gross_amount, net_amount, is_confirmed')
           .in('asset_id', assetIds)
           .gte('ex_date', todayIso)
           .lte('ex_date', endIso)
@@ -124,6 +125,7 @@ export default function DailyBriefingCard({
               netAmount: d.net_amount != null ? Number(d.net_amount) : null,
               grossAmount: grossRaw != null ? Number(grossRaw) : null,
               currency: asset.currency || 'TRY',
+              isConfirmed: Boolean(d.is_confirmed),
             };
           })
           .filter((x): x is UpcomingDividendAlert => x !== null);
@@ -220,10 +222,21 @@ export default function DailyBriefingCard({
                       key={`${d.symbol}-${d.exDate}`}
                       type="button"
                       onClick={() => onSelectTicker(d.symbol)}
-                      className="px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-medium transition-colors cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
-                      {sym} · {d.exDate}
-                      {amt != null ? ` · ${curSign}${amt.toFixed(2)}` : ''}
+                      <span>
+                        {sym} · {d.exDate}
+                        {amt != null ? ` · ${curSign}${amt.toFixed(2)}` : ''}
+                      </span>
+                      <span
+                        className={`text-[9px] px-1 py-0.5 rounded font-bold ${
+                          d.isConfirmed
+                            ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                            : 'bg-amber-500/20 text-amber-600 dark:text-amber-300'
+                        }`}
+                      >
+                        {d.isConfirmed ? (isTr ? 'Onaylı' : 'Confirmed') : (isTr ? 'Tahmini' : 'Est.')}
+                      </span>
                     </button>
                   );
                 })}
