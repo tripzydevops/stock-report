@@ -42,6 +42,8 @@ export default function DividendForecastView({
   const [monthlyContributionInput, setMonthlyContributionInput] = useState<string>('5000');
   const [horizonYears, setHorizonYears] = useState<number>(5);
   const [dripEnabled, setDripEnabled] = useState<boolean>(true);
+  const [applyWithholdingTax, setApplyWithholdingTax] = useState<boolean>(true);
+  const [realMode, setRealMode] = useState<boolean>(false);
   const [initialYield, setInitialYield] = useState<number>(7.8);
   const [dividendGrowthRate, setDividendGrowthRate] = useState<number>(22.0);
   const [priceAppreciationRate, setPriceAppreciationRate] = useState<number>(15.0);
@@ -241,14 +243,23 @@ export default function DividendForecastView({
     const initCap = parseFloat(initialCapitalInput) || 0;
     const monthlyCont = parseFloat(monthlyContributionInput) || 0;
 
+    // Optional withholding tax adjustment (15% BIST TRY, 20% US USD)
+    const taxRate = applyWithholdingTax ? (currency === 'USD' ? 0.2 : 0.15) : 0;
+    const effectiveYield = Number((initialYield * (1 - taxRate)).toFixed(2));
+
+    // Optional inflation-adjusted (real purchasing power) mode via Fisher equation
+    const inflation = realMode ? (currency === 'TRY' ? 0.2 : 0.025) : 0;
+    const toReal = (nominalPct: number) =>
+      realMode ? Number((((1 + nominalPct / 100) / (1 + inflation) - 1) * 100).toFixed(2)) : nominalPct;
+
     const params: ForecastParams = {
       initialCapital: initCap,
       monthlyContribution: monthlyCont,
       horizonYears,
       dripEnabled,
-      initialDividendYield: initialYield,
-      annualDividendGrowthRate: dividendGrowthRate,
-      annualPriceAppreciationRate: priceAppreciationRate,
+      initialDividendYield: effectiveYield,
+      annualDividendGrowthRate: toReal(dividendGrowthRate),
+      annualPriceAppreciationRate: toReal(priceAppreciationRate),
       currency,
     };
 
@@ -258,6 +269,8 @@ export default function DividendForecastView({
     monthlyContributionInput,
     horizonYears,
     dripEnabled,
+    applyWithholdingTax,
+    realMode,
     initialYield,
     dividendGrowthRate,
     priceAppreciationRate,
@@ -672,6 +685,40 @@ export default function DividendForecastView({
                       dripEnabled ? 'left-7' : 'left-1'
                     }`}
                   />
+                </button>
+              </div>
+
+              {/* Net-of-Tax & Real (Inflation-Adjusted) Toggles */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setApplyWithholdingTax(!applyWithholdingTax)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                    applyWithholdingTax
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40'
+                      : 'bg-gray-50 dark:bg-gray-800/80 text-gray-500 border-gray-200 dark:border-gray-700'
+                  }`}
+                >
+                  {applyWithholdingTax
+                    ? (language === 'tr'
+                        ? `✓ Stopaj Sonrası (-%${currency === 'USD' ? '20' : '15'})`
+                        : `✓ Net of Tax (-${currency === 'USD' ? '20%' : '15%'})`)
+                    : (language === 'tr' ? 'Brüt Verim' : 'Gross Yield')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRealMode(!realMode)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                    realMode
+                      ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40'
+                      : 'bg-gray-50 dark:bg-gray-800/80 text-gray-500 border-gray-200 dark:border-gray-700'
+                  }`}
+                >
+                  {realMode
+                    ? (language === 'tr'
+                        ? `✓ Reel (Enflasyon Arındırılmış -%${currency === 'TRY' ? '20' : '2.5'})`
+                        : `✓ Real (Inflation-Adj -${currency === 'TRY' ? '20%' : '2.5%'})`)
+                    : (language === 'tr' ? 'Nominal Mod' : 'Nominal Mode')}
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Search,
@@ -56,6 +56,47 @@ export default function LandingPage({
   const [activeTab, setActiveTab] = useState<FeatureTab>('scanner');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [isAdminSigningIn, setIsAdminSigningIn] = useState(false);
+  const [liveStats, setLiveStats] = useState<{
+    trackedAssets: number;
+    closedSignals: number;
+    winRatePct: number;
+    avgPnlPct: number;
+    plans: Array<{
+      tier: string;
+      display_name: string;
+      monthly_price_usd: number | string;
+      yearly_price_usd: number | string;
+    }>;
+  }>({
+    trackedAssets: 1320,
+    closedSignals: 729,
+    winRatePct: 47.5,
+    avgPnlPct: 0.5,
+    plans: [],
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/public/landing-stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d && typeof d.closedSignals === 'number') {
+          setLiveStats(d);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const planPrice = (tier: string, cycle: 'monthly' | 'annual', fallback: string) => {
+    const found = liveStats.plans.find((p) => p.tier === tier);
+    if (!found) return fallback;
+    const raw = Number(cycle === 'monthly' ? found.monthly_price_usd : found.yearly_price_usd);
+    if (!Number.isFinite(raw) || raw <= 0) return '$0';
+    return cycle === 'monthly' ? `$${Math.round(raw)}/mo` : `$${Math.round(raw)}/yr`;
+  };
 
   const quickChips = market === 'BIST'
     ? ['TCELL.IS', 'ASELS.IS', 'TUPRS.IS', 'THYAO.IS']
@@ -391,25 +432,34 @@ export default function LandingPage({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-white">1,320</div>
+                <div className="text-xl font-bold font-mono text-white">
+                  {liveStats.trackedAssets.toLocaleString()}
+                </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {isTr ? 'Taranan BIST & ABD Hissesi' : 'Tracked BIST & US Stocks'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-emerald-400">47.5%</div>
+                <div className="text-xl font-bold font-mono text-emerald-400">
+                  {liveStats.winRatePct.toFixed(1)}%
+                </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {isTr ? 'Kapanmış Sinyal Kazanma Oranı' : 'Resolved Signal Win Rate'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-emerald-400">+0.50%</div>
+                <div className="text-xl font-bold font-mono text-emerald-400">
+                  {liveStats.avgPnlPct >= 0 ? '+' : ''}
+                  {liveStats.avgPnlPct.toFixed(2)}%
+                </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {isTr ? 'İşlem Başına Ort. K/Z' : 'Avg P&L per Closed Signal'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-blue-400">729</div>
+                <div className="text-xl font-bold font-mono text-blue-400">
+                  {liveStats.closedSignals.toLocaleString()}
+                </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {isTr ? 'Kapanmış Sinyal Kaydı' : 'Resolved Closed Signals'}
                 </div>
@@ -515,8 +565,8 @@ export default function LandingPage({
                 {
                   name: 'Free',
                   badge: null,
-                  priceMonthly: '$0',
-                  priceAnnual: '$0',
+                  priceMonthly: planPrice('FREE', 'monthly', '$0'),
+                  priceAnnual: planPrice('FREE', 'annual', '$0'),
                   sub: isTr ? 'Temel BIST & ABD takibi' : 'Core BIST & US tracking',
                   highlight: false,
                   cta: isTr ? 'Ücretsiz Başla' : 'Start Free',
@@ -527,8 +577,8 @@ export default function LandingPage({
                 {
                   name: 'Pro',
                   badge: isTr ? 'En Popüler' : 'Most Popular',
-                  priceMonthly: '$19/mo',
-                  priceAnnual: '$190/yr',
+                  priceMonthly: planPrice('PRO', 'monthly', '$19/mo'),
+                  priceAnnual: planPrice('PRO', 'annual', '$190/yr'),
                   sub: isTr ? 'Aktif bireysel yatırımcılar · Kripto ödeme' : 'For active investors · Crypto billing',
                   highlight: true,
                   cta: isTr ? 'Pro Planı Seç' : 'Choose Pro',
@@ -539,8 +589,8 @@ export default function LandingPage({
                 {
                   name: 'Premium (Pro+)',
                   badge: null,
-                  priceMonthly: '$39/mo',
-                  priceAnnual: '$390/yr',
+                  priceMonthly: planPrice('PRO_PLUS', 'monthly', '$39/mo'),
+                  priceAnnual: planPrice('PRO_PLUS', 'annual', '$390/yr'),
                   sub: isTr ? 'Sınırsız portföy & öncelikli destek' : 'Unlimited portfolio & priority support',
                   highlight: false,
                   cta: isTr ? 'Premium Seç' : 'Choose Premium',
