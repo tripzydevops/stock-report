@@ -15,8 +15,11 @@ import {
   Moon,
   Shield,
   Coins,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { RegimeStatus } from './MarketRegimeBanner';
 import { TabId, CORE_HUBS } from '../config/navigation';
 import NavIcon from './NavIcon';
@@ -48,10 +51,12 @@ export default function SidebarNav({
   isMobileOpen,
   onCloseMobile,
   onOpenShortcuts,
+  onOpenAuthModal,
   onOpenReports,
   isAdmin = false,
 }: SidebarNavProps) {
   const { language, setLanguage } = useLanguage();
+  const { user, signOut } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('marketpulse_sidebar_collapsed') === 'true';
@@ -290,6 +295,78 @@ export default function SidebarNav({
               <span className="font-medium text-[13px] truncate">AI Copilot</span>
             )}
           </button>
+
+          {/* Account / Profile & Sign Out */}
+          {user ? (
+            showLabels ? (
+              <div
+                data-testid="sidebar-account-card"
+                className="w-full rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0B1220] px-2.5 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div
+                      className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate"
+                      title={user.email || ''}
+                    >
+                      {user.email}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {isAdmin ? 'ADMIN' : language === 'tr' ? 'Hesap' : 'Account'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="sidebar-signout-btn"
+                  onClick={() => {
+                    signOut();
+                    onCloseMobile();
+                  }}
+                  className="p-1.5 rounded-md text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                  title={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
+                  aria-label={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
+                >
+                  <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="sidebar-signout-btn"
+                onClick={() => {
+                  signOut();
+                  onCloseMobile();
+                }}
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-[#1E293B] text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition-colors cursor-pointer"
+                title={`${user.email || ''} · ${language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}`}
+                aria-label={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
+              >
+                <LogOut className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              data-testid="sidebar-signin-btn"
+              onClick={() => {
+                onOpenAuthModal?.();
+                onCloseMobile();
+              }}
+              className={`w-full rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 text-blue-400 flex items-center gap-2.5 transition-colors cursor-pointer ${
+                showLabels ? 'px-3 py-2' : 'p-2 justify-center'
+              }`}
+              title={language === 'tr' ? 'Giriş Yap' : 'Sign In'}
+            >
+              <LogIn className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {showLabels && (
+                <span className="font-semibold text-[12px] truncate">
+                  {language === 'tr' ? 'Giriş Yap' : 'Sign In'}
+                </span>
+              )}
+            </button>
+          )}
 
           {showLabels ? (
             <div className="flex items-center justify-between pt-0.5 text-slate-400">
