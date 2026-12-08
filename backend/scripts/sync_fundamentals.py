@@ -119,6 +119,12 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=150, help="Max symbols to sync per run.")
     parser.add_argument("--stale-days", type=int, default=7, help="Skip symbols updated within N days.")
     parser.add_argument("--delay", type=float, default=0.4, help="Delay in seconds between requests.")
+    parser.add_argument(
+        "--max-fail-ratio",
+        type=float,
+        default=0.25,
+        help="Exit non-zero if failed / total exceeds this ratio (default 0.25).",
+    )
     args = parser.parse_args()
 
     symbols = _collect_priority_symbols(limit=args.limit, stale_days=args.stale_days)
@@ -139,8 +145,13 @@ def main() -> int:
         if args.delay > 0:
             time.sleep(args.delay)
 
-    print(f"Done. Synced={ok}, Failed={failed}, Total={len(symbols)}")
-    return 0 if ok > 0 or len(symbols) == 0 else 1
+    total = len(symbols)
+    fail_ratio = (failed / total) if total > 0 else 0.0
+    print(f"Done. Synced={ok}, Failed={failed}, Total={total}, FailRatio={fail_ratio:.1%}")
+    if total > 0 and (ok == 0 or fail_ratio > args.max_fail_ratio):
+        print(f"ERROR: Failure ratio {fail_ratio:.1%} exceeded threshold {args.max_fail_ratio:.1%}.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

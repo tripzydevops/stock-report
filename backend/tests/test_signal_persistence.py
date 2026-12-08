@@ -639,3 +639,52 @@ class TestFailFastPersistence:
         with pytest.raises(RuntimeError, match="Database query failed"):
             reconcile_open_signals_lifecycle(mock_client, {}, {})
 
+
+class TestStopOnDailyClose:
+    """Verifies stop-loss is evaluated on daily close (wick recovery stays open, gap-down books at close)."""
+
+    def test_intraday_wick_below_stop_with_recovering_close_stays_open(self):
+        mock_client = MagicMock()
+        mock_client.table("trade_signals").select().eq().execute.return_value.data = [
+            {
+                "id": "sig-wick-1",
+                "asset_id": "asset-1",
+                "entry_price": 100.0,
+                "stop_loss": 95.0,
+                "target_1": 110.0,
+                "signal_date": "2026-12-01",
+                "status": "open",
+            }
+        ]
+        # Intraday low (92.0) breaks stop (95.0), but daily close (96.0) recovers above stop
+        price_lookup = {"THYAO": {"high": 99.0, "low": 92.0, "close": 96.0}}
+        summary = reconcile_open_signals_lifecycle(
+            mock_client, {"THYAO": "asset-1"}, price_lookup, today_str="2026-12-08"
+        )
+        assert summary["stopped_out"] == 0
+        assert summary["target_hit"] == 0
+
+    def test_daily_close_below_stop_books_pnl_at_close(self):
+        mock_client = MagicMock()
+        mock_client.table("trade_signals").select().eq().execute.return_value.data = [
+            {
+                "id": "sig-gap-1",
+                "asset_id": "asset-1",
+                "entry_price": 100.0,
+                "stop_loss": 95.0,
+                "target_1": 110.0,
+                "signal_date": "2026-12-01",
+                "status": "open",
+            }
+        ]
+        # Gap-down close at 90.0 (below 95.0 stop) must book -10.0% P&L at close, not -5.0%
+        price_lookup = {"THYAO": {"high": 93.0, "low": 88.0, "close": 90.0}}
+        summary = reconcile_open_signals_lifecycle(
+            mock_client, {"THYAO": "asset-1"}, price_lookup, today_str="2026-12-08"
+        )
+        assert summary["stopped_out"] == 1
+        update_payload = mock_client.table("trade_signals").update.call_args[0][0]
+        assert update_payload["status"] == "stopped_out"
+        assert update_payload["outcome_pnl_pct"] == -10.0
+
+

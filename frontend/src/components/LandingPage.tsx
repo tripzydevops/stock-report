@@ -377,49 +377,49 @@ export default function LandingPage({
             </div>
           </div>
 
-          {/* Right: Audited Track Record */}
+          {/* Right: Signal Ledger Snapshot */}
           <div className="rounded-2xl bg-[#0F172A]/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <h2 className="text-sm font-semibold text-white">
-                  {isTr ? 'Denetlenmiş Performans Özeti' : 'Audited Track Record'}
+                  {isTr ? 'Sinyal Defteri Özeti' : 'Signal Ledger Snapshot'}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">2021–2026</span>
+              <span className="text-[11px] text-slate-400 font-mono">Dec 2026</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-white">1,317+</div>
+                <div className="text-xl font-bold font-mono text-white">1,320</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {isTr ? 'Taranan BIST & ABD Hissesi' : 'Tracked BIST & US Stocks'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-emerald-400">67.0%</div>
+                <div className="text-xl font-bold font-mono text-emerald-400">47.5%</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  {isTr ? 'En İyi Strateji (RSI-2)' : 'Top Strategy Win Rate (RSI-2)'}
+                  {isTr ? 'Kapanmış Sinyal Kazanma Oranı' : 'Resolved Signal Win Rate'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-emerald-400">+11.4%</div>
+                <div className="text-xl font-bold font-mono text-emerald-400">+0.50%</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  {isTr ? '90 Günlük BIST Simülasyonu' : '90-Day BIST Sim Return'}
+                  {isTr ? 'İşlem Başına Ort. K/Z' : 'Avg P&L per Closed Signal'}
                 </div>
               </div>
               <div className="p-3.5 rounded-xl bg-[#0A0D14] border border-slate-800">
-                <div className="text-xl font-bold font-mono text-blue-400">725+</div>
+                <div className="text-xl font-bold font-mono text-blue-400">729</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  {isTr ? 'Kapanmış Denetlenen Sinyal' : 'Audited Closed Signals'}
+                  {isTr ? 'Kapanmış Sinyal Kaydı' : 'Resolved Closed Signals'}
                 </div>
               </div>
             </div>
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
               {isTr
-                ? 'Tüm sinyaller günlük kapanış stop-loss disipliniyle şeffaf olarak kaydedilir. Geçmiş performans gelecekteki sonuçların garantisi değildir.'
-                : 'All signals are logged transparently with daily-close stop-loss discipline. Past performance does not guarantee future results.'}
+                ? 'Stop-loss seviyeleri günlük kapanış fiyatıyla değerlendirilir; aşağı yönlü boşluklu (gap-down) açılışlarda kayıp stop seviyesini aşabilir. Geçmiş performans gelecekteki sonuçların garantisi değildir.'
+                : 'Stop-loss levels are evaluated on daily close; gap-down sessions can incur losses beyond the stop level. Past performance does not guarantee future results.'}
             </p>
           </div>
         </section>
