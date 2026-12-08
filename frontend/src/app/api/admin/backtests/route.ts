@@ -37,18 +37,19 @@ function simulateDrip(
   const slippage = isBist ? 0.0015 : 0.001;
   const fallbackTax = isBist ? 0.15 : 0.2;
 
-  const divMap = new Map<string, number>();
-  for (const d of dividends) {
-    if (!d.ex_date) continue;
-    const net =
-      d.net_amount != null && Number(d.net_amount) > 0
-        ? Number(d.net_amount)
-        : Number(d.amount || 0) * (1 - fallbackTax);
-    if (net > 0) {
-      divMap.set(d.ex_date, (divMap.get(d.ex_date) || 0) + net);
-    }
-  }
+  const sortedDivs = dividends
+    .filter((d) => Boolean(d.ex_date))
+    .map((d) => ({
+      ex_date: d.ex_date,
+      net:
+        d.net_amount != null && Number(d.net_amount) > 0
+          ? Number(d.net_amount)
+          : Number(d.amount || 0) * (1 - fallbackTax),
+    }))
+    .filter((d) => d.net > 0)
+    .sort((a, b) => a.ex_date.localeCompare(b.ex_date));
 
+  let divIdx = 0;
   let shares = 0;
   let cash = initialCapital;
   let totalInvested = initialCapital;
@@ -76,11 +77,14 @@ function simulateDrip(
     }
     lastMonth = month;
 
-    const netDivPerShare = divMap.get(row.date);
-    if (netDivPerShare && shares > 0) {
-      const payout = shares * netDivPerShare;
-      cash += payout;
-      totalNetDivs += payout;
+    // Pay any dividends whose ex_date fell on or before this trading day (handles holidays/weekends)
+    while (divIdx < sortedDivs.length && sortedDivs[divIdx].ex_date <= row.date) {
+      if (shares > 0) {
+        const payout = shares * sortedDivs[divIdx].net;
+        cash += payout;
+        totalNetDivs += payout;
+      }
+      divIdx += 1;
     }
 
     const isTaban = isBist && prevClose !== null && close <= prevClose * 0.905;
