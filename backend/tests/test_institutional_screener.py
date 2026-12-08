@@ -155,38 +155,45 @@ def test_run_institutional_screens_composite():
 
 
 def test_scanner_api_endpoints_deployed_only_defaults():
+    from unittest.mock import MagicMock, patch
     from fastapi.testclient import TestClient
     from app.main import app
 
     client = TestClient(app)
+    mock_sb = MagicMock()
+    mock_sb.table.return_value.select.return_value.execute.return_value.data = []
 
-    # 1. User Recommendations Endpoint defaults to deployed_only=True
-    r_recom = client.get("/api/scan/recommendations")
-    assert r_recom.status_code == 200
-    assert isinstance(r_recom.json(), list)
+    with (
+        patch("app.api.scanner._fetch_signals_from_db", return_value=[]),
+        patch("app.api.scanner.get_supabase_client", return_value=mock_sb),
+    ):
+        # 1. User Recommendations Endpoint defaults to deployed_only=True
+        r_recom = client.get("/api/scan/recommendations")
+        assert r_recom.status_code == 200
+        assert isinstance(r_recom.json(), list)
 
-    # 2. Paper Trading Endpoint defaults to deployed_only=True
-    r_paper = client.get("/api/scan/paper-trading")
-    assert r_paper.status_code == 200
-    assert isinstance(r_paper.json(), list)
+        # 2. Paper Trading Endpoint defaults to deployed_only=True
+        r_paper = client.get("/api/scan/paper-trading")
+        assert r_paper.status_code == 200
+        assert isinstance(r_paper.json(), list)
 
-    # 3. Live Trading Inspection Endpoint defaults to deployed_only=True and emits safety headers
-    r_live = client.get("/api/scan/live-trading")
-    assert r_live.status_code == 200
-    assert isinstance(r_live.json(), list)
-    assert r_live.headers.get("x-live-trading-enabled") == "false"
-    assert r_live.headers.get("x-execution-kill-switch") == "ACTIVE"
-    assert r_live.headers.get("x-operational-mode") == "READ_ONLY_INSPECTION"
+        # 3. Live Trading Inspection Endpoint defaults to deployed_only=True and emits safety headers
+        r_live = client.get("/api/scan/live-trading")
+        assert r_live.status_code == 200
+        assert isinstance(r_live.json(), list)
+        assert r_live.headers.get("x-live-trading-enabled") == "false"
+        assert r_live.headers.get("x-execution-kill-switch") == "ACTIVE"
+        assert r_live.headers.get("x-operational-mode") == "READ_ONLY_INSPECTION"
 
-    # 4. Research Endpoint defaults to deployed_only=False
-    r_res = client.get("/api/scan/research")
-    assert r_res.status_code == 200
-    assert isinstance(r_res.json(), list)
+        # 4. Research Endpoint defaults to deployed_only=False
+        r_res = client.get("/api/scan/research")
+        assert r_res.status_code == 200
+        assert isinstance(r_res.json(), list)
 
-    # 5. Production Signals Endpoint defaults to deployed_only=True
-    r_sig = client.get("/api/scan/signals")
-    assert r_sig.status_code == 200
-    assert isinstance(r_sig.json(), list)
+        # 5. Production Signals Endpoint defaults to deployed_only=True
+        r_sig = client.get("/api/scan/signals")
+        assert r_sig.status_code == 200
+        assert isinstance(r_sig.json(), list)
 
 
 def test_live_trading_execution_kill_switch_engaged():

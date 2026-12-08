@@ -530,11 +530,9 @@ def test_sync_resolve_unowned_signal_preserves_explainer(sample_excel_file, monk
         "checksum_sha256": compute_sha256(sample_excel_file),
     }
 
-    # Pass empty raw_signals so THYAO is NOT re-triggered today, and its price in sample_excel_file is 312.5 (low 306.0, high 314.0).
-    # But wait, THYAO in sample_excel_file Dashboard has low=306 (stop is 298), high=314 (target is 345), and days_passed:
-    # 2026-10-20 to today (2026-10-30) is 8 business days (max_days for pullback_reclaim is 20).
-    # Let's adjust stop_loss to 308 so low (306.0) hits the stop!
-    mock_signals.select.return_value.eq.return_value.execute.return_value.data[0]["stop_loss"] = 308.0
+    # Under daily-close stop-loss discipline, close (312.5) must be <= stop_loss to trigger stopped_out.
+    # Set stop_loss to 315.0 so close (312.5) triggers stopped_out and books exit_price at the daily close (312.5).
+    mock_signals.select.return_value.eq.return_value.execute.return_value.data[0]["stop_loss"] = 315.0
 
     results = sync_all_to_supabase(
         excel_path=sample_excel_file,
@@ -557,6 +555,6 @@ def test_sync_resolve_unowned_signal_preserves_explainer(sample_excel_file, monk
     # Resolution metadata embedded!
     assert "resolution" in parsed_rat
     assert parsed_rat["resolution"]["status"] == "stopped_out"
-    assert parsed_rat["resolution"]["exit_price"] == 308.0
+    assert parsed_rat["resolution"]["exit_price"] == 312.5
 
 
