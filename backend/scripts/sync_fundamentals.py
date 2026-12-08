@@ -1,0 +1,147 @@
+"""
+Batch Fundamentals Sync for MarketPulse.
+
+Populates `public.asset_fundamentals` in Supabase using `fundamental_service.py`
+(profile, valuation multiples, quarterly/annual financials, capital structure, analyst targets).
+
+Priority order:
+1. Open portfolio_positions
+2. Watchlist items
+3. Open trade_signals
+4. Remaining active BIST & US assets
+
+Skips symbols refreshed within the last `--stale-days` (default: 7) so scheduled runs
+rotate cleanly through the universe without hitting rate limits.
+
+Usage:
+    python backend/scripts/sync_fundamentals.py --limit 150 --stale-days 7
+"""
+
+import argparse
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import List, Set
+
+# Ensure `backend/` is on sys.path so `app.*` imports resolve cleanly
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.core.database import get_supabase_client
+from app.services.fundamental_service import (
+    fetch_stock_fundamentals,
+    save_fundamentals_to_supabase,
+)
+
+
+def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
+    client = get_supabase_client()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=stale_days)).isoformat()
+
+    # Recently updated symbols to skip
+    fresh_res = (
+        client.table("asset_fundamentals")
+        .select("symbol, updated_at")
+        .gte("updated_at", cutoff)
+        .execute()
+    )
+    fresh_symbols: Set[str] = {
+        str(r["symbol"]).upper().replace(".IS", "")
+        for r in (fresh_res.data or [])
+        if r.get("symbol")
+    }
+
+    ordered: List[str] = []
+    seen: Set[str] = set()
+
+    def add_sym(raw_sym: str) -> None:
+        if not raw_sym:
+            return
+        sym = str(raw_sym).strip().upper()
+        clean = sym.replace(".IS", "")
+        if clean in seen or clean in fresh_symbols:
+            return
+        seen.add(clean)
+        ordered.append(sym)
+
+    # 1. Open portfolio positions
+    pos_res = (
+        client.table("portfolio_positions")
+        .select("assets(symbol)")
+        .eq("is_open", True)
+        .gt("quantity", 0)
+        .execute()
+    )
+    for r in pos_res.data or []:
+        asset = r.get("assets") or {}
+        add_sym(asset.get("symbol", ""))
+
+    # 2. Watchlist items
+    wl_res = client.table("watchlist_items").select("assets(symbol)").execute()
+    for r in wl_res.data or []:
+        asset = r.get("assets") or {}
+        add_sym(asset.get("symbol", ""))
+
+    # 3. Open trade signals
+    sig_res = (
+        client.table("trade_signals")
+        .select("assets(symbol)")
+        .eq("status", "open")
+        .execute()
+    )
+    for r in sig_res.data or []:
+        asset = r.get("assets") or {}
+        add_sym(asset.get("symbol", ""))
+
+    # 4. Remaining active BIST & US equities
+    if len(ordered) < limit:
+        assets_res = (
+            client.table("assets")
+            .select("symbol")
+            .eq("is_active", True)
+            .in_("market", ["BIST", "US"])
+            .limit(limit * 4)
+            .execute()
+        )
+        for r in assets_res.data or []:
+            add_sym(r.get("symbol", ""))
+            if len(ordered) >= limit:
+                break
+
+    return ordered[:limit]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Batch sync company fundamentals to Supabase.")
+    parser.add_argument("--limit", type=int, default=150, help="Max symbols to sync per run.")
+    parser.add_argument("--stale-days", type=int, default=7, help="Skip symbols updated within N days.")
+    parser.add_argument("--delay", type=float, default=0.4, help="Delay in seconds between requests.")
+    args = parser.parse_args()
+
+    symbols = _collect_priority_symbols(limit=args.limit, stale_days=args.stale_days)
+    print(f"Syncing fundamentals for {len(symbols)} symbols (limit={args.limit}, stale_days={args.stale_days})...")
+
+    ok = 0
+    failed = 0
+    for idx, sym in enumerate(symbols, start=1):
+        try:
+            payload = fetch_stock_fundamentals(sym)
+            if payload and save_fundamentals_to_supabase(payload):
+                ok += 1
+            else:
+                failed += 1
+        except Exception as e:
+            failed += 1
+            print(f"[{idx}/{len(symbols)}] Error for {sym}: {e}")
+        if args.delay > 0:
+            time.sleep(args.delay)
+
+    print(f"Done. Synced={ok}, Failed={failed}, Total={len(symbols)}")
+    return 0 if ok > 0 or len(symbols) == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
