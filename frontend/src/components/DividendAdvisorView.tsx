@@ -109,8 +109,8 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'AKBNK',
         advisorInsightTr: 'Özel Tier-1 bankalar (AKBNK, GARAN) kamu bankalarına (HALKB, VAKBN) kıyasla yaklaşık 2 kat daha yüksek özkaynak kârlılığı (ROE %34 vs %18) üretir ve kârının %25-35\'ini nakit temettü olarak öder. Kamu bankalarında kâr sermayeye eklenir, temettü verimi çok düşüktür (%1.2).',
         advisorInsightEn: 'Private Tier-1 banks (AKBNK, GARAN) deliver nearly double the return on equity (ROE 34% vs 18%) of state banks (HALKB, VAKBN) and maintain disciplined 25-35% cash payout ratios. State banks retain earnings for policy lending with negligible payouts (~1.2%).',
-        taxNoteTr: 'Standart %10 temettü stopajı uygulanır.',
-        taxNoteEn: 'Standard 10% dividend withholding tax applies.',
+        taxNoteTr: 'Standart %15 temettü stopajı uygulanır.',
+        taxNoteEn: 'Standard 15% dividend withholding tax applies.',
         stocks: [
           {
             symbol: 'AKBNK',
@@ -345,7 +345,7 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'ISMEN',
         advisorInsightTr: 'ISMEN ve TURSG, portföyünüzün EN YÜKSEK NAKİT GETİRİLİ temettü motorlarıdır. İş Yatırım (%8.55 verim) borsa hacimlerinden kâr üretirken, Türkiye Sigorta (%7.09 verim) yüksek faiz ortamındaki dev prim rezervlerini değerlendirerek rekor temettü öder.',
         advisorInsightEn: 'ISMEN and TURSG are the highest-yielding cash engines in your portfolio. ISMEN captures trading commission spreads with zero debt, while TURSG leverages massive insurance float yields.',
-        taxNoteTr: '%10 Stopaj kesilir.',
+        taxNoteTr: '%15 Stopaj kesilir.',
         taxNoteEn: 'Standard 10% withholding tax applies.',
         stocks: [
           {
@@ -395,7 +395,7 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'BIMAS',
         advisorInsightTr: 'BİM (BIMAS), Türkiye\'de temettüsünü YILDA 3 TAKSİTLE (Haziran, Eylül, Aralık) ödeyen nadir defansif devlerdendir. Coca-Cola İçecek (CCOLA) ise Orta Asya operasyonları ile döviz bazlı büyür. Enflasyon dönemlerinde fiyatlama gücü en yüksek sektördür.',
         advisorInsightEn: 'BİM (BIMAS) is a rare defensive titan that distributes dividends in 3 TRANCHES (June, Sept, Dec), providing recurring quarterly cash. CCOLA delivers hard-currency international growth across Central Asia.',
-        taxNoteTr: '%10 Stopaj kesilir.',
+        taxNoteTr: '%15 Stopaj kesilir.',
         taxNoteEn: 'Standard 10% withholding tax applies.',
         stocks: [
           {
@@ -496,7 +496,7 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'TTRAK',
         advisorInsightTr: 'Türk Traktör (TTRAK) ve Ford Otosan (FROTO), kârlarının %65-75\'ini doğrudan nakit temettü olarak dağıtan kurumsal BIST şampiyonlarıdır. Buna karşılık Borusan Boru (BRSAN) ve Kardemir (KRDMD) gibi hisselerde temettü verimi daha düşük ve döngüseldir.',
         advisorInsightEn: 'Türk Traktör (TTRAK) and Ford Otosan (FROTO) distribute 65-75% of profits as cash dividends. In contrast, Borusan (BRSAN) yields only ~3%, making it a capital-growth asset rather than a pure income engine.',
-        taxNoteTr: '%10 Stopaj kesilir.',
+        taxNoteTr: '%15 Stopaj kesilir.',
         taxNoteEn: 'Standard 10% withholding tax applies.',
         stocks: [
           {
@@ -614,8 +614,8 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'TUPRS',
         advisorInsightTr: 'Enerji sektörünün tartışmasız 1 numaralı temettü şampiyonu TÜPRAŞ (TUPRS)\'tır (%7.40 verim, yılda 2 taksitle öder). Defansif elektrik tarafında ise TÜFE garantili ENERJİSA (ENJSA, %6.80 verim) enflasyon kalkanıdır. Aygaz (%5.40) Tüpraş\'ın %10.2\'sine doğrudan ortaktır. Petkim ise petrokimya döngüsel marjları nedeniyle temettü için daha geridedir.',
         advisorInsightEn: 'Tüpraş (TUPRS) is the undisputed dividend champion of the Turkish energy sector with 7.4% yield and semi-annual tranches. Enerjisa (ENJSA, 6.8% yield) acts as a defensive regulated utility inflation shield. Aygaz (5.4% yield) holds a 10.2% stake in Tüpraş, while Petkim suffers from cyclical commodity margins.',
-        taxNoteTr: 'Standart %10 temettü stopajı kesilir.',
-        taxNoteEn: 'Standard 10% dividend withholding tax applies.',
+        taxNoteTr: 'Standart %15 temettü stopajı kesilir.',
+        taxNoteEn: 'Standard 15% dividend withholding tax applies.',
         stocks: [
           {
             symbol: 'TUPRS',
@@ -732,7 +732,7 @@ export default function DividendAdvisorView({
         bestPickSymbol: 'TCELL',
         advisorInsightTr: 'Turkcell (TCELL), TÜFE endeksli fatura gelirleri ve yılda 2 TAKSİTLE ödeme yapmasıyla portföyün en dengeli nakit akışlarındandır (2. Taksit 9 Aralık 2026\'da kesinleşti!). Koç Holding (KCHOL) ise Türkiye\'nin en kaliteli ihracatçı ve finans devlerinden gelen temettüleri kasasında toplar.',
         advisorInsightEn: 'Turkcell (TCELL) features inflation-indexed subscriber cashflows and 2 SEMI-ANNUAL tranches (December 2026 confirmed!). Koç Holding (KCHOL) funnels cash distributions from top industrial exporters and banks.',
-        taxNoteTr: '%10 Stopaj kesilir.',
+        taxNoteTr: '%15 Stopaj kesilir.',
         taxNoteEn: 'Standard 10% withholding tax applies.',
         stocks: [
           {
@@ -1017,7 +1017,7 @@ export default function DividendAdvisorView({
           ? 'TRGYO (Örnek ~%3-5 Portföy Başlangıç Payı · %5.20 Stopajsız Verim)'
           : 'TRGYO (Illustrative ~3-5% Portfolio Weight · 5.20% Tax-Free Yield)',
         rationale: language === 'tr'
-          ? 'BIST şirketlerinde temettüden %10 stopaj kesilirken, Torunlar GYO gibi GYO şirketlerinde STOPAJ ORANI %0\'DIR (sıfır vergi). Mall of Istanbul kira nakit akışı ile desteklenen vergisiz net nakit getirisini portföyün defansif çekirdeği olarak değerlendirebilirsiniz. Pozisyon ölçeği portföy büyüklüğü ve risk toleransına göre belirlenmelidir.'
+          ? 'BIST şirketlerinde temettüden %15 stopaj kesilirken, Torunlar GYO gibi GYO şirketlerinde STOPAJ ORANI %0\'DIR (sıfır vergi). Mall of Istanbul kira nakit akışı ile desteklenen vergisiz net nakit getirisini portföyün defansif çekirdeği olarak değerlendirebilirsiniz. Pozisyon ölçeği portföy büyüklüğü ve risk toleransına göre belirlenmelidir.'
           : 'Turkish REITs enjoy 0% dividend withholding tax (vs 10% on corporate shares). Adding an initial allocation in TRGYO introduces tax-free commercial rental income.',
         netIncomeDeltaTRY: 130,
         deltaLabel: language === 'tr' ? 'Örnek Senaryo Tahmini' : 'Illustrative Scenario',

@@ -193,7 +193,16 @@ export default function DividendForecastView({
     // Check if it's a specific single asset in MASTER_GROWTH_PROFILES
     const profile = MASTER_GROWTH_PROFILES[selectedAssetSource];
     if (profile) {
-      setInitialYield(profile.currentYield);
+      const liveAsset = userDividendAssets.find(
+        (item) =>
+          item.symbol === selectedAssetSource ||
+          item.symbol.replace('.IS', '') === selectedAssetSource
+      );
+      const liveYield =
+        liveAsset && typeof liveAsset.dividendYield === 'number' && liveAsset.dividendYield > 0
+          ? Number(liveAsset.dividendYield.toFixed(2))
+          : profile.currentYield;
+      setInitialYield(liveYield);
       setDividendGrowthRate(profile.predictedGrowth[activeScenario]);
       setPriceAppreciationRate(profile.predictedPriceAppreciation);
 
