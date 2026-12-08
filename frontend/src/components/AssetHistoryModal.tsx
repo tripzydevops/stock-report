@@ -6,6 +6,7 @@ import InteractiveCanvasChart, { ChartPriceBar } from './InteractiveCanvasChart'
 import KoyfinPriceOverviewChart from './KoyfinPriceOverviewChart';
 import { getTradingViewSymbol } from './TradingViewChart';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AssetHistoryModalProps {
   isOpen: boolean;
@@ -131,6 +132,8 @@ export default function AssetHistoryModal({
   asset,
   tradeSignal
 }: AssetHistoryModalProps) {
+  const { language } = useLanguage();
+  const isTr = language === 'tr';
   const [activeTab, setActiveTab] = useState<KoyfinTab>('overview');
   const [financialPeriod, setFinancialPeriod] = useState<'quarterly' | 'annual' | 'ltm'>('quarterly');
   const [chartBars, setChartBars] = useState<ChartPriceBar[]>([]);
@@ -1434,26 +1437,26 @@ export default function AssetHistoryModal({
                 const toBadge = (s: number) => {
                   if (s > 0) {
                     return {
-                      label: 'Yükseliş',
+                      label: isTr ? 'Yükseliş' : 'Bullish',
                       cls: 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border-emerald-500/30',
                     };
                   }
                   if (s < 0) {
                     return {
-                      label: 'Düşüş',
+                      label: isTr ? 'Düşüş' : 'Bearish',
                       cls: 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border-rose-500/30',
                     };
                   }
                   return {
-                    label: 'Nötr',
+                    label: isTr ? 'Nötr' : 'Neutral',
                     cls: 'bg-slate-500/15 text-slate-500 dark:text-slate-300 border-slate-500/30',
                   };
                 };
 
                 const items = [
-                  { title: 'Osilatörler', badge: toBadge(oscScore) },
-                  { title: 'Genel Özet', badge: toBadge(totalScore) },
-                  { title: 'Hareketli Ort.', badge: toBadge(maScore) },
+                  { title: isTr ? 'Osilatörler' : 'Oscillators', badge: toBadge(oscScore) },
+                  { title: isTr ? 'Basit Özet' : 'Simple Summary', badge: toBadge(totalScore) },
+                  { title: isTr ? 'Hareketli Ort.' : 'Moving Avgs', badge: toBadge(maScore) },
                 ];
 
                 return (

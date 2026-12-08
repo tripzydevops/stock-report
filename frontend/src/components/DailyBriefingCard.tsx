@@ -105,7 +105,7 @@ export default function DailyBriefingCard({
 
         const { data: divRows } = await supabase
           .from('asset_dividends')
-          .select('asset_id, ex_date, amount_per_share, net_amount')
+          .select('asset_id, ex_date, amount, gross_amount, net_amount')
           .in('asset_id', assetIds)
           .gte('ex_date', todayIso)
           .lte('ex_date', endIso)
@@ -117,11 +117,12 @@ export default function DailyBriefingCard({
           .map((d) => {
             const asset = idToAsset.get(d.asset_id);
             if (!asset) return null;
+            const grossRaw = d.gross_amount ?? d.amount;
             return {
               symbol: asset.symbol,
               exDate: String(d.ex_date).slice(0, 10),
               netAmount: d.net_amount != null ? Number(d.net_amount) : null,
-              grossAmount: d.amount_per_share != null ? Number(d.amount_per_share) : null,
+              grossAmount: grossRaw != null ? Number(grossRaw) : null,
               currency: asset.currency || 'TRY',
             };
           })

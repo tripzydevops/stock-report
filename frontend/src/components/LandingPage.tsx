@@ -513,40 +513,40 @@ export default function LandingPage({
             {(
               [
                 {
-                  name: 'Starter',
+                  name: 'Free',
                   badge: null,
-                  priceMonthly: isTr ? 'Ücretsiz' : 'Free',
-                  priceAnnual: isTr ? 'Ücretsiz' : 'Free',
+                  priceMonthly: '$0',
+                  priceAnnual: '$0',
                   sub: isTr ? 'Temel BIST & ABD takibi' : 'Core BIST & US tracking',
                   highlight: false,
                   cta: isTr ? 'Ücretsiz Başla' : 'Start Free',
                   features: isTr
-                    ? ['1.300+ BIST & ABD hisse tarayıcı', 'Günlük piyasa rejimi & özet', '1 portföy & 20 takip listesi', 'Haftalık 10 AI Co-Pilot sorusu']
-                    : ['1,300+ BIST & US stock screener', 'Daily market regime & briefing', '1 portfolio & 20 watchlist symbols', '10 AI Co-Pilot queries / week'],
-                },
-                {
-                  name: 'Explorer',
-                  badge: isTr ? 'En Popüler' : 'Most Popular',
-                  priceMonthly: '₺399/ay',
-                  priceAnnual: '₺332/ay',
-                  sub: isTr ? 'Aktif bireysel yatırımcılar için' : 'For active swing & dividend investors',
-                  highlight: true,
-                  cta: isTr ? '7 Gün Ücretsiz Dene' : 'Start 7-Day Free Trial',
-                  features: isTr
-                    ? ['Tüm denetlenmiş al-sat sinyalleri', 'Günlük kapanış stop-loss & ATR uyarıları', 'Temettü & hak kullanım radarı', 'Haftalık 50 AI Co-Pilot sorusu']
-                    : ['All audited trade signals (BIST & US)', 'Daily-close stop-loss & ATR alerts', 'Dividend & ex-date radar', '50 AI Co-Pilot queries / week'],
+                    ? ['5 açık portföy pozisyonu', '10 takip listesi hissesi', 'Aylık 10 AI Copilot sorusu', 'Günlük piyasa veri yenileme']
+                    : ['Up to 5 open portfolio positions', 'Up to 10 watchlist symbols', '10 AI Copilot queries / month', 'Daily market refresh'],
                 },
                 {
                   name: 'Pro',
-                  badge: null,
-                  priceMonthly: '₺999/ay',
-                  priceAnnual: '₺832/ay',
-                  sub: isTr ? 'Kantitatif & çoklu portföy' : 'Quantitative & multi-portfolio',
-                  highlight: false,
+                  badge: isTr ? 'En Popüler' : 'Most Popular',
+                  priceMonthly: '$19/mo',
+                  priceAnnual: '$190/yr',
+                  sub: isTr ? 'Aktif bireysel yatırımcılar · Kripto ödeme' : 'For active investors · Crypto billing',
+                  highlight: true,
                   cta: isTr ? 'Pro Planı Seç' : 'Choose Pro',
                   features: isTr
-                    ? ['Sınırsız portföy, takip listesi & uyarı', '15m ORB açılış kırılım tarayıcısı', 'Tam backtest & strateji denetimi', 'Haftalık 250 AI Co-Pilot sorusu']
-                    : ['Unlimited portfolios, watchlists & alerts', '15m ORB opening breakout scanner', 'Full backtest & strategy audit suite', '250 AI Co-Pilot queries / week'],
+                    ? ['50 açık portföy pozisyonu', '100 takip listesi hissesi', 'Aylık 300 AI Copilot sorusu', 'Saatlik yenileme & Temettü Stratejisi']
+                    : ['Up to 50 open portfolio positions', 'Up to 100 watchlist symbols', '300 AI Copilot queries / month', 'Hourly refresh & Full Dividend Ops'],
+                },
+                {
+                  name: 'Premium (Pro+)',
+                  badge: null,
+                  priceMonthly: '$39/mo',
+                  priceAnnual: '$390/yr',
+                  sub: isTr ? 'Sınırsız portföy & öncelikli destek' : 'Unlimited portfolio & priority support',
+                  highlight: false,
+                  cta: isTr ? 'Premium Seç' : 'Choose Premium',
+                  features: isTr
+                    ? ['Sınırsız portföy pozisyonu', 'Sınırsız takip listesi hissesi', 'Aylık 1.000 AI Copilot sorusu', 'Öncelikli destek & anlık yenileme']
+                    : ['Unlimited portfolio positions', 'Unlimited watchlist symbols', '1,000 AI Copilot queries / month', 'Priority support & near-real-time refresh'],
                 },
               ] as const
             ).map((plan) => (
