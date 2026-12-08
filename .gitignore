@@ -36,6 +36,7 @@ portfolio_transfers.json
 !portfolio_transfers.example.json
 
 # Generated reports & backtest caches
+backtests/offline/data_cache/
 *.xlsx
 !sample-data/*.xlsx
 MarketPulse_*.xlsx
