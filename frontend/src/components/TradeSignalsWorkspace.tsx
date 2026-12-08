@@ -616,6 +616,69 @@ export default function TradeSignalsWorkspace({
               </div>
             </div>
 
+            {/* Monafy-Inspired Return-Annotated Horizon Strip + Visual Period Range Bar */}
+            {chartBars.length >= 2 && (() => {
+              const latestBar = chartBars[chartBars.length - 1];
+              const latestClose = latestBar.close;
+              const calcRet = (lookback: number) => {
+                if (chartBars.length <= lookback) return null;
+                const prev = chartBars[chartBars.length - 1 - lookback].close;
+                if (!prev || prev <= 0) return null;
+                return ((latestClose - prev) / prev) * 100;
+              };
+              const horizons = [
+                { label: '1W', ret: calcRet(5) },
+                { label: '1M', ret: calcRet(21) },
+                { label: '3M', ret: calcRet(Math.min(63, chartBars.length - 1)) },
+              ].filter((h): h is { label: string; ret: number } => h.ret !== null);
+
+              const lows = chartBars.map((b) => b.low);
+              const highs = chartBars.map((b) => b.high);
+              const periodLow = Math.min(...lows);
+              const periodHigh = Math.max(...highs);
+              const rangePct =
+                periodHigh > periodLow
+                  ? Math.max(0, Math.min(100, ((latestClose - periodLow) / (periodHigh - periodLow)) * 100))
+                  : 50;
+
+              return (
+                <div className="mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B]">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {horizons.map((h) => (
+                      <span
+                        key={h.label}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${
+                          h.ret >= 0
+                            ? 'bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border-emerald-500/20'
+                            : 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border-rose-500/20'
+                        }`}
+                      >
+                        <span className="text-slate-500 dark:text-slate-400 font-sans font-medium">{h.label}</span>
+                        <span>
+                          {h.ret >= 0 ? '+' : ''}
+                          {h.ret.toFixed(1)}%
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 min-w-[180px] sm:max-w-[240px] flex-1">
+                    <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                      {currSym}{periodLow.toFixed(2)}
+                    </span>
+                    <div className="relative h-1.5 flex-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-rose-500 via-blue-500 to-emerald-400"
+                        style={{ width: `${rangePct}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                      {currSym}{periodHigh.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Live Candlestick Chart */}
             {isLoadingBars ? (
               <div className="h-[340px] rounded-xl bg-[#0A0F1A] border border-[#1E293B] flex items-center justify-center text-xs text-slate-400">

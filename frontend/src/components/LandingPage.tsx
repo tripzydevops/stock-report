@@ -54,6 +54,7 @@ export default function LandingPage({
   const [market, setMarket] = useState<'BIST' | 'US'>('BIST');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<FeatureTab>('scanner');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [isAdminSigningIn, setIsAdminSigningIn] = useState(false);
 
   const quickChips = market === 'BIST'
@@ -469,6 +470,131 @@ export default function LandingPage({
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        {/* Monafy-Inspired TRY Pricing Section */}
+        <section id="pricing" className="space-y-6">
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              {isTr ? 'Şeffaf Fiyatlandırma' : 'Simple, Transparent Pricing'}
+            </h2>
+            <p className="text-sm text-slate-400">
+              {isTr
+                ? 'Ücretsiz başlayın, dilediğiniz zaman yükseltin. Ücretli planlarda 7 gün ücretsiz deneme.'
+                : 'Start free and upgrade anytime. 7-day free trial on paid plans.'}
+            </p>
+            <div className="inline-flex items-center rounded-full bg-[#0F172A] border border-slate-800 p-1 mt-2">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  billingCycle === 'monthly' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {isTr ? 'Aylık' : 'Monthly'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('annual')}
+                className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  billingCycle === 'annual' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>{isTr ? 'Yıllık' : 'Annual'}</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                  {isTr ? '%16 İndirim' : 'Save 16%'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {(
+              [
+                {
+                  name: 'Starter',
+                  badge: null,
+                  priceMonthly: isTr ? 'Ücretsiz' : 'Free',
+                  priceAnnual: isTr ? 'Ücretsiz' : 'Free',
+                  sub: isTr ? 'Temel BIST & ABD takibi' : 'Core BIST & US tracking',
+                  highlight: false,
+                  cta: isTr ? 'Ücretsiz Başla' : 'Start Free',
+                  features: isTr
+                    ? ['1.300+ BIST & ABD hisse tarayıcı', 'Günlük piyasa rejimi & özet', '1 portföy & 20 takip listesi', 'Haftalık 10 AI Co-Pilot sorusu']
+                    : ['1,300+ BIST & US stock screener', 'Daily market regime & briefing', '1 portfolio & 20 watchlist symbols', '10 AI Co-Pilot queries / week'],
+                },
+                {
+                  name: 'Explorer',
+                  badge: isTr ? 'En Popüler' : 'Most Popular',
+                  priceMonthly: '₺399/ay',
+                  priceAnnual: '₺332/ay',
+                  sub: isTr ? 'Aktif bireysel yatırımcılar için' : 'For active swing & dividend investors',
+                  highlight: true,
+                  cta: isTr ? '7 Gün Ücretsiz Dene' : 'Start 7-Day Free Trial',
+                  features: isTr
+                    ? ['Tüm denetlenmiş al-sat sinyalleri', 'Günlük kapanış stop-loss & ATR uyarıları', 'Temettü & hak kullanım radarı', 'Haftalık 50 AI Co-Pilot sorusu']
+                    : ['All audited trade signals (BIST & US)', 'Daily-close stop-loss & ATR alerts', 'Dividend & ex-date radar', '50 AI Co-Pilot queries / week'],
+                },
+                {
+                  name: 'Pro',
+                  badge: null,
+                  priceMonthly: '₺999/ay',
+                  priceAnnual: '₺832/ay',
+                  sub: isTr ? 'Kantitatif & çoklu portföy' : 'Quantitative & multi-portfolio',
+                  highlight: false,
+                  cta: isTr ? 'Pro Planı Seç' : 'Choose Pro',
+                  features: isTr
+                    ? ['Sınırsız portföy, takip listesi & uyarı', '15m ORB açılış kırılım tarayıcısı', 'Tam backtest & strateji denetimi', 'Haftalık 250 AI Co-Pilot sorusu']
+                    : ['Unlimited portfolios, watchlists & alerts', '15m ORB opening breakout scanner', 'Full backtest & strategy audit suite', '250 AI Co-Pilot queries / week'],
+                },
+              ] as const
+            ).map((plan) => (
+              <div
+                key={plan.name}
+                className={`rounded-2xl p-6 flex flex-col justify-between border ${
+                  plan.highlight
+                    ? 'bg-[#111B30] border-blue-500/60 shadow-lg shadow-blue-600/10'
+                    : 'bg-[#0F172A]/85 border-slate-800'
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-base font-bold text-white">{plan.name}</h3>
+                    {plan.badge && (
+                      <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                        {plan.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-3xl font-bold font-mono text-white">
+                      {billingCycle === 'monthly' ? plan.priceMonthly : plan.priceAnnual}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1">{plan.sub}</p>
+                  </div>
+                  <ul className="space-y-2 pt-2 border-t border-slate-800/80">
+                    {plan.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2 text-xs text-slate-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className={`mt-6 w-full py-2.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    plan.highlight
+                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-100'
+                  }`}
+                >
+                  {plan.cta}
+                </button>
+              </div>
+            ))}
           </div>
         </section>
 
