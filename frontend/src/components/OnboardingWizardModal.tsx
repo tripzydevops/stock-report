@@ -2,26 +2,29 @@
 
 import React, { useState, useRef } from 'react';
 import {
-  Sparkles, 
-  ShieldCheck, 
-  TrendingUp, 
-  Coins, 
-  Compass, 
-  CheckCircle2, 
-  ArrowRight, 
-  ChevronRight, 
+  Sprout,
+  TrendingUp,
+  GraduationCap,
+  BarChart3,
+  PieChart,
+  Coins,
+  Star,
+  Radar,
+  Briefcase,
+  ArrowRight,
+  ArrowLeft,
   X,
-  Sliders,
-  DollarSign,
-  Layers
+  Check,
+  Sparkles,
 } from 'lucide-react';
 import { userSignalBuffer } from '@/lib/userSignalBuffer';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
+import { useLanguage } from '../context/LanguageContext';
 
-export type LifestyleArchetype = 
-  | 'passive_cashflow' 
-  | 'momentum_growth' 
-  | 'capital_preserver' 
+export type LifestyleArchetype =
+  | 'passive_cashflow'
+  | 'momentum_growth'
+  | 'capital_preserver'
   | 'balanced_compounder';
 
 export type RiskTolerance = 'conservative' | 'moderate' | 'aggressive';
@@ -44,64 +47,63 @@ interface OnboardingWizardModalProps {
   currentProfile?: UserProfileContext | null;
 }
 
-const ARCHETYPES = [
+const ARCHETYPE_WATCHLISTS: Record<LifestyleArchetype, string[]> = {
+  passive_cashflow: ['FROTO', 'TUPRS', 'ISMEN', 'TURSG', 'TTRAK'],
+  momentum_growth: ['THYAO', 'ASELS', 'BIMAS', 'AAPL', 'NVDA'],
+  capital_preserver: ['KCHOL', 'SISE', 'ENKAI', 'AKBNK', 'MSFT'],
+  balanced_compounder: ['TURSG', 'FROTO', 'THYAO', 'ISMEN', 'AKBNK'],
+};
+
+const EXPERIENCE_LEVELS = [
   {
-    id: 'passive_cashflow' as LifestyleArchetype,
-    title: 'Pasif Nakit Akışı',
-    subtitle: 'Düzenli Temettü & Düşük Oynaklık',
-    icon: Coins,
-    color: 'from-amber-500 to-orange-500',
-    borderColor: 'border-amber-500/30',
-    bgColor: 'bg-amber-500/10',
-    badge: 'Temettü & Kira Benzeri Gelir',
-    description: 'Düzenli nakit temettü ödeyen BIST 30 ve US temettü şampiyonlarına odaklanarak bileşik büyüme hedefler.',
-    seedWatchlist: ['FROTO', 'TUPRS', 'ISMEN', 'TURSG', 'TTRAK']
+    id: 'beginner' as const,
+    icon: Sprout,
+    archetype: 'capital_preserver' as LifestyleArchetype,
+    risk: 'conservative' as RiskTolerance,
+    titleTr: 'Yeni başlıyorum',
+    descTr: 'Temel kavramları adım adım öğrenmek ve sermayemi korumak istiyorum.',
+    titleEn: "I'm just starting",
+    descEn: 'I want to learn the basics step by step and protect my capital.',
   },
   {
-    id: 'momentum_growth' as LifestyleArchetype,
-    title: 'Momentum & Büyüme',
-    subtitle: 'Trend Kırılımları & Yüksek Beta',
+    id: 'intermediate' as const,
     icon: TrendingUp,
-    color: 'from-blue-600 to-cyan-500',
-    borderColor: 'border-blue-500/30',
-    bgColor: 'bg-blue-500/10',
-    badge: 'Stage 2 Yükseliş Trendi',
-    description: 'Hacim patlaması, sabah ORB seans kırılımları ve EMA 20/50/200 hizalanması gösteren lider hisselere girer.',
-    seedWatchlist: ['THYAO', 'ASELS', 'BIMAS', 'AAPL', 'MSFT']
+    archetype: 'balanced_compounder' as LifestyleArchetype,
+    risk: 'moderate' as RiskTolerance,
+    titleTr: 'Biraz deneyimim var',
+    descTr: 'Hisseleri, temel göstergeleri ve dengeli fırsatları takip ediyorum.',
+    titleEn: 'I have some experience',
+    descEn: 'I follow stocks, key indicators, and balanced setups.',
   },
   {
-    id: 'capital_preserver' as LifestyleArchetype,
-    title: 'Sermaye Koruyucu',
-    subtitle: 'Defansif Mavi Çip & Sıkı Risk Koruması',
-    icon: ShieldCheck,
-    color: 'from-emerald-600 to-teal-500',
-    borderColor: 'border-emerald-500/30',
-    bgColor: 'bg-emerald-500/10',
-    badge: 'Maksimum Koruma',
-    description: 'Düşük beta, güçlü bilançolu holdingler ve dar stop-loss kuralları ile sermaye erimesini önler.',
-    seedWatchlist: ['KCHOL', 'SISE', 'ENKAI', 'AKBNK', 'MSFT']
+    id: 'experienced' as const,
+    icon: GraduationCap,
+    archetype: 'momentum_growth' as LifestyleArchetype,
+    risk: 'aggressive' as RiskTolerance,
+    titleTr: 'Deneyimliyim',
+    descTr: 'Bilanço ve teknik analizi rahatça okuyorum, aktif fırsatlar arıyorum.',
+    titleEn: "I'm experienced",
+    descEn: 'I read financial statements and technical analysis with ease.',
   },
-  {
-    id: 'balanced_compounder' as LifestyleArchetype,
-    title: 'Dengeli Bileşikçi (Önerilen)',
-    subtitle: 'Büyüme + Temettü Hibrit Stratejisi',
-    icon: Compass,
-    color: 'from-indigo-600 to-purple-600',
-    borderColor: 'border-indigo-500/30',
-    bgColor: 'bg-indigo-500/10',
-    badge: 'Optimal Hibrit Denge',
-    description: 'Nakit akışı sağlayan sağlam temettü hisseleri ile momentum swing fırsatlarını akıllıca dengeler.',
-    seedWatchlist: ['TURSG', 'FROTO', 'THYAO', 'ISMEN', 'AKBNK']
-  }
+];
+
+const ACCOUNT_PRESETS = [
+  { label: '₺100K', value: 100000 },
+  { label: '₺300K', value: 300000 },
+  { label: '₺1M', value: 1000000 },
+  { label: '₺3M+', value: 3000000 },
 ];
 
 export default function OnboardingWizardModal({
   isOpen,
   onClose,
   onProfileSaved,
-  currentProfile
+  currentProfile,
 }: OnboardingWizardModalProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const { language } = useLanguage();
+  const isTr = language === 'tr';
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedArchetype, setSelectedArchetype] = useState<LifestyleArchetype>(
     currentProfile?.lifestyle_archetype || 'balanced_compounder'
   );
@@ -112,348 +114,600 @@ export default function OnboardingWizardModal({
     currentProfile?.account_size_try || 300000
   );
   const [targetMarkets, setTargetMarkets] = useState<string[]>(
-    currentProfile?.target_markets || ['BIST', 'US']
+    currentProfile?.target_markets?.length ? currentProfile.target_markets : ['BIST', 'US']
   );
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [assetTypes, setAssetTypes] = useState<string[]>(['stocks', 'tefas']);
+  const [briefingMarkets, setBriefingMarkets] = useState<string[]>(['BIST', 'US']);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   if (!isOpen) return null;
 
-  const currentArchetypeObj = ARCHETYPES.find(a => a.id === selectedArchetype) || ARCHETYPES[3];
-
-  const handleToggleMarket = (market: string) => {
-    if (targetMarkets.includes(market)) {
-      if (targetMarkets.length > 1) {
-        setTargetMarkets(targetMarkets.filter(m => m !== market));
+  const toggleMarket = (market: string) => {
+    setTargetMarkets((prev) => {
+      if (prev.includes(market)) {
+        return prev.length > 1 ? prev.filter((m) => m !== market) : prev;
       }
-    } else {
-      setTargetMarkets([...targetMarkets, market]);
-    }
+      return [...prev, market];
+    });
   };
 
-  const handleFinish = () => {
+  const toggleAssetType = (asset: string) => {
+    setAssetTypes((prev) => {
+      if (prev.includes(asset)) {
+        return prev.length > 1 ? prev.filter((a) => a !== asset) : prev;
+      }
+      return [...prev, asset];
+    });
+  };
+
+  const toggleBriefing = (market: string) => {
+    setBriefingMarkets((prev) =>
+      prev.includes(market) ? prev.filter((m) => m !== market) : [...prev, market]
+    );
+  };
+
+  const handleSaveAndContinue = () => {
+    const finalArchetype: LifestyleArchetype =
+      assetTypes.includes('dividends') && selectedArchetype !== 'momentum_growth'
+        ? 'passive_cashflow'
+        : selectedArchetype;
+
     const profile: UserProfileContext = {
       is_cold_start: false,
-      lifestyle_archetype: selectedArchetype,
+      lifestyle_archetype: finalArchetype,
       risk_tolerance: riskTolerance,
       account_size_try: accountSizeTry,
       account_size_usd: Math.round(accountSizeTry / 38.0),
       target_markets: targetMarkets,
-      seed_watchlist: currentArchetypeObj.seedWatchlist,
-      completed_at: new Date().toISOString()
+      seed_watchlist: ARCHETYPE_WATCHLISTS[finalArchetype],
+      completed_at: new Date().toISOString(),
     };
 
     if (typeof window !== 'undefined') {
-      localStorage.setItem('market_pulse_user_profile', JSON.stringify(profile));
+      try {
+        localStorage.setItem('market_pulse_user_profile', JSON.stringify(profile));
+      } catch {
+        // Ignore storage errors
+      }
     }
 
-    // Buffer interaction via Layer 1 Signal Module
-    userSignalBuffer.recordArchetypeSelection(selectedArchetype, {
+    userSignalBuffer.recordArchetypeSelection(finalArchetype, {
       risk_tolerance: riskTolerance,
       account_size_try: accountSizeTry,
-      target_markets: targetMarkets
+      target_markets: targetMarkets,
     });
     userSignalBuffer.flush();
 
     onProfileSaved(profile);
+    setStep(4);
+  };
+
+  const handleCloseReset = () => {
+    setStep(1);
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-      {/* Sibling Backdrop */}
-      <div 
-        className="fixed inset-0 bg-slate-950/70 backdrop-blur-md transition-opacity" 
-        onClick={onClose}
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-slate-950/80 backdrop-blur-md transition-opacity"
+        onClick={handleCloseReset}
         aria-hidden="true"
       />
 
+      {/* Modal Container */}
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Yatırımcı Kimliği & Strateji Sihirbazı"
-        className="relative z-10 w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        aria-label={isTr ? 'MarketPulse Kurulum Sihirbazı' : 'MarketPulse Onboarding'}
+        className="relative z-10 w-full max-w-md bg-[#0b1220] text-slate-100 border border-slate-800/90 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
-        {/* MODAL HEADER */}
-        <div className="px-5 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
+        {/* Top Bar */}
+        <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
+              <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                Yatırımcı Kimliği & Strateji Sihirbazı
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Adım {step} / 3 — {step === 1 ? 'Yatırımcı Arketipi' : step === 2 ? 'Risk & Sermaye Ölçeği' : 'Otonom Ajan Sentezi'}
-              </p>
-            </div>
+            <span className="text-sm font-bold tracking-tight text-white">MarketPulse</span>
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            onClick={handleCloseReset}
+            aria-label={isTr ? 'Kapat' : 'Close'}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* PROGRESS BAR */}
-        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1">
-          <div 
-            className="bg-blue-600 h-1 transition-all duration-300"
-            style={{ width: `${(step / 3) * 100}%` }}
-          />
-        </div>
+        {/* Scrollable Content */}
+        <div className="px-6 pb-6 pt-2 overflow-y-auto flex-1">
+          {/* Segmented Progress Bar (Steps 1-3) */}
+          {step <= 3 && (
+            <div className="mb-5">
+              <div className="flex items-center gap-2">
+                {[1, 2, 3].map((s) => (
+                  <div
+                    key={s}
+                    className={`h-1 flex-1 rounded-full transition-colors ${
+                      s <= step ? 'bg-blue-500' : 'bg-slate-800'
+                    }`}
+                  />
+                ))}
+                <span className="text-[11px] font-medium text-slate-400 pl-2 shrink-0">
+                  {isTr ? `Adım ${step} / 3` : `Step ${step} of 3`}
+                </span>
+              </div>
+            </div>
+          )}
 
-        {/* MODAL BODY */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
-          {/* ================= STEP 1: ARCHETYPE SELECTION ================= */}
+          {/* STEP 1: EXPERIENCE LEVEL */}
           {step === 1 && (
-            <div className="space-y-3.5">
-              <div className="bg-blue-50 dark:bg-blue-950/40 p-3.5 rounded-2xl border border-blue-200/50 dark:border-blue-800/40 text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
-                🎯 <strong>Geçmiş işlem geçmişiniz olmasa bile</strong>, otonom çoklu ajan sistemimiz (Screener, DividendSafety, RiskGuard) tavsiyelerini doğrudan sizin yaşam tarzı arketipinize göre özelleştirir.
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-white leading-snug">
+                  {isTr
+                    ? 'Hoş geldiniz. Yatırım deneyiminiz nedir?'
+                    : 'Welcome. How experienced are you with investing?'}
+                </h2>
+                <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
+                  {isTr
+                    ? 'Seçiminiz sinyalleri, risk korumasını ve strateji rehberini size göre uyarlar.'
+                    : 'Your answer tailors signals, risk guardrails, and strategy guidance to you.'}
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {ARCHETYPES.map((arch) => {
-                  const isSelected = selectedArchetype === arch.id;
-                  const Icon = arch.icon;
+              <div className="space-y-3">
+                {EXPERIENCE_LEVELS.map((lvl) => {
+                  const Icon = lvl.icon;
+                  const isSelected = selectedArchetype === lvl.archetype;
                   return (
                     <button
-                      key={arch.id}
+                      key={lvl.id}
                       type="button"
-                      onClick={() => setSelectedArchetype(arch.id)}
-                      className={`relative text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected 
-                          ? `${arch.bgColor} ${arch.borderColor} ring-2 ring-blue-500 shadow-md` 
-                          : 'bg-white dark:bg-slate-850/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      onClick={() => {
+                        setSelectedArchetype(lvl.archetype);
+                        setRiskTolerance(lvl.risk);
+                      }}
+                      className={`w-full text-left p-4 rounded-2xl border transition-all flex items-center gap-3.5 cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-600/10 border-blue-500/70 shadow-[0_0_0_1px_rgba(59,130,246,0.3)]'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className={`w-8 h-8 rounded-xl bg-gradient-to-br ${arch.color} text-white flex items-center justify-center shadow-xs`}>
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          {isSelected && (
-                            <CheckCircle2 className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                          )}
-                        </div>
-                        <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                          {arch.title}
-                        </h3>
-                        <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
-                          {arch.subtitle}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
-                          {arch.description}
-                        </p>
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-blue-500/20 text-blue-400'
+                            : 'bg-slate-800/90 text-slate-400'
+                        }`}
+                      >
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-slate-400">İzleme Listesi:</span>
-                        <span className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300">
-                          {arch.seedWatchlist.slice(0, 3).join(', ')}...
-                        </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          {isTr ? lvl.titleTr : lvl.titleEn}
+                        </div>
+                        <div className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          {isTr ? lvl.descTr : lvl.descEn}
+                        </div>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          isSelected ? 'border-blue-500 bg-blue-500' : 'border-slate-700'
+                        }`}
+                      >
+                        {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
                       </div>
                     </button>
                   );
                 })}
               </div>
+
+              <div className="pt-1 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-blue-600/25 cursor-pointer"
+                >
+                  <span>{isTr ? 'Devam Et' : 'Continue'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    {isTr ? 'Bu adımı atla' : 'Skip this step'}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* ================= STEP 2: RISK & CAPITAL SCALE ================= */}
+          {/* STEP 2: ASSET TYPES & MARKETS */}
           {step === 2 && (
-            <div className="space-y-4">
-              {/* Risk Tolerance */}
+            <div className="space-y-5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                  Risk Toleransı (İşlem Başına Risk)
-                </label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <h2 className="text-2xl font-bold tracking-tight text-white leading-snug">
+                  {isTr ? 'Neleri takip etmek istersiniz?' : 'What would you like to follow?'}
+                </h2>
+                <p className="text-sm text-slate-400 mt-1.5">
+                  {isTr
+                    ? 'İstediğiniz kadar seçebilirsiniz. Ana ekranınız buna göre önceliklendirilir.'
+                    : 'Pick as many as you like. Your dashboard will prioritize these markets.'}
+                </p>
+              </div>
+
+              {/* Asset Types */}
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  {isTr ? 'Varlık Türleri' : 'Asset types'}
+                </div>
+                {[
+                  {
+                    id: 'stocks',
+                    icon: BarChart3,
+                    titleTr: 'Hisse Senetleri',
+                    descTr: 'Şirketler, teknik sinyaller ve fiyat hareketleri',
+                    titleEn: 'Stocks',
+                    descEn: 'Companies, technical signals, and price moves',
+                  },
+                  {
+                    id: 'tefas',
+                    icon: PieChart,
+                    titleTr: 'TEFAS Yatırım Fonları',
+                    descTr: 'Türk yatırım fonları, getiriler ve portföyler',
+                    titleEn: 'TEFAS Mutual Funds',
+                    descEn: 'Turkish mutual funds, returns, and portfolios',
+                  },
+                  {
+                    id: 'dividends',
+                    icon: Coins,
+                    titleTr: 'Temettü & Pasif Gelir',
+                    descTr: 'Düzenli nakit akışı ve temettü takvimi',
+                    titleEn: 'Dividends & Income',
+                    descEn: 'Recurring cashflow and dividend calendar',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const checked = assetTypes.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleAssetType(item.id)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3 cursor-pointer ${
+                        checked
+                          ? 'bg-blue-600/10 border-blue-500/70'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-slate-800/90 text-slate-300 flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          {isTr ? item.titleTr : item.titleEn}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {isTr ? item.descTr : item.descEn}
+                        </div>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                          checked
+                            ? 'bg-blue-600 border-blue-500 text-white'
+                            : 'border-slate-700 bg-slate-900'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Markets */}
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  {isTr ? 'Piyasalar' : 'Markets'}
+                </div>
+                {[
+                  {
+                    id: 'BIST',
+                    flag: '🇹🇷',
+                    titleTr: 'Borsa İstanbul',
+                    descTr: 'BIST 100 hisseleri ve endeksler',
+                    titleEn: 'Borsa Istanbul',
+                    descEn: 'BIST 100 stocks and indices',
+                  },
+                  {
+                    id: 'US',
+                    flag: '🇺🇸',
+                    titleTr: 'ABD Borsası',
+                    descTr: 'NASDAQ, NYSE hisseleri ve ETF\'ler',
+                    titleEn: 'US Stocks',
+                    descEn: 'NASDAQ, NYSE stocks and ETFs',
+                  },
+                ].map((mkt) => {
+                  const checked = targetMarkets.includes(mkt.id);
+                  return (
+                    <button
+                      key={mkt.id}
+                      type="button"
+                      onClick={() => toggleMarket(mkt.id)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3 cursor-pointer ${
+                        checked
+                          ? 'bg-blue-600/10 border-blue-500/70'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <span className="text-xl shrink-0">{mkt.flag}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          {isTr ? mkt.titleTr : mkt.titleEn}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {isTr ? mkt.descTr : mkt.descEn}
+                        </div>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                          checked
+                            ? 'bg-blue-600 border-blue-500 text-white'
+                            : 'border-slate-700 bg-slate-900'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-1 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-blue-600/25 cursor-pointer"
+                >
+                  <span>{isTr ? 'Devam Et' : 'Continue'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{isTr ? 'Geri' : 'Back'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    {isTr ? 'Bu adımı atla' : 'Skip this step'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: RISK, SCALE & UPDATES */}
+          {step === 3 && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-white leading-snug">
+                  {isTr ? 'Tercihlerinizi ayarlayalım' : "Let's set up your preferences"}
+                </h2>
+                <p className="text-sm text-slate-400 mt-1.5">
+                  {isTr
+                    ? 'Pozisyon boyutlandırma ve günlük piyasa özeti tercihlerinizi seçin.'
+                    : 'Choose your risk profile, account scale, and daily summary preferences.'}
+                </p>
+              </div>
+
+              {/* Risk Tolerance */}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  {isTr ? 'Risk Toleransı' : 'Risk tolerance'}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'conservative' as RiskTolerance, label: 'Korumacı', risk: '%0.5 Risk', desc: 'Sıkı ATR Stop' },
-                    { id: 'moderate' as RiskTolerance, label: 'Dengeli', risk: '%1.0 Risk', desc: 'Standart Model' },
-                    { id: 'aggressive' as RiskTolerance, label: 'Agresif', risk: '%2.0 Risk', desc: 'Geniş Marj' }
+                    { id: 'conservative' as RiskTolerance, tr: 'Düşük', en: 'Low' },
+                    { id: 'moderate' as RiskTolerance, tr: 'Orta', en: 'Medium' },
+                    { id: 'aggressive' as RiskTolerance, tr: 'Yüksek', en: 'High' },
                   ].map((r) => (
                     <button
                       key={r.id}
                       type="button"
                       onClick={() => setRiskTolerance(r.id)}
-                      className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                         riskTolerance === r.id
-                          ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/40 font-bold'
-                          : 'bg-white dark:bg-slate-850/60 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                          ? 'bg-blue-600/15 border-blue-500 text-blue-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:border-slate-700'
                       }`}
                     >
-                      <div className="text-xs font-black">{r.label}</div>
-                      <div className="text-[11px] font-mono mt-0.5">{r.risk}</div>
-                      <div className="text-[10px] text-slate-400 mt-1">{r.desc}</div>
+                      {isTr ? r.tr : r.en}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Capital Scale (TRY) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                  Hedef Portföy Büyüklüğü (TRY)
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {[
-                    { val: 50000, label: '₺50.000' },
-                    { val: 150000, label: '₺150.000' },
-                    { val: 300000, label: '₺300.000' },
-                    { val: 1000000, label: '₺1.000.000+' }
-                  ].map((item) => (
+              {/* Account Size */}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  {isTr ? 'Portföy Ölçeği (Pozisyon Hesabı İçin)' : 'Portfolio scale (for sizing)'}
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {ACCOUNT_PRESETS.map((p) => (
                     <button
-                      key={item.val}
+                      key={p.value}
                       type="button"
-                      onClick={() => setAccountSizeTry(item.val)}
-                      className={`py-2 px-3 rounded-xl border text-center font-mono text-xs font-bold transition-all cursor-pointer ${
-                        accountSizeTry === item.val
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100'
+                      onClick={() => setAccountSizeTry(p.value)}
+                      className={`py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                        accountSizeTry === p.value
+                          ? 'bg-blue-600/15 border-blue-500 text-blue-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:border-slate-700'
                       }`}
                     >
-                      {item.label}
+                      {p.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Target Markets */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                  Tercih Edilen Piyasalar
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: 'BIST', label: 'Borsa İstanbul (BIST)', desc: 'TL Bazlı Hisseler & Temettüler' },
-                    { id: 'US', label: 'ABD Borsaları (NYSE/NASDAQ)', desc: 'USD Bazlı Global Şirketler' }
-                  ].map((m) => {
-                    const active = targetMarkets.includes(m.id);
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleToggleMarket(m.id)}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                          active
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500 text-emerald-900 dark:text-emerald-200 ring-1 ring-emerald-500'
-                            : 'bg-white dark:bg-slate-850/60 border-slate-200 dark:border-slate-800 text-slate-500'
+              {/* Daily Summary Preferences */}
+              <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+                <div className="text-xs font-semibold text-slate-300">
+                  {isTr ? 'Günlük Piyasa Özeti' : 'Daily market summary'}
+                </div>
+                {[
+                  { id: 'BIST', tr: 'Borsa İstanbul raporu', en: 'Borsa Istanbul report' },
+                  { id: 'US', tr: 'ABD Borsası raporu', en: 'US stocks report' },
+                ].map((rep) => {
+                  const checked = briefingMarkets.includes(rep.id);
+                  return (
+                    <button
+                      key={rep.id}
+                      type="button"
+                      onClick={() => toggleBriefing(rep.id)}
+                      className="w-full flex items-center gap-3 text-left cursor-pointer"
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                          checked
+                            ? 'bg-blue-600 border-blue-500 text-white'
+                            : 'border-slate-700 bg-slate-950'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black">{m.label}</span>
-                          {active && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                      </div>
+                      <span className="text-sm text-slate-200">
+                        {isTr ? rep.tr : rep.en}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-          )}
 
-          {/* ================= STEP 3: REASONING ENGINE PREVIEW ================= */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-4 sm:p-5 text-white space-y-3 shadow-lg">
+              <div className="pt-1 space-y-3">
+                <button
+                  type="button"
+                  onClick={handleSaveAndContinue}
+                  className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-blue-600/25 cursor-pointer"
+                >
+                  <span>{isTr ? 'Kaydet ve Bitir' : 'Save and finish'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold tracking-widest bg-white/20 px-2 py-0.5 rounded-full">
-                    Kişiselleştirilmiş Ajan Konfigürasyonu
-                  </span>
-                  <Sparkles className="w-4 h-4 text-amber-300" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black">{currentArchetypeObj.title}</h3>
-                  <p className="text-xs text-blue-100">{currentArchetypeObj.subtitle}</p>
-                </div>
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/20 text-xs">
-                  <div>
-                    <div className="text-[10px] text-blue-200">Risk Limiti</div>
-                    <div className="font-bold font-mono">
-                      {riskTolerance === 'conservative' ? '%0.5' : riskTolerance === 'moderate' ? '%1.0' : '%2.0'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-blue-200">Portföy Bütçesi</div>
-                    <div className="font-bold font-mono">₺{accountSizeTry.toLocaleString()}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-blue-200">Piyasalar</div>
-                    <div className="font-bold font-mono">{targetMarkets.join(', ')}</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Multi-Agent Rule Synthesis */}
-              <div className="bg-white dark:bg-slate-850 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
-                <h4 className="font-black text-slate-900 dark:text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-blue-600" />
-                  Otonom Ajan Kuralları (Cold-Start Çözümü)
-                </h4>
-                <div className="space-y-2 text-slate-600 dark:text-slate-300 text-[11px]">
-                  <div className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                    <span><strong>Screener Agent:</strong> Seçtiğiniz profile uygun lider hisseleri ({currentArchetypeObj.seedWatchlist.slice(0, 3).join(', ')}) öncelikli tarar.</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                    <span><strong>Dividend Safety Agent:</strong> Nakit akışı ve KAP temettü ödeme takvimini otomatik doğrular.</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                    <span><strong>RiskGuard Agent:</strong> ₺{accountSizeTry.toLocaleString()} sermayenize göre maksimum lot ve kesin stop-loss hesaplar.</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{isTr ? 'Geri' : 'Back'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAndContinue}
+                    className="text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    {isTr ? 'Bu adımı atla' : 'Skip this step'}
+                  </button>
                 </div>
               </div>
             </div>
           )}
-        </div>
 
-        {/* MODAL FOOTER */}
-        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-850/50 flex items-center justify-between">
-          {step > 1 ? (
-            <button
-              type="button"
-              onClick={() => setStep((step - 1) as any)}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-            >
-              Geri
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-            >
-              Şimdilik Atla
-            </button>
-          )}
+          {/* STEP 4: YOU'RE ALL SET */}
+          {step === 4 && (
+            <div className="space-y-5 pt-2">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-white">
+                  {isTr ? 'Hazırsınız.' : "You're all set."}
+                </h2>
+                <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
+                  {isTr
+                    ? 'Yatırımcı profiliniz kaydedildi. Ana sayfanızdan şu adımlarla başlayabilirsiniz:'
+                    : 'Your investor profile is saved. Here are your next steps on the home page:'}
+                </p>
+              </div>
 
-          {step < 3 ? (
-            <button
-              type="button"
-              onClick={() => setStep((step + 1) as any)}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
-            >
-              Devam Et
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              Stratejimi Aktifleştir
-            </button>
+              <div className="space-y-3">
+                {[
+                  {
+                    num: 1,
+                    icon: Star,
+                    titleTr: 'İzleme listenizi inceleyin',
+                    descTr: `Başlangıç hisseleri: ${ARCHETYPE_WATCHLISTS[selectedArchetype].join(', ')}`,
+                    titleEn: 'Review your watchlist',
+                    descEn: `Starter tickers: ${ARCHETYPE_WATCHLISTS[selectedArchetype].join(', ')}`,
+                  },
+                  {
+                    num: 2,
+                    icon: Radar,
+                    titleTr: 'Sinyaller & Radar\'ı keşfedin',
+                    descTr: 'Canlı BIST 100 ve ABD teknik sinyallerini filtreleyin.',
+                    titleEn: 'Explore Signals & Radar',
+                    descEn: 'Filter live BIST 100 and US technical setups.',
+                  },
+                  {
+                    num: 3,
+                    icon: Briefcase,
+                    titleTr: 'Portföyünüzü takip edin',
+                    descTr: 'Hisse, ETF ve TEFAS fonlarınızı tek ekranda yönetin.',
+                    titleEn: 'Track your portfolio',
+                    descEn: 'Manage stocks, ETFs, and TEFAS funds in one place.',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.num}
+                      className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 flex items-center gap-3.5"
+                    >
+                      <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-400 text-xs font-bold flex items-center justify-center shrink-0">
+                        {item.num}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          {isTr ? item.titleTr : item.titleEn}
+                        </div>
+                        <div className="text-xs text-slate-400 mt-0.5">
+                          {isTr ? item.descTr : item.descEn}
+                        </div>
+                      </div>
+                      <Icon className="w-4 h-4 text-slate-400 shrink-0" />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCloseReset}
+                className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-blue-600/25 cursor-pointer"
+              >
+                <span>{isTr ? "MarketPulse'ı Keşfet" : 'Start exploring MarketPulse'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <p className="text-[11px] text-center text-slate-500 leading-relaxed">
+                {isTr
+                  ? 'Tercihlerinizi dilediğiniz zaman Yatırımcı Kimliği menüsünden değiştirebilirsiniz.'
+                  : 'You can update these preferences anytime from Investor Identity.'}
+              </p>
+            </div>
           )}
         </div>
       </div>
