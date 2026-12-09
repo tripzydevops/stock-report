@@ -4,6 +4,8 @@ export interface RegimeStatus {
   trend: 'up' | 'down' | 'flat';
   changePct?: number;
   return5d?: number;
+  drawdownFromPeakPct?: number;
+  high52w?: number;
   descriptionTr?: string;
   descriptionEn?: string;
   isCorrection?: boolean;

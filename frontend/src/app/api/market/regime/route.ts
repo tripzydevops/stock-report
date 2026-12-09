@@ -12,6 +12,7 @@ interface MarketRegimeEvaluation {
   return5d: number;
   high20: number;
   low20: number;
+  high52w: number;
   drawdownFromPeakPct: number;
   status: 'Bullish' | 'Neutral' | 'Bearish';
   trend: 'up' | 'down' | 'flat';
@@ -38,9 +39,9 @@ function computeEMA(prices: number[], period: number): number {
   return ema;
 }
 
-async function fetchTickerCloses(symbol: string): Promise<number[]> {
+async function fetchTickerSeries(symbol: string): Promise<{ closes: number[]; highs: number[] }> {
   try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2mo`;
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1y`;
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
@@ -55,14 +56,25 @@ async function fetchTickerCloses(symbol: string): Promise<number[]> {
     }
 
     const data = await res.json();
-    const rawCloses: (number | null)[] =
-      data.chart?.result?.[0]?.indicators?.quote?.[0]?.close || [];
-    const validCloses = rawCloses.filter((p): p is number => p !== null && !isNaN(p) && p > 0);
+    const quote = data.chart?.result?.[0]?.indicators?.quote?.[0];
+    const rawCloses: (number | null)[] = quote?.close || [];
+    const rawHighs: (number | null)[] = quote?.high || [];
 
-    return validCloses;
+    const closes: number[] = [];
+    const highs: number[] = [];
+    for (let i = 0; i < rawCloses.length; i++) {
+      const c = rawCloses[i];
+      if (c !== null && !isNaN(c) && c > 0) {
+        closes.push(c);
+        const h = rawHighs[i];
+        highs.push(h !== null && h !== undefined && !isNaN(h) && h > 0 ? Math.max(h, c) : c);
+      }
+    }
+
+    return { closes, highs };
   } catch (err) {
     console.warn(`Live fetch failed for ${symbol}:`, err);
-    return [];
+    return { closes: [], highs: [] };
   }
 }
 
@@ -71,6 +83,7 @@ function evaluateDynamicRegime(
   name: string,
   market: 'US' | 'BIST',
   closes: number[],
+  highs: number[] = [],
   fallbackClose: number = 0,
   fallbackStatus: 'Bullish' | 'Neutral' | 'Bearish' = 'Neutral',
   fallbackTrend: 'up' | 'down' | 'flat' = 'flat'
@@ -91,6 +104,7 @@ function evaluateDynamicRegime(
       return5d: 0,
       high20: fallbackClose,
       low20: fallbackClose,
+      high52w: fallbackClose,
       drawdownFromPeakPct: 0,
       status: fallbackStatus,
       trend: fallbackTrend,
@@ -120,7 +134,11 @@ function evaluateDynamicRegime(
   const slice20 = closes.slice(-20);
   const high20 = Math.max(...slice20);
   const low20 = Math.min(...slice20);
-  const drawdownFromPeakPct = ((close - high20) / high20) * 100;
+  const drawdown20dPct = ((close - high20) / high20) * 100;
+
+  const peakSeries = highs.length === closes.length ? highs : closes;
+  const high52w = Math.max(...peakSeries);
+  const drawdownFromPeakPct = ((close - high52w) / high52w) * 100;
 
   const idx5d = Math.max(0, closes.length - 6);
   const close5d = closes[idx5d];
@@ -128,6 +146,10 @@ function evaluateDynamicRegime(
 
   const ema20 = computeEMA(closes, 20);
   const ema50 = computeEMA(closes, Math.min(50, closes.length));
+  const ema200 = computeEMA(closes, Math.min(200, closes.length));
+  const aboveEma200 = close >= ema200;
+  const ema200NoteTr = aboveEma200 ? '200 günlük EMA üzerinde' : '200 günlük EMA altında';
+  const ema200NoteEn = aboveEma200 ? 'Above 200-day EMA' : 'Below 200-day EMA';
 
   let status: 'Bullish' | 'Neutral' | 'Bearish' = 'Neutral';
   let trend: 'up' | 'down' | 'flat' = 'flat';
@@ -140,8 +162,8 @@ function evaluateDynamicRegime(
   let tiltEn = 'Support Reversals, Range-Trading & High-Yield Dividend Cashflow';
 
   // Quantitative Market Regime Classification:
-  // 1. Correction: Drawdown from 20-day high >= 2.2% or (5d return < -1.0% and price below 20 EMA)
-  if (drawdownFromPeakPct <= -2.2 || (return5d < -1.0 && close < ema20)) {
+  // 1. Correction: 52w drawdown >= 5.0%, or 20-day drawdown >= 2.2%, or (5d return < -1.0% and price below 20 EMA)
+  if (drawdownFromPeakPct <= -5.0 || drawdown20dPct <= -2.2 || (return5d < -1.0 && close < ema20)) {
     status = 'Bearish';
     trend = return5d < 0 ? 'down' : 'flat';
     isCorrection = true;
@@ -149,11 +171,11 @@ function evaluateDynamicRegime(
     cashPct = 60;
     tiltTr = 'Sermaye Koruma & Kaliteli Temettü Hisselerinde Kademeli Alım (DCA)';
     tiltEn = 'Defensive Cash Preservation & High-Quality Dividend DCA on Dips';
-    descTr = `Son 20 günlük zirveden %${Math.abs(drawdownFromPeakPct).toFixed(1)} düzeltme; 5 günlük getiri: %${return5d.toFixed(1)}`;
-    descEn = `Correction of ${Math.abs(drawdownFromPeakPct).toFixed(1)}% from 20-day peak; 5-day return: ${return5d.toFixed(1)}%`;
+    descTr = `52 haftalık zirveden %${Math.abs(drawdownFromPeakPct).toFixed(1)} düzeltme (${ema200NoteTr}); 5 günlük getiri: %${return5d.toFixed(1)}`;
+    descEn = `Down ${Math.abs(drawdownFromPeakPct).toFixed(1)}% from 52-week peak (${ema200NoteEn}); 5-day return: ${return5d.toFixed(1)}%`;
   }
   // 2. Bullish: Strong upward momentum, above 20 EMA and near peak
-  else if (close > ema20 && return5d >= 1.0 && drawdownFromPeakPct > -1.5) {
+  else if (close > ema20 && return5d >= 1.0 && drawdown20dPct > -1.5) {
     status = 'Bullish';
     trend = 'up';
     isCorrection = false;
@@ -187,6 +209,7 @@ function evaluateDynamicRegime(
     return5d: Number(return5d.toFixed(2)),
     high20: Number(high20.toFixed(2)),
     low20: Number(low20.toFixed(2)),
+    high52w: Number(high52w.toFixed(2)),
     drawdownFromPeakPct: Number(drawdownFromPeakPct.toFixed(2)),
     status,
     trend,
@@ -204,19 +227,20 @@ function evaluateDynamicRegime(
 export async function GET() {
   try {
     // Concurrently fetch SPY (US) and XU100.IS (BIST)
-    const [usCloses, bistCloses] = await Promise.all([
-      fetchTickerCloses('SPY'),
-      fetchTickerCloses('XU100.IS'),
+    const [usSeries, bistSeries] = await Promise.all([
+      fetchTickerSeries('SPY'),
+      fetchTickerSeries('XU100.IS'),
     ]);
 
-    const usFallback = usCloses.length > 0 ? usCloses[usCloses.length - 1] : 0;
-    const bistFallback = bistCloses.length > 0 ? bistCloses[bistCloses.length - 1] : 0;
+    const usFallback = usSeries.closes.length > 0 ? usSeries.closes[usSeries.closes.length - 1] : 0;
+    const bistFallback = bistSeries.closes.length > 0 ? bistSeries.closes[bistSeries.closes.length - 1] : 0;
 
     const usRegime = evaluateDynamicRegime(
       'SPY',
       'S&P 500 ETF (US Benchmark)',
       'US',
-      usCloses,
+      usSeries.closes,
+      usSeries.highs,
       usFallback,
       'Neutral',
       'flat'
@@ -226,7 +250,8 @@ export async function GET() {
       'XU100',
       'BIST 100 Endeksi',
       'BIST',
-      bistCloses,
+      bistSeries.closes,
+      bistSeries.highs,
       bistFallback,
       'Neutral',
       'flat'

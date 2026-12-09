@@ -73,13 +73,27 @@ export default function MarketCorrectionBanner({
           <div className="flex items-center gap-2">
             <span className="text-sm">⚠️</span>
             <span className="font-bold">
-              {isUsCorrection
-                ? (language === 'tr'
-                    ? 'ABD Borsası (S&P 500 / NASDAQ) Son 1 Haftadır Düzeltme Modunda'
-                    : 'US Markets (S&P 500 / NASDAQ) 1-Week Pullback Active')
-                : (language === 'tr'
-                    ? 'Piyasa Düzeltme Modunda'
-                    : 'Market in Correction Mode')}
+              {(() => {
+                const usDd = usRegime?.drawdownFromPeakPct;
+                const bistDd = bistRegime?.drawdownFromPeakPct;
+                if (isUsCorrection && isBistCorrection) {
+                  const usStr = typeof usDd === 'number' ? ` (${usDd.toFixed(1)}%)` : '';
+                  const bistStr = typeof bistDd === 'number' ? ` (${bistDd.toFixed(1)}%)` : '';
+                  return language === 'tr'
+                    ? `ABD${usStr} & BIST 100${bistStr} Düzeltme Modunda`
+                    : `US${usStr} & BIST 100${bistStr} in Correction`;
+                }
+                if (isUsCorrection) {
+                  const usStr = typeof usDd === 'number' ? ` (${usDd.toFixed(1)}%)` : '';
+                  return language === 'tr'
+                    ? `ABD Borsası (S&P 500 / NASDAQ) Düzeltme Modunda${usStr}`
+                    : `US Markets (S&P 500 / NASDAQ) in Correction${usStr}`;
+                }
+                const bistStr = typeof bistDd === 'number' ? ` (${bistDd.toFixed(1)}%)` : '';
+                return language === 'tr'
+                  ? `BIST 100 Düzeltme Modunda${bistStr}`
+                  : `BIST 100 in Correction${bistStr}`;
+              })()}
             </span>
           </div>
           <button
