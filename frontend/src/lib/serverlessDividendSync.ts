@@ -357,19 +357,25 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
       return summary;
     }
 
-    // 2. Fetch all confirmed net dividends where payment_date <= todayStr, amount > 0, and is_confirmed = true
-    // Only confirmed dividends with declared net payout are credited. Unannounced net DPS is NEVER credited.
+    // 2. Fetch due dividends (supports both payment_date <= today and Midas T+0 ex_date <= today,
+    // and reads net_amount when amount is 0)
     const { data: dividends, error: divErr } = await supabase
       .from('asset_dividends')
-      .select('id, asset_id, symbol, ex_date, payment_date, amount, currency, is_confirmed, source')
-      .lte('payment_date', todayStr)
-      .eq('is_confirmed', true)
-      .gt('amount', 0);
+      .select('id, asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, is_confirmed, source')
+      .lte('ex_date', todayStr);
 
     if (divErr || !dividends || dividends.length === 0) {
       if (divErr) summary.errors.push(`Dividends fetch error: ${divErr.message}`);
       return summary;
     }
+
+    // 2.1 Fetch user broker dividend credit timing preference ('ex_date' for Midas T+0 vs 'payment_date' T+2)
+    const { data: profileRows } = await supabase
+      .from('user_profiles')
+      .select('user_id, dividend_credit_timing');
+    const timingByUser = new Map<string, string>(
+      (profileRows || []).map((p: any) => [p.user_id, p.dividend_credit_timing || 'payment_date'])
+    );
 
     // 3. Fetch existing DIVIDEND transfers to guarantee idempotency
     const { data: existingTransfers, error: transErr } = await supabase
@@ -429,9 +435,31 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
       });
 
       for (const div of matchingDivs) {
+        const effectiveRate =
+          div.net_amount != null && Number(div.net_amount) > 0
+            ? Number(div.net_amount)
+            : Number(div.amount) || 0;
+        const src = String((div as any).source || '');
+        const isDeclaredNetInferredPayDate =
+          !div.is_confirmed &&
+          div.net_amount != null &&
+          Number(div.net_amount) > 0 &&
+          src.includes('PAY_DATE_INFERRED');
+
         // Strict Cash-Ledger Protection:
-        // Never credit unconfirmed dividends, zero-amount dividends, or gross-only unconfirmed placeholders
-        if (!div.is_confirmed || !div.amount || Number(div.amount) <= 0 || (div as any).source?.includes('GROSS_ONLY')) {
+        // Never credit unconfirmed placeholders, zero-amount dividends, or gross-only records
+        if (
+          (!div.is_confirmed && !isDeclaredNetInferredPayDate) ||
+          effectiveRate <= 0 ||
+          src.includes('GROSS_ONLY')
+        ) {
+          summary.skippedCount++;
+          continue;
+        }
+
+        const userTiming = timingByUser.get(userId) || 'payment_date';
+        const dueDate = userTiming === 'ex_date' ? div.ex_date : (div.payment_date || div.ex_date);
+        if (!dueDate || dueDate > todayStr) {
           summary.skippedCount++;
           continue;
         }
@@ -485,7 +513,7 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
           continue;
         }
 
-        const rate = Number(div.amount) || 0;
+        const rate = effectiveRate;
         const totalAmount = Number((entitledShares * rate).toFixed(2));
 
         if (totalAmount <= 0) {

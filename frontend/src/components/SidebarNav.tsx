@@ -17,9 +17,11 @@ import {
   Coins,
   LogOut,
   LogIn,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import BrokerProfileModal from './BrokerProfileModal';
 import { RegimeStatus } from './MarketRegimeBanner';
 import { TabId, CORE_HUBS } from '../config/navigation';
 import NavIcon from './NavIcon';
@@ -57,6 +59,7 @@ export default function SidebarNav({
 }: SidebarNavProps) {
   const { language, setLanguage } = useLanguage();
   const { user, signOut } = useAuth();
+  const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('marketpulse_sidebar_collapsed') === 'true';
@@ -317,19 +320,31 @@ export default function SidebarNav({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  data-testid="sidebar-signout-btn"
-                  onClick={() => {
-                    signOut();
-                    onCloseMobile();
-                  }}
-                  className="p-1.5 rounded-md text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
-                  title={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
-                  aria-label={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
-                >
-                  <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="sidebar-broker-btn"
+                    onClick={() => setIsBrokerModalOpen(true)}
+                    className="p-1.5 rounded-md text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 transition-colors cursor-pointer"
+                    title={language === 'tr' ? 'Aracı Kurum & Komisyon' : 'Broker & Commission'}
+                    aria-label={language === 'tr' ? 'Aracı Kurum & Komisyon' : 'Broker & Commission'}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sidebar-signout-btn"
+                    onClick={() => {
+                      signOut();
+                      onCloseMobile();
+                    }}
+                    className="p-1.5 rounded-md text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    title={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
+                    aria-label={language === 'tr' ? 'Çıkış Yap' : 'Sign Out'}
+                  >
+                    <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
+                </div>
               </div>
             ) : (
               <button
@@ -428,6 +443,7 @@ export default function SidebarNav({
           )}
         </div>
       </aside>
+      <BrokerProfileModal isOpen={isBrokerModalOpen} onClose={() => setIsBrokerModalOpen(false)} />
     </>
   );
 }
