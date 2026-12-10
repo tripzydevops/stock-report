@@ -673,13 +673,16 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         };
         setMessages((prev) => [...prev, assistantMessage]);
         if (signedInUserId && currentThreadId) {
-          await persistMessage(
+          const savedId = await persistMessage(
             currentThreadId,
             'assistant',
             replyText,
             assistantMessage.toolsExecuted,
             assistantMessage.sources
           );
+          if (savedId) {
+            setMessages((prev) => prev.map((m) => (m.id === assistantMessage.id ? { ...m, id: savedId } : m)));
+          }
         }
       }
     } catch (err: unknown) {

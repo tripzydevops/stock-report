@@ -132,9 +132,11 @@ export function useAiChatThreads(userId: string | null) {
   const deleteMessage = useCallback(
     async (messageId: string) => {
       if (!userId || !messageId) return;
-      // Only delete persisted UUID rows
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId)) return;
-      await supabase.from('ai_chat_messages').delete().eq('id', messageId);
+      const { error } = await supabase.from('ai_chat_messages').delete().eq('id', messageId);
+      if (error) {
+        console.warn('Failed to delete previous AI message:', error.message);
+      }
     },
     [userId]
   );
