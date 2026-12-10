@@ -326,18 +326,29 @@ export default function AiAssistantView() {
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         console.error('Regenerate failed:', err);
-        if (replacedInUi && !accumulatedText.trim()) {
-          // Restore previous reply if stream failed before emitting text
-          setMessages([...historyWithoutLastReply, previousReply]);
-        }
+      }
+      if (replacedInUi && !accumulatedText.trim()) {
+        // Restore previous reply if aborted or failed before any token arrived
+        setMessages([...historyWithoutLastReply, previousReply]);
       }
     } finally {
       abortControllerRef.current = null;
       setIsLoading(false);
-      // Delete old persisted reply and save new (full or partial on Stop) reply in Supabase
+      // Save new reply FIRST, then delete old reply only if save succeeded
       if (signedInUserId && activeThreadId && accumulatedText.trim()) {
-        await deleteMessage(previousReply.id);
-        await persistMessage(activeThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
+        const savedId = await persistMessage(
+          activeThreadId,
+          'assistant',
+          accumulatedText,
+          capturedTools,
+          capturedSources
+        );
+        if (savedId) {
+          setMessages((prev) =>
+            prev.map((m, idx) => (idx === prev.length - 1 && m.role === 'assistant' ? { ...m, id: savedId } : m))
+          );
+          await deleteMessage(previousReply.id);
+        }
       }
     }
   };
@@ -633,7 +644,16 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         } finally {
           abortControllerRef.current = null;
           if (signedInUserId && currentThreadId && accumulatedText.trim()) {
-            await persistMessage(currentThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
+            const savedId = await persistMessage(
+              currentThreadId,
+              'assistant',
+              accumulatedText,
+              capturedTools,
+              capturedSources
+            );
+            if (savedId) {
+              setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, id: savedId } : m)));
+            }
           }
         }
       } else {

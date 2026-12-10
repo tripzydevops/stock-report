@@ -146,21 +146,27 @@ export function useAiChatThreads(userId: string | null) {
       content: string,
       toolsExecuted: string[] = [],
       sources: PersistedChatMessage['sources'] = []
-    ) => {
-      if (!userId || !threadId || !content.trim()) return;
+    ): Promise<string | null> => {
+      if (!userId || !threadId || !content.trim()) return null;
       const now = new Date().toISOString();
-      await supabase.from('ai_chat_messages').insert({
-        thread_id: threadId,
-        user_id: userId,
-        role,
-        content,
-        tools_executed: toolsExecuted,
-        sources,
-      });
+      const { data, error } = await supabase
+        .from('ai_chat_messages')
+        .insert({
+          thread_id: threadId,
+          user_id: userId,
+          role,
+          content,
+          tools_executed: toolsExecuted,
+          sources,
+        })
+        .select('id')
+        .single();
+      if (error || !data?.id) return null;
       await supabase
         .from('ai_chat_threads')
         .update({ updated_at: now })
         .eq('id', threadId);
+      return String(data.id);
     },
     [userId]
   );
