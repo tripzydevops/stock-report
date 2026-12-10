@@ -129,6 +129,16 @@ export function useAiChatThreads(userId: string | null) {
     [userId, activeThreadId]
   );
 
+  const deleteMessage = useCallback(
+    async (messageId: string) => {
+      if (!userId || !messageId) return;
+      // Only delete persisted UUID rows
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId)) return;
+      await supabase.from('ai_chat_messages').delete().eq('id', messageId);
+    },
+    [userId]
+  );
+
   const persistMessage = useCallback(
     async (
       threadId: string,
@@ -203,6 +213,7 @@ export function useAiChatThreads(userId: string | null) {
     createThread,
     renameThread,
     deleteThread,
+    deleteMessage,
     persistMessage,
     importLegacyLocalStorageOnce,
   };

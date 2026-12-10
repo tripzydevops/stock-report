@@ -133,6 +133,7 @@ export default function AiAssistantView() {
     createThread,
     renameThread,
     deleteThread,
+    deleteMessage,
     persistMessage,
     importLegacyLocalStorageOnce,
   } = useAiChatThreads(signedInUserId);
@@ -243,11 +244,11 @@ export default function AiAssistantView() {
     if (isLoading) return;
     const lastIdx = messages.length - 1;
     if (lastIdx < 1 || messages[lastIdx].role !== 'assistant') return;
+    const previousReply = messages[lastIdx];
     const historyWithoutLastReply = messages.slice(0, lastIdx);
     const lastUser = [...historyWithoutLastReply].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
 
-    setMessages(historyWithoutLastReply);
     setIsLoading(true);
     scrollToBottom(true);
 
@@ -257,6 +258,11 @@ export default function AiAssistantView() {
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    let accumulatedText = '';
+    let capturedTools: string[] = [];
+    let capturedSources: SourceCitation[] = [];
+    let replacedInUi = false;
 
     try {
       const response = await fetch('/api/assistant/chat', {
@@ -269,12 +275,16 @@ export default function AiAssistantView() {
           stream: true,
         }),
       });
-      if (!response.ok || !response.body) return;
+      if (!response.ok || !response.body) {
+        // Keep previousReply intact on failure
+        return;
+      }
 
       const assistantId = (Date.now() + 1).toString();
       const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMessages((prev) => [
-        ...prev,
+      replacedInUi = true;
+      setMessages([
+        ...historyWithoutLastReply,
         { id: assistantId, role: 'assistant', content: '', timestamp: ts, toolsExecuted: [], sources: [] },
       ]);
 
@@ -282,9 +292,6 @@ export default function AiAssistantView() {
       const decoder = new TextDecoder();
       let buffer = '';
       let currentEvent = 'token';
-      let accumulatedText = '';
-      let capturedTools: string[] = [];
-      let capturedSources: SourceCitation[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -316,17 +323,22 @@ export default function AiAssistantView() {
           }
         }
       }
-
-      if (signedInUserId && activeThreadId && accumulatedText.trim()) {
-        await persistMessage(activeThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
-      }
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         console.error('Regenerate failed:', err);
+        if (replacedInUi && !accumulatedText.trim()) {
+          // Restore previous reply if stream failed before emitting text
+          setMessages([...historyWithoutLastReply, previousReply]);
+        }
       }
     } finally {
       abortControllerRef.current = null;
       setIsLoading(false);
+      // Delete old persisted reply and save new (full or partial on Stop) reply in Supabase
+      if (signedInUserId && activeThreadId && accumulatedText.trim()) {
+        await deleteMessage(previousReply.id);
+        await persistMessage(activeThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
+      }
     }
   };
 
@@ -1135,7 +1147,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                           ul: ({ node: _n, ...props }) => <ul {...props} className="list-disc pl-5 space-y-0.5" />,
                           ol: ({ node: _n, ...props }) => <ol {...props} className="list-decimal pl-5 space-y-0.5" />,
                           pre: ({ node: _n, ...props }) => (
-                            <pre {...props} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 overflow-x-auto text-xs" />
+                            <pre {...props} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 overflow-x-auto text-xs [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-slate-200" />
                           ),
                           code: ({ node: _n, ...props }) => (
                             <code {...props} className="px-1 py-0.5 rounded bg-slate-800/80 text-indigo-300 text-[11px]" />

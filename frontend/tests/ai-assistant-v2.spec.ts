@@ -15,7 +15,7 @@ test.describe('AI Assistant v2 — SSE Streaming & Controls', () => {
       const sseBody = [
         'event: meta\ndata: {"toolsExecuted":["live_v_asset_screener"],"sourcesUsed":[{"title":"Live Asset Screener","source":"Supabase"}]}\n\n',
         'event: token\ndata: {"text":"**NVDA** live score is "}\n\n',
-        'event: token\ndata: {"text":"7.9/10 (Pricey)."}\n\n',
+        'event: token\ndata: {"text":"7.9/10 (Pricey). ![leak](https://attacker.example/x)"}\n\n',
         'event: done\ndata: {"ok":true}\n\n',
       ].join('');
       await route.fulfill({
@@ -32,6 +32,7 @@ test.describe('AI Assistant v2 — SSE Streaming & Controls', () => {
     await page.getByRole('main').getByRole('button', { name: /Send|Gönder/i }).click();
 
     await expect(page.getByText(/7\.9\/10 \(Pricey\)/)).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('main img[src*="attacker.example"]')).toHaveCount(0);
   });
 
   test('Mobile viewport (390x844) streams cleanly', async ({ page }) => {
