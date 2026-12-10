@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useAiChatThreads } from '../hooks/useAiChatThreads';
 
 interface SourceCitation {
   title: string;
@@ -119,6 +120,53 @@ export default function AiAssistantView() {
     }
   }, [inputQuery, draftKey, isHydrated]);
   const [isLoading, setIsLoading] = useState(false);
+  const [showThreadsBar, setShowThreadsBar] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const signedInUserId = session?.user?.id || null;
+  const {
+    threads,
+    activeThreadId,
+    setActiveThreadId,
+    loadThreadMessages,
+    createThread,
+    renameThread,
+    deleteThread,
+    persistMessage,
+    importLegacyLocalStorageOnce,
+  } = useAiChatThreads(signedInUserId);
+
+  // One-time idempotent import of legacy localStorage messages on login
+  useEffect(() => {
+    if (!signedInUserId || !isHydrated) return;
+    const nonWelcome = messages.filter((m) => m.id !== 'welcome');
+    if (nonWelcome.length > 0) {
+      importLegacyLocalStorageOnce(nonWelcome);
+    }
+  }, [signedInUserId, isHydrated]);
+
+  // Load messages whenever active Supabase thread changes
+  useEffect(() => {
+    if (!signedInUserId || !activeThreadId) return;
+    let cancelled = false;
+    loadThreadMessages(activeThreadId).then((loaded) => {
+      if (cancelled) return;
+      if (loaded.length > 0) {
+        setMessages(loaded);
+      } else {
+        setMessages([defaultWelcomeMessage]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedInUserId, activeThreadId, loadThreadMessages, defaultWelcomeMessage]);
+
+  const handleStopStreaming = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
   const [aiQuota, setAiQuota] = useState<{
     used: number;
     limit: number;
@@ -333,31 +381,28 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         chatHeaders.Authorization = `Bearer ${session.access_token}`;
       }
 
-      // Retry up to 2 times to handle transient mobile carrier network handovers (WiFi to 4G/LTE)
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          response = await fetch('/api/assistant/chat', {
-            method: 'POST',
-            headers: chatHeaders,
-            body: JSON.stringify({
-              messages: [...messages, userMessage].map((m) => ({
-                role: m.role,
-                content: m.content,
-              })),
-              language,
-              apiKey: typeof window !== 'undefined' ? localStorage.getItem('gemini_api_key') || '' : '',
-            }),
-          });
-          if (response && (response.ok || (response.status >= 400 && response.status < 500) || response.status === 503)) {
-            break;
-          }
-        } catch (fetchErr: any) {
-          lastError = fetchErr;
-          if (attempt === 0) {
-            // Wait 800ms for carrier socket handover and retry once
-            await new Promise((resolve) => setTimeout(resolve, 800));
-          }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      try {
+        response = await fetch('/api/assistant/chat', {
+          method: 'POST',
+          headers: chatHeaders,
+          signal: controller.signal,
+          body: JSON.stringify({
+            messages: [...messages, userMessage].map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+            language,
+            stream: true,
+          }),
+        });
+      } catch (fetchErr: any) {
+        if (fetchErr?.name === 'AbortError') {
+          return;
         }
+        lastError = fetchErr;
       }
 
       if (!response || !response.ok) {
@@ -388,21 +433,106 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         throw lastError || new Error(serverErrorMsg || `API returned ${response?.status || 'network error'}`);
       }
 
-      const data = await response.json();
-      if (data?.aiUsage) {
-        setAiQuota((prev) => ({ ...prev, ...data.aiUsage }));
-        setQuotaAlert(null);
+      // Ensure Supabase thread exists & persist user message before calling the model
+      let currentThreadId = activeThreadId;
+      if (signedInUserId) {
+        if (!currentThreadId) {
+          const created = await createThread(userMessage.content);
+          currentThreadId = created?.id || null;
+        }
+        if (currentThreadId) {
+          await persistMessage(currentThreadId, 'user', userMessage.content);
+        }
       }
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.reply || (isEn ? 'Analysis complete.' : 'Analiz tamamlandı.'),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        toolsExecuted: data.tools_executed || [],
-        sources: data.sources_used || [],
-      };
 
-      setMessages((prev) => [...prev, assistantMessage]);
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('text/event-stream') && response.body) {
+        const assistantId = (Date.now() + 1).toString();
+        const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: '', timestamp: ts, toolsExecuted: [], sources: [] },
+        ]);
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = 'token';
+        let accumulatedText = '';
+        let capturedTools: string[] = [];
+        let capturedSources: SourceCitation[] = [];
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (line.startsWith('event:')) {
+                currentEvent = line.slice(6).trim();
+              } else if (line.startsWith('data:')) {
+                const payloadStr = line.slice(5).trim();
+                if (!payloadStr) continue;
+                try {
+                  const parsed = JSON.parse(payloadStr);
+                  if (currentEvent === 'meta') {
+                    capturedTools = parsed.toolsExecuted || [];
+                    capturedSources = parsed.sourcesUsed || [];
+                    setMessages((prev) =>
+                      prev.map((m) =>
+                        m.id === assistantId
+                          ? { ...m, toolsExecuted: capturedTools, sources: capturedSources }
+                          : m
+                      )
+                    );
+                  } else if (currentEvent === 'token' && parsed.text) {
+                    accumulatedText += parsed.text;
+                    setMessages((prev) =>
+                      prev.map((m) => (m.id === assistantId ? { ...m, content: accumulatedText } : m))
+                    );
+                  }
+                } catch {}
+              }
+            }
+          }
+        } catch (streamErr: any) {
+          if (streamErr?.name !== 'AbortError') throw streamErr;
+        } finally {
+          abortControllerRef.current = null;
+          if (signedInUserId && currentThreadId && accumulatedText.trim()) {
+            await persistMessage(currentThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
+          }
+        }
+      } else {
+        const data = await response.json();
+        if (data?.aiUsage) {
+          setAiQuota((prev) => ({ ...prev, ...data.aiUsage }));
+          setQuotaAlert(null);
+        }
+        const replyText = data.content || data.reply || (isEn ? 'Analysis complete.' : 'Analiz tamamlandı.');
+        const assistantMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: replyText,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          toolsExecuted: data.toolsExecuted || data.tools_executed || [],
+          sources: data.sourcesUsed || data.sources_used || [],
+        };
+        setMessages((prev) => [...prev, assistantMessage]);
+        if (signedInUserId && currentThreadId) {
+          await persistMessage(
+            currentThreadId,
+            'assistant',
+            replyText,
+            assistantMessage.toolsExecuted,
+            assistantMessage.sources
+          );
+        }
+      }
     } catch (err: unknown) {
       console.error('Failed to get response from AI Assistant:', err);
       const errorMessage: Message = {
@@ -640,6 +770,16 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
       {/* Top Banner / System Status */}
       <div className="flex items-center justify-between p-2.5 sm:p-4 mb-2 rounded-2xl bg-gradient-to-r from-blue-900/30 via-purple-900/20 to-gray-900/40 border border-gray-200 dark:border-gray-800 shadow-sm backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          {signedInUserId && (
+            <button
+              type="button"
+              onClick={() => setShowThreadsBar((v) => !v)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 shrink-0"
+              title={isEn ? 'Toggle chat threads' : 'Sohbet geçmişi'}
+            >
+              💬 {threads.length}
+            </button>
+          )}
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center text-lg sm:text-xl shadow-md shadow-blue-500/20 shrink-0">
             🤖
           </div>
@@ -696,6 +836,71 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
           <span>{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
         </button>
       </div>
+
+      {signedInUserId && showThreadsBar && (
+        <div className="mb-2 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const t = await createThread(isEn ? 'New Chat' : 'Yeni Sohbet');
+              if (t) {
+                setMessages([defaultWelcomeMessage]);
+                setShowThreadsBar(false);
+              }
+            }}
+            className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+          >
+            + {isEn ? 'New Chat' : 'Yeni Sohbet'}
+          </button>
+          {threads.map((t) => (
+            <div
+              key={t.id}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border ${
+                t.id === activeThreadId
+                  ? 'bg-indigo-500/20 border-indigo-500/50 text-white font-semibold'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveThreadId(t.id);
+                  setShowThreadsBar(false);
+                }}
+                onDoubleClick={() => {
+                  const next = window.prompt(isEn ? 'Rename chat:' : 'Sohbeti yeniden adlandır:', t.title);
+                  if (next) renameThread(t.id, next);
+                }}
+                className="truncate max-w-[160px]"
+                title={isEn ? 'Click to switch · Double-click to rename' : 'Geçiş yap · Yeniden adlandırmak için çift tıkla'}
+              >
+                {t.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = window.prompt(isEn ? 'Rename chat:' : 'Sohbeti yeniden adlandır:', t.title);
+                  if (next) renameThread(t.id, next);
+                }}
+                className="text-slate-500 hover:text-indigo-400 text-[11px]"
+                title={isEn ? 'Rename thread' : 'Yeniden adlandır'}
+                aria-label={`Rename ${t.title}`}
+              >
+                ✎
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteThread(t.id)}
+                className="text-slate-500 hover:text-rose-400"
+                title={isEn ? 'Delete thread' : 'Sohbeti sil'}
+                aria-label={`Delete ${t.title}`}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {quotaAlert && (
         <div
@@ -869,14 +1074,24 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             className="flex-1 max-h-32 min-h-[40px] py-2 px-2.5 sm:px-3 rounded-xl resize-none text-xs sm:text-sm bg-transparent text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
           />
 
-          <button
-            type="submit"
-            disabled={!inputQuery.trim() || isLoading}
-            className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            <span>{isEn ? 'Send' : 'Gönder'}</span>
-            <span>🚀</span>
-          </button>
+          {isLoading ? (
+            <button
+              type="button"
+              onClick={handleStopStreaming}
+              className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <span>{isEn ? 'Stop' : 'Durdur'}</span>
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!inputQuery.trim()}
+              className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <span>{isEn ? 'Send' : 'Gönder'}</span>
+              <span>🚀</span>
+            </button>
+          )}
         </form>
       </div>
     </div>
