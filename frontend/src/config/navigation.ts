@@ -1,5 +1,6 @@
 export type TabId = 
   | 'signals' 
+  | 'screener'
   | 'orb' 
   | 'watchlist' 
   | 'portfolio' 
@@ -66,6 +67,7 @@ export const CORE_HUBS: NavHub[] = [
     descriptionEn: 'Live BIST & US swing setups, 15m opening range breakouts, and custom watchlist radars.',
     subTabs: [
       { id: 'signals', labelTr: 'Sinyaller', labelEn: 'Setups', icon: '🎯', iconName: 'crosshair' },
+      { id: 'screener', labelTr: 'Tarayıcı & Karşılaştır', labelEn: 'Screener & Compare', icon: '🔍', iconName: 'git-compare' },
       { id: 'orb', labelTr: '15m Açılış (ORB)', labelEn: '15m ORB', icon: '🔔', iconName: 'activity' },
       { id: 'watchlist', labelTr: 'Takip & Radar', labelEn: 'Watchlist', icon: '⭐', iconName: 'bookmark' },
     ],

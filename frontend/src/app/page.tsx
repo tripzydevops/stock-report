@@ -108,9 +108,11 @@ import {
   enqueueOfflineMutationItem,
   generateClientOrderId,
 } from '../lib/portfolioMutationStorage';
+import ScreenerView from '../components/ScreenerView';
 
 const TAB_TITLES: Record<TabId, { icon: string; iconName: NavIconName; tr: string; en: string }> = {
   signals: { icon: '🎯', iconName: 'crosshair', tr: 'Sinyaller', en: 'Signals' },
+  screener: { icon: '🔍', iconName: 'git-compare', tr: 'Tarayıcı & Karşılaştır', en: 'Screener & Compare' },
   assistant: { icon: '🤖', iconName: 'sparkles', tr: 'AI Asistan', en: 'AI Copilot' },
   watchlist: { icon: '⭐', iconName: 'bookmark', tr: 'Takip Listem & Radar', en: 'Watchlist & Favorites' },
   catalysts: { icon: '⚡', iconName: 'zap', tr: 'KAP', en: 'KAP' },
@@ -1113,7 +1115,7 @@ const INITIAL_SCANNED_SIGNALS: ScannedTradeSignal[] = [
   }
 ];
 
-const VALID_TABS: TabId[] = ['signals', 'assistant', 'watchlist', 'portfolio', 'dividend', 'forecast', 'scorecard', 'orb', 'catalysts', 'quant', 'help'];
+const VALID_TABS: TabId[] = ['signals', 'screener', 'assistant', 'watchlist', 'portfolio', 'dividend', 'forecast', 'scorecard', 'orb', 'catalysts', 'quant', 'help'];
 
 const GUEST_CUSTOMIZED_KEY = 'marketpulse_guest_customized';
 const GUEST_PORTFOLIO_KEY = 'marketpulse_guest_portfolio';
@@ -5530,11 +5532,14 @@ export default function Home() {
           <QuantHubView dateFilter={dateFilter} portfolioValueTRY={totalPortfolioValueTRY} />
         )}
 
+        {/* TAB: SCREENER & COMPARE */}
+        {activeTab === 'screener' && <ScreenerView onSelectTicker={handleSelectTicker} />}
+
         {/* TAB: WATCHLIST & RADAR (FAVORİLER) */}
         {activeTab === 'watchlist' && (
           <WatchlistView
             onSelectTicker={handleSelectTicker}
-            onOpenScreener={() => setActiveTab('signals')}
+            onOpenScreener={() => setActiveTab('screener')}
             onAddToPortfolio={(asset) => {
               const isUsd = asset.currency === 'USD' || asset.market === 'US';
               setHoldingPrefill({

@@ -24,6 +24,59 @@ def _safe_float(val: Any) -> Optional[float]:
         return None
 
 
+def normalize_debt_to_equity(raw_val: Any) -> Optional[float]:
+    """Normalize yfinance debtToEquity (percentage-style, e.g. 35.0) into a ratio (0.35)."""
+    val = _safe_float(raw_val)
+    if val is None or val < 0:
+        return None
+    return round(val / 100.0, 4)
+
+
+def normalize_fraction_to_pct(raw_val: Any) -> Optional[float]:
+    """Convert a yfinance decimal fraction (e.g. 0.446) into a percentage (44.6)."""
+    val = _safe_float(raw_val)
+    if val is None:
+        return None
+    return round(val * 100.0, 2)
+
+
+def normalize_expense_ratio(info: Dict[str, Any]) -> Optional[float]:
+    """
+    Return ETF expense ratio as a percentage (e.g. 0.20 for 0.20%, 0.03 for 0.03%).
+    Handles yfinance's netExpenseRatio (already in %) and annualReportExpenseRatio (fraction).
+    """
+    net = _safe_float(info.get('netExpenseRatio'))
+    if net is not None and net >= 0:
+        return round(net * 100.0, 4) if net < 0.01 else round(net, 4)
+
+    annual = _safe_float(info.get('annualReportExpenseRatio'))
+    if annual is not None and annual >= 0:
+        return round(annual * 100.0, 4) if annual < 0.05 else round(annual, 4)
+
+    return None
+
+
+def normalize_dividend_yield(info: Dict[str, Any]) -> Optional[float]:
+    """
+    Return dividend/distribution yield as a percentage (e.g. 0.72 for 0.72%, 3.48 for 3.48%).
+    Prefers trailingAnnualDividendYield (consistently a decimal fraction in yfinance),
+    falling back to dividendYield / yield.
+    """
+    trailing = _safe_float(info.get('trailingAnnualDividendYield'))
+    if trailing is not None and trailing >= 0:
+        return round(trailing * 100.0, 2)
+
+    raw_yield = _safe_float(info.get('dividendYield'))
+    if raw_yield is not None and raw_yield >= 0:
+        return round(raw_yield, 2)
+
+    etf_yield = _safe_float(info.get('yield'))
+    if etf_yield is not None and etf_yield >= 0:
+        return round(etf_yield * 100.0, 2) if etf_yield < 0.25 else round(etf_yield, 2)
+
+    return None
+
+
 def _calc_cagr(start_val: Optional[float], end_val: Optional[float], years: float = 4.0) -> Optional[float]:
     if start_val and end_val and start_val > 0 and end_val > 0 and years > 0:
         try:
@@ -296,11 +349,11 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'priceToBook': _safe_float(info.get('priceToBook')),
     }
 
-    # 4. Key Trading Stats
+    # 4. Key Trading Stats & Screener Fundamentals (normalized units)
     key_data = {
         'marketCap': _safe_float(info.get('marketCap')),
         'beta5y': _safe_float(info.get('beta')),
-        'dividendYield': _safe_float(info.get('dividendYield')),
+        'dividendYield': normalize_dividend_yield(info),
         'shortInterestPct': _safe_float(info.get('shortPercentOfFloat')),
         'sharesOutstanding': _safe_float(info.get('sharesOutstanding')),
         'volume': _safe_float(info.get('volume') or info.get('regularMarketVolume')),
@@ -309,6 +362,13 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'low52w': _safe_float(info.get('fiftyTwoWeekLow')),
         'trailingPE': _safe_float(info.get('trailingPE')),
         'forwardPE': _safe_float(info.get('forwardPE')),
+        'operatingMarginPct': normalize_fraction_to_pct(info.get('operatingMargins')),
+        'roePct': normalize_fraction_to_pct(info.get('returnOnEquity')),
+        'debtToEquityRatio': normalize_debt_to_equity(info.get('debtToEquity')),
+        'revenueGrowthPct': normalize_fraction_to_pct(info.get('revenueGrowth')),
+        'earningsGrowthPct': normalize_fraction_to_pct(info.get('earningsGrowth')),
+        'expenseRatioPct': normalize_expense_ratio(info),
+        'aum': _safe_float(info.get('totalAssets')),
     }
 
     # 5. Price Targets & Consensus
