@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useAiChatThreads } from '../hooks/useAiChatThreads';
@@ -205,14 +207,45 @@ export default function AiAssistantView() {
     };
   }, [session?.access_token]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = (force = false) => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    if (force || nearBottom) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
     scrollToBottom();
   }, [messages, isLoading]);
+
+  // Auto-grow textarea height smoothly up to 144px
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight, 144)}px`;
+  }, [inputQuery]);
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      setTimeout(() => setCopiedMsgId((prev) => (prev === id ? null : prev)), 1500);
+    } catch {}
+  };
+
+  const handleRegenerateLast = () => {
+    if (isLoading) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    if (lastUser) {
+      handleQuickChipClick(lastUser.content);
+    }
+  };
 
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -930,15 +963,19 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         </div>
       )}
 
-      {/* Quick Action Chips for Multi-Agent & Live Ingestion */}
+      {/* Dynamic Quick Action Chips */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 shrink-0 mb-1">
-        {[
-          { label: '🧠 Multi-Agent: FROTO', query: 'Multi-Agent analiz FROTO' },
-          { label: '🧠 Multi-Agent: TURSG', query: 'Multi-Agent analiz TURSG' },
-          { label: '🧠 Multi-Agent: THYAO', query: 'Multi-Agent analiz THYAO' },
-          { label: '⚡ Sabah ORB Seansı', query: isEn ? 'is there any reason for the morning session to be this positive or negative' : 'bu sabah ki açılışın neye bağlı olduğunu anlat' },
-          { label: '📅 Ocak Temettüleri', query: isEn ? 'which stocks pay dividends on january' : 'ocak ayında temettü dağıtan hisseler hangileri' },
-        ].map((chip, idx) => (
+        {(() => {
+          const monthEn = new Date().toLocaleString('en-US', { month: 'long' });
+          const monthTr = new Date().toLocaleString('tr-TR', { month: 'long' });
+          return [
+            { label: isEn ? '📊 Analyze My Portfolio' : '📊 Portföyümü Analiz Et', query: isEn ? 'Analyze my open positions and recent closed trades' : 'Açık pozisyonlarımı ve son kapanan işlemlerimi analiz et' },
+            { label: isEn ? '🎯 Market Regime' : '🎯 Piyasa Rejimi', query: isEn ? 'What is the current US and BIST market regime?' : 'Güncel ABD ve BIST piyasa rejimi nedir?' },
+            { label: `📅 ${isEn ? `${monthEn} Dividends` : `${monthTr} Temettüleri`}`, query: isEn ? `Which stocks have upcoming dividends in ${monthEn}?` : `${monthTr} ayında temettü dağıtan hisseler hangileri?` },
+            { label: '🧠 Multi-Agent: THYAO', query: 'Multi-Agent analiz THYAO' },
+            { label: '⚡ Screener: NVDA & MSFT', query: isEn ? 'Compare NVDA and MSFT screener scores and valuations' : 'NVDA ve MSFT tarayıcı skorlarını ve değerlemelerini karşılaştır' },
+          ];
+        })().map((chip, idx) => (
           <button
             key={idx}
             type="button"
@@ -951,8 +988,8 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
       </div>
 
       {/* Main Chat Thread */}
-      <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-3 space-y-4 no-scrollbar">
-        {messages.map((msg) => {
+      <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto px-1 sm:px-2 py-3 space-y-4">
+        {messages.map((msg, msgIdx) => {
           const isUser = msg.role === 'user';
           return (
             <div
@@ -997,7 +1034,11 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                   {isUser ? (
                     <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                   ) : (
-                    <div>{renderFormattedMarkdown(msg.content)}</div>
+                    <div className="prose prose-sm dark:prose-invert max-w-none prose-table:text-xs prose-th:px-2 prose-th:py-1 prose-td:px-2 prose-td:py-1 prose-pre:bg-slate-950 prose-pre:border prose-pre:border-slate-800 prose-a:text-blue-400">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
                   )}
                 </div>
 
@@ -1030,9 +1071,31 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                   </div>
                 )}
 
-                {/* Timestamp */}
-                <div className={`text-[10px] mt-1.5 text-right ${isUser ? 'text-blue-100' : 'text-gray-400'}`}>
-                  {msg.timestamp}
+                {/* Timestamp & Message Actions */}
+                <div className={`flex items-center justify-between gap-2 text-[10px] mt-1.5 ${isUser ? 'text-blue-100 justify-end' : 'text-gray-400'}`}>
+                  {!isUser && msg.id !== 'welcome' && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(msg.id, msg.content)}
+                        className="hover:text-white transition-colors"
+                        title={isEn ? 'Copy response' : 'Yanıtı kopyala'}
+                      >
+                        {copiedMsgId === msg.id ? '✓ Copied' : '📋 Copy'}
+                      </button>
+                      {msgIdx === messages.length - 1 && !isLoading && (
+                        <button
+                          type="button"
+                          onClick={handleRegenerateLast}
+                          className="hover:text-white transition-colors"
+                          title={isEn ? 'Regenerate response' : 'Yeniden oluştur'}
+                        >
+                          ↻ {isEn ? 'Regenerate' : 'Yenile'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <span>{msg.timestamp}</span>
                 </div>
               </div>
             </div>
