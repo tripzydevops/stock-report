@@ -96,19 +96,25 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
         asset = r.get("assets") or {}
         add_sym(asset.get("symbol", ""))
 
-    # 4. Remaining active BIST & US equities
+    # 4. Remaining active BIST & US equities (page through full universe so later rows aren't cut off)
     if len(ordered) < limit:
-        assets_res = (
-            client.table("assets")
-            .select("symbol")
-            .eq("is_active", True)
-            .in_("market", ["BIST", "US"])
-            .limit(limit * 4)
-            .execute()
-        )
-        for r in assets_res.data or []:
-            add_sym(r.get("symbol", ""))
-            if len(ordered) >= limit:
+        page_size = 1000
+        for offset in range(0, 10000, page_size):
+            assets_res = (
+                client.table("assets")
+                .select("symbol")
+                .eq("is_active", True)
+                .in_("market", ["BIST", "US"])
+                .order("id")
+                .range(offset, offset + page_size - 1)
+                .execute()
+            )
+            batch = assets_res.data or []
+            for r in batch:
+                add_sym(r.get("symbol", ""))
+                if len(ordered) >= limit:
+                    break
+            if len(ordered) >= limit or len(batch) < page_size:
                 break
 
     return ordered[:limit]
