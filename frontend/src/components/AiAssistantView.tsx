@@ -1224,16 +1224,18 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                       >
                         {copiedMsgId === msg.id ? (isEn ? '✓ Copied' : '✓ Kopyalandı') : (isEn ? '📋 Copy' : '📋 Kopyala')}
                       </button>
-                      {msgIdx === messages.length - 1 && !isLoading && (
-                        <button
-                          type="button"
-                          onClick={handleRegenerateLast}
-                          className="hover:text-white transition-colors"
-                          title={isEn ? 'Regenerate response' : 'Yeniden oluştur'}
-                        >
-                          ↻ {isEn ? 'Regenerate' : 'Yenile'}
-                        </button>
-                      )}
+                      {msgIdx === messages.length - 1 &&
+                        !isLoading &&
+                        !(msg.toolsExecuted || []).some((t) => t.toLowerCase().includes('multi_agent')) && (
+                          <button
+                            type="button"
+                            onClick={handleRegenerateLast}
+                            className="hover:text-white transition-colors"
+                            title={isEn ? 'Regenerate response' : 'Yeniden oluştur'}
+                          >
+                            ↻ {isEn ? 'Regenerate' : 'Yenile'}
+                          </button>
+                        )}
                     </div>
                   )}
                   <span>{msg.timestamp}</span>
