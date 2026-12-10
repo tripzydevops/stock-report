@@ -239,11 +239,94 @@ export default function AiAssistantView() {
     } catch {}
   };
 
-  const handleRegenerateLast = () => {
+  const handleRegenerateLast = async () => {
     if (isLoading) return;
-    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
-    if (lastUser) {
-      handleQuickChipClick(lastUser.content);
+    const lastIdx = messages.length - 1;
+    if (lastIdx < 1 || messages[lastIdx].role !== 'assistant') return;
+    const historyWithoutLastReply = messages.slice(0, lastIdx);
+    const lastUser = [...historyWithoutLastReply].reverse().find((m) => m.role === 'user');
+    if (!lastUser) return;
+
+    setMessages(historyWithoutLastReply);
+    setIsLoading(true);
+    scrollToBottom(true);
+
+    const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (session?.access_token) {
+      chatHeaders.Authorization = `Bearer ${session.access_token}`;
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const response = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: chatHeaders,
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: historyWithoutLastReply.map((m) => ({ role: m.role, content: m.content })),
+          language,
+          stream: true,
+        }),
+      });
+      if (!response.ok || !response.body) return;
+
+      const assistantId = (Date.now() + 1).toString();
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setMessages((prev) => [
+        ...prev,
+        { id: assistantId, role: 'assistant', content: '', timestamp: ts, toolsExecuted: [], sources: [] },
+      ]);
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let currentEvent = 'token';
+      let accumulatedText = '';
+      let capturedTools: string[] = [];
+      let capturedSources: SourceCitation[] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (line.startsWith('event:')) currentEvent = line.slice(6).trim();
+          else if (line.startsWith('data:')) {
+            try {
+              const parsed = JSON.parse(line.slice(5).trim());
+              if (currentEvent === 'meta') {
+                capturedTools = parsed.toolsExecuted || [];
+                capturedSources = parsed.sourcesUsed || [];
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId ? { ...m, toolsExecuted: capturedTools, sources: capturedSources } : m
+                  )
+                );
+              } else if (currentEvent === 'token' && parsed.text) {
+                accumulatedText += parsed.text;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === assistantId ? { ...m, content: accumulatedText } : m))
+                );
+              }
+            } catch {}
+          }
+        }
+      }
+
+      if (signedInUserId && activeThreadId && accumulatedText.trim()) {
+        await persistMessage(activeThreadId, 'assistant', accumulatedText, capturedTools, capturedSources);
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.error('Regenerate failed:', err);
+      }
+    } finally {
+      abortControllerRef.current = null;
+      setIsLoading(false);
     }
   };
 
@@ -273,6 +356,7 @@ export default function AiAssistantView() {
     setMessages((prev) => [...prev, userMessage]);
     setInputQuery('');
     setIsLoading(true);
+    scrollToBottom(true);
 
     try {
       // Check for autonomous multi-agent reasoning request
@@ -965,17 +1049,12 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
 
       {/* Dynamic Quick Action Chips */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 shrink-0 mb-1">
-        {(() => {
-          const monthEn = new Date().toLocaleString('en-US', { month: 'long' });
-          const monthTr = new Date().toLocaleString('tr-TR', { month: 'long' });
-          return [
-            { label: isEn ? '📊 Analyze My Portfolio' : '📊 Portföyümü Analiz Et', query: isEn ? 'Analyze my open positions and recent closed trades' : 'Açık pozisyonlarımı ve son kapanan işlemlerimi analiz et' },
-            { label: isEn ? '🎯 Market Regime' : '🎯 Piyasa Rejimi', query: isEn ? 'What is the current US and BIST market regime?' : 'Güncel ABD ve BIST piyasa rejimi nedir?' },
-            { label: `📅 ${isEn ? `${monthEn} Dividends` : `${monthTr} Temettüleri`}`, query: isEn ? `Which stocks have upcoming dividends in ${monthEn}?` : `${monthTr} ayında temettü dağıtan hisseler hangileri?` },
-            { label: '🧠 Multi-Agent: THYAO', query: 'Multi-Agent analiz THYAO' },
-            { label: '⚡ Screener: NVDA & MSFT', query: isEn ? 'Compare NVDA and MSFT screener scores and valuations' : 'NVDA ve MSFT tarayıcı skorlarını ve değerlemelerini karşılaştır' },
-          ];
-        })().map((chip, idx) => (
+        {[
+          { label: isEn ? '📊 Analyze My Portfolio' : '📊 Portföyümü Analiz Et', query: isEn ? 'Analyze my open positions and recent closed trades' : 'Açık pozisyonlarımı ve son kapanan işlemlerimi analiz et' },
+          { label: isEn ? '🎯 Market Regime' : '🎯 Piyasa Rejimi', query: isEn ? 'What is the current US and BIST market regime?' : 'Güncel ABD ve BIST piyasa rejimi nedir?' },
+          { label: '⚡ Screener: NVDA & MSFT', query: isEn ? 'Compare NVDA and MSFT screener scores and valuations' : 'NVDA ve MSFT tarayıcı skorlarını ve değerlemelerini karşılaştır' },
+          { label: '🧠 Multi-Agent: THYAO', query: 'Multi-Agent analiz THYAO' },
+        ].map((chip, idx) => (
           <button
             key={idx}
             type="button"
@@ -1034,8 +1113,35 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                   {isUser ? (
                     <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                   ) : (
-                    <div className="prose prose-sm dark:prose-invert max-w-none prose-table:text-xs prose-th:px-2 prose-th:py-1 prose-td:px-2 prose-td:py-1 prose-pre:bg-slate-950 prose-pre:border prose-pre:border-slate-800 prose-a:text-blue-400">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <div className="space-y-2 leading-relaxed">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        disallowedElements={['img']}
+                        components={{
+                          a: ({ node: _n, ...props }) => (
+                            <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline" />
+                          ),
+                          table: ({ node: _n, ...props }) => (
+                            <div className="overflow-x-auto my-2">
+                              <table {...props} className="w-full text-xs border-collapse border border-slate-700/70" />
+                            </div>
+                          ),
+                          th: ({ node: _n, ...props }) => (
+                            <th {...props} className="px-2 py-1 text-left font-semibold bg-slate-800/80 border border-slate-700/70" />
+                          ),
+                          td: ({ node: _n, ...props }) => (
+                            <td {...props} className="px-2 py-1 border border-slate-700/70" />
+                          ),
+                          ul: ({ node: _n, ...props }) => <ul {...props} className="list-disc pl-5 space-y-0.5" />,
+                          ol: ({ node: _n, ...props }) => <ol {...props} className="list-decimal pl-5 space-y-0.5" />,
+                          pre: ({ node: _n, ...props }) => (
+                            <pre {...props} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 overflow-x-auto text-xs" />
+                          ),
+                          code: ({ node: _n, ...props }) => (
+                            <code {...props} className="px-1 py-0.5 rounded bg-slate-800/80 text-indigo-300 text-[11px]" />
+                          ),
+                        }}
+                      >
                         {msg.content}
                       </ReactMarkdown>
                     </div>
@@ -1081,7 +1187,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                         className="hover:text-white transition-colors"
                         title={isEn ? 'Copy response' : 'Yanıtı kopyala'}
                       >
-                        {copiedMsgId === msg.id ? '✓ Copied' : '📋 Copy'}
+                        {copiedMsgId === msg.id ? (isEn ? '✓ Copied' : '✓ Kopyalandı') : (isEn ? '📋 Copy' : '📋 Kopyala')}
                       </button>
                       {msgIdx === messages.length - 1 && !isLoading && (
                         <button
