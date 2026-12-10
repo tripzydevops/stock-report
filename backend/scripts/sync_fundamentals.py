@@ -41,18 +41,24 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
     client = get_supabase_client()
     cutoff = (datetime.now(timezone.utc) - timedelta(days=stale_days)).isoformat()
 
-    # Recently updated symbols to skip
-    fresh_res = (
-        client.table("asset_fundamentals")
-        .select("symbol, updated_at")
-        .gte("updated_at", cutoff)
-        .execute()
-    )
-    fresh_symbols: Set[str] = {
-        str(r["symbol"]).upper().replace(".IS", "")
-        for r in (fresh_res.data or [])
-        if r.get("symbol")
-    }
+    # Recently updated symbols to skip (paged so PostgREST's 1,000-row cap never causes re-syncs)
+    fresh_symbols: Set[str] = set()
+    page_size = 1000
+    for offset in range(0, 20000, page_size):
+        fresh_res = (
+            client.table("asset_fundamentals")
+            .select("symbol, updated_at")
+            .gte("updated_at", cutoff)
+            .order("symbol")
+            .range(offset, offset + page_size - 1)
+            .execute()
+        )
+        batch = fresh_res.data or []
+        for r in batch:
+            if r.get("symbol"):
+                fresh_symbols.add(str(r["symbol"]).upper().replace(".IS", ""))
+        if len(batch) < page_size:
+            break
 
     ordered: List[str] = []
     seen: Set[str] = set()
