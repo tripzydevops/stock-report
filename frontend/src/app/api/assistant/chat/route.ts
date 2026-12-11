@@ -110,12 +110,14 @@ export async function POST(req: NextRequest) {
         const m = metricsByAssetId.get(String(p.asset_id));
         const latest = m?.latest_price != null ? Number(m.latest_price) : null;
         const avg = p.avg_entry_price != null ? Number(p.avg_entry_price) : null;
+        const qty = p.quantity != null ? Number(p.quantity) : null;
+        const posValue = latest !== null && qty !== null ? Math.round(latest * qty) : null;
         const pnlPct =
           latest !== null && avg !== null && avg > 0
             ? `${(((latest - avg) / avg) * 100).toFixed(1)}%`
             : 'N/A';
         const scoreStr = m?.composite_score != null ? `${m.composite_score}/10 (${m.value_band ?? 'N/A'})` : 'no score';
-        return `- ${sym} (${mkt}): qty=${p.quantity}, avg=${p.avg_entry_price}, live=${latest ?? 'N/A'}, pnl=${pnlPct}, RSI=${m?.rsi_14 != null ? Math.round(Number(m.rsi_14)) : 'N/A'}, EMA200=${m?.ema_200 ?? 'N/A'}, score=${scoreStr}, signal=${m?.active_signal_strategy ?? 'none'}, stop=${p.stop_loss ?? 'none'}, target=${p.target_price ?? 'none'}, entry=${p.entry_date ?? 'N/A'}`;
+        return `- ${sym} (${mkt}): qty=${p.quantity}, value=${posValue ?? 'N/A'} ${p.assets?.currency || ''}, avg=${p.avg_entry_price}, live=${latest ?? 'N/A'}, pnl=${pnlPct}, RSI=${m?.rsi_14 != null ? Math.round(Number(m.rsi_14)) : 'N/A'}, EMA200=${m?.ema_200 ?? 'N/A'}, score=${scoreStr}, signal=${m?.active_signal_strategy ?? 'none'}, stop=${p.stop_loss ?? 'none'}, target=${p.target_price ?? 'none'}, entry=${p.entry_date ?? 'N/A'}`;
       });
       contextBlocks.push(`[OPEN_POSITIONS (${lines.length})]\n${lines.join('\n')}`);
     }
