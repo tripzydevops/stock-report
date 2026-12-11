@@ -23,6 +23,8 @@ import {
   type ScreenerRow,
 } from '../hooks/useScreenerData';
 import ScreenerCompareModal from './ScreenerCompareModal';
+import ScreenerAssetDrawer from './ScreenerAssetDrawer';
+import { getValuationZoneMeta } from '../lib/screenerEvaluation';
 
 const ASSET_TABS: { id: ScreenerAssetTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -44,10 +46,7 @@ const PRESETS: { id: ScreenerPresetId; label: string; desc: string }[] = [
 const currencySymbol = (c: string) => (c === 'TRY' ? '₺' : c === 'EUR' ? '€' : '$');
 
 function valueBandStyle(band: ScreenerRow['value_band']) {
-  if (band === 'Undervalued') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-  if (band === 'Fair') return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
-  if (band === 'Pricey') return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
-  return 'bg-slate-800 text-slate-400 border-slate-700';
+  return getValuationZoneMeta(band)?.badgeClass || 'bg-slate-800 text-slate-400 border-slate-700';
 }
 
 export default function ScreenerView({
@@ -58,6 +57,7 @@ export default function ScreenerView({
   onAddAsset?: () => void;
 } = {}) {
   const {
+    rows,
     filteredRows,
     hiddenNoDataCount,
     loading,
@@ -83,6 +83,7 @@ export default function ScreenerView({
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [inspectedAsset, setInspectedAsset] = useState<ScreenerRow | null>(null);
   const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
 
   const handleAdminDeactivate = async (row: ScreenerRow) => {
@@ -480,7 +481,7 @@ export default function ScreenerView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onSelectTicker?.(r.symbol)}
+                            onClick={() => setInspectedAsset(r)}
                             className="font-bold text-white hover:text-indigo-400 text-left"
                           >
                             {r.symbol}
@@ -615,6 +616,19 @@ export default function ScreenerView({
           onSelectTicker={onSelectTicker}
         />
       )}
+
+      <ScreenerAssetDrawer
+        asset={inspectedAsset}
+        allRows={rows}
+        onClose={() => setInspectedAsset(null)}
+        onOpenFullDetail={onSelectTicker}
+        onCompareWithPeer={(peer) => {
+          if (!inspectedAsset) return;
+          setSelectedIds([inspectedAsset.asset_id, peer.asset_id]);
+          setInspectedAsset(null);
+          setShowCompare(true);
+        }}
+      />
     </div>
   );
 }
