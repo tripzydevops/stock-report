@@ -67,8 +67,8 @@ export async function POST(req: NextRequest) {
     const sourcesUsed: SourceCitation[] = [];
     const contextBlocks: string[] = [];
 
-    // 1. Live User Portfolio & Recent Closed Trades (strictly RLS-scoped via user token)
-    const [posRes, ordersRes, regimeRes] = await Promise.all([
+    // 1. Live User Portfolio, Cash Transfers, Recent Closed Trades & Market Regime (RLS-scoped)
+    const [posRes, ordersRes, transfersRes, regimeRes] = await Promise.all([
       userSupabase
         .from('portfolio_positions')
         .select('asset_id, quantity, avg_entry_price, entry_date, stop_loss, target_price, assets(symbol, market, currency)')
@@ -78,10 +78,13 @@ export async function POST(req: NextRequest) {
         .limit(20),
       userSupabase
         .from('portfolio_orders')
-        .select('symbol, quantity, price, total_amount, currency, executed_at')
-        .ilike('side', 'sell')
+        .select('symbol, side, quantity, price, total_amount, currency, executed_at')
         .order('executed_at', { ascending: false })
-        .limit(10),
+        .limit(30),
+      userSupabase
+        .from('portfolio_transfers')
+        .select('type, amount, currency')
+        .limit(200),
       publicSupabase
         .from('market_regime')
         .select('market, date, regime, index_close')
@@ -122,14 +125,67 @@ export async function POST(req: NextRequest) {
       contextBlocks.push(`[OPEN_POSITIONS (${lines.length})]\n${lines.join('\n')}`);
     }
 
-    if (Array.isArray(ordersRes.data) && ordersRes.data.length > 0) {
+    const sellOrders = Array.isArray(ordersRes.data)
+      ? ordersRes.data.filter((o: any) => String(o.side || '').toLowerCase() === 'sell').slice(0, 10)
+      : [];
+
+    if (sellOrders.length > 0) {
       toolsExecuted.push('live_closed_trades');
       sourcesUsed.push({ title: 'Recent Closed Trades (RLS)', source: 'Supabase Orders' });
-      const lines = ordersRes.data.map(
+      const lines = sellOrders.map(
         (o: any) =>
           `- ${o.symbol}: SOLD ${o.quantity} @ ${o.price} ${o.currency || ''} (${String(o.executed_at || '').slice(0, 10)})`
       );
       contextBlocks.push(`[RECENT_CLOSED_SELLS (last ${lines.length})]\n${lines.join('\n')}`);
+    }
+
+    // Free Cash / Net Deposits Summary (RLS-scoped)
+    if (Array.isArray(transfersRes.data) && transfersRes.data.length > 0) {
+      const cashByCcy: Record<string, number> = {};
+      for (const t of transfersRes.data as any[]) {
+        const ccy = String(t.currency || 'TRY').toUpperCase();
+        const amt = Number(t.amount) || 0;
+        const kind = String(t.type || '').toLowerCase();
+        const signed = kind.includes('withdraw') || kind.includes('out') ? -Math.abs(amt) : Math.abs(amt);
+        cashByCcy[ccy] = (cashByCcy[ccy] || 0) + signed;
+      }
+      if (Array.isArray(ordersRes.data)) {
+        for (const o of ordersRes.data as any[]) {
+          const ccy = String(o.currency || 'TRY').toUpperCase();
+          const total = Number(o.total_amount) || (Number(o.quantity) || 0) * (Number(o.price) || 0);
+          const side = String(o.side || '').toLowerCase();
+          if (side === 'buy') cashByCcy[ccy] = (cashByCcy[ccy] || 0) - total;
+          else if (side === 'sell') cashByCcy[ccy] = (cashByCcy[ccy] || 0) + total;
+        }
+      }
+      const cashLines = Object.entries(cashByCcy).map(([ccy, val]) => `- ${ccy}: ${Math.round(val).toLocaleString('en-US')}`);
+      if (cashLines.length > 0) {
+        toolsExecuted.push('live_cash_balance');
+        contextBlocks.push(`[ESTIMATED_CASH_LEDGER (RLS)]\n${cashLines.join('\n')}`);
+      }
+    }
+
+    // 1b. Live Upcoming Dividends (next 60 days) when dividend/temettü is mentioned
+    if (/dividend|temett|yield|verim|calendar|takvim/i.test(userQuery)) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const in60Iso = new Date(Date.now() + 60 * 86400 * 1000).toISOString().slice(0, 10);
+      const { data: upcomingDivs } = await publicSupabase
+        .from('asset_dividends')
+        .select('symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed')
+        .gte('ex_date', todayIso)
+        .lte('ex_date', in60Iso)
+        .order('ex_date', { ascending: true })
+        .limit(20);
+
+      if (Array.isArray(upcomingDivs) && upcomingDivs.length > 0) {
+        toolsExecuted.push('live_upcoming_dividends');
+        sourcesUsed.push({ title: 'Live Upcoming Dividends (Next 60d)', source: 'Supabase asset_dividends' });
+        const lines = upcomingDivs.map(
+          (d: any) =>
+            `- ${d.symbol}: ex=${d.ex_date}, pay=${d.payment_date ?? 'N/A'}, amt=${d.net_amount ?? d.amount ?? 'N/A'} ${d.currency || ''}, yield=${d.yield_pct != null ? `${d.yield_pct}%` : 'N/A'}, confirmed=${Boolean(d.is_confirmed)}`
+        );
+        contextBlocks.push(`[UPCOMING_DIVIDENDS_LIVE (next 60 days)]\n${lines.join('\n')}`);
+      }
     }
 
     if (Array.isArray(regimeRes.data) && regimeRes.data.length > 0) {

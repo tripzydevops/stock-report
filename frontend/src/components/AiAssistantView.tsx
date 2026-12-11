@@ -24,7 +24,13 @@ interface Message {
   sources?: SourceCitation[];
 }
 
-export default function AiAssistantView() {
+interface AiAssistantViewProps {
+  onSelectTicker?: (symbol: string) => void;
+}
+
+const TICKER_PATTERN = /^[A-Z]{2,5}(\.IS)?$/;
+
+export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps = {}) {
   const { language } = useLanguage();
   const { user, session } = useAuth();
   const isEn = language === 'en';
@@ -1149,6 +1155,22 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                         remarkPlugins={[remarkGfm]}
                         disallowedElements={['img']}
                         components={{
+                          strong: ({ node: _n, children, ...props }) => {
+                            const text = typeof children === 'string' ? children.trim() : '';
+                            if (onSelectTicker && TICKER_PATTERN.test(text)) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectTicker(text.replace('.IS', ''))}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 font-bold text-xs border border-indigo-500/30 transition-colors cursor-pointer"
+                                  title={`Inspect ${text}`}
+                                >
+                                  {text}
+                                </button>
+                              );
+                            }
+                            return <strong {...props}>{children}</strong>;
+                          },
                           a: ({ node: _n, ...props }) => (
                             <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline" />
                           ),

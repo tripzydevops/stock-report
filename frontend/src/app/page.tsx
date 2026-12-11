@@ -5680,7 +5680,7 @@ export default function Home() {
 
         {/* TAB: AI ASSISTANT & MARKET COPILOT (Kept mounted to preserve ongoing generation & instant tab switching) */}
         <div className={activeTab === 'assistant' ? 'block' : 'hidden'}>
-          <AiAssistantView />
+          <AiAssistantView onSelectTicker={handleSelectTicker} />
         </div>
 
         {/* TAB 6: HELP CENTER & USER GUIDE */}
@@ -5859,7 +5859,7 @@ export default function Home() {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-              <AiAssistantView />
+              <AiAssistantView onSelectTicker={handleSelectTicker} />
             </div>
           </aside>
         </div>
