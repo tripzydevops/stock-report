@@ -5533,7 +5533,12 @@ export default function Home() {
         )}
 
         {/* TAB: SCREENER & COMPARE */}
-        {activeTab === 'screener' && <ScreenerView onSelectTicker={handleSelectTicker} />}
+        {activeTab === 'screener' && (
+          <ScreenerView
+            onSelectTicker={handleSelectTicker}
+            onAddAsset={() => setIsModalOpen(true)}
+          />
+        )}
 
         {/* TAB: WATCHLIST & RADAR (FAVORİLER) */}
         {activeTab === 'watchlist' && (

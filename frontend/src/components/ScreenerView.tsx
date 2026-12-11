@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   SlidersHorizontal,
@@ -9,7 +9,10 @@ import {
   GitCompare,
   Info,
   AlertCircle,
+  Plus,
+  Star,
 } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
 import {
   useScreenerData,
   isFundamentalsStale,
@@ -45,7 +48,13 @@ function valueBandStyle(band: ScreenerRow['value_band']) {
   return 'bg-slate-800 text-slate-400 border-slate-700';
 }
 
-export default function ScreenerView({ onSelectTicker }: { onSelectTicker?: (symbol: string) => void } = {}) {
+export default function ScreenerView({
+  onSelectTicker,
+  onAddAsset,
+}: {
+  onSelectTicker?: (symbol: string) => void;
+  onAddAsset?: () => void;
+} = {}) {
   const {
     filteredRows,
     hiddenNoDataCount,
@@ -71,6 +80,48 @@ export default function ScreenerView({ onSelectTicker }: { onSelectTicker?: (sym
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('watchlist_items')
+      .select('asset_id')
+      .then(({ data }) => {
+        if (!cancelled && Array.isArray(data)) {
+          setWatchlistIds(new Set(data.map((d: any) => String(d.asset_id))));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const toggleWatchlist = async (assetId: string) => {
+    const wasIn = watchlistIds.has(assetId);
+    // Optimistic update
+    setWatchlistIds((prev) => {
+      const next = new Set(prev);
+      if (wasIn) next.delete(assetId);
+      else next.add(assetId);
+      return next;
+    });
+
+    const { error: wlErr } = wasIn
+      ? await supabase.from('watchlist_items').delete().eq('asset_id', assetId)
+      : await supabase.from('watchlist_items').insert({ asset_id: assetId });
+
+    if (wlErr) {
+      // Rollback on error
+      console.warn('Watchlist toggle failed:', wlErr.message);
+      setWatchlistIds((prev) => {
+        const next = new Set(prev);
+        if (wasIn) next.add(assetId);
+        else next.delete(assetId);
+        return next;
+      });
+    }
+  };
 
   const isFundOnlyTab = assetTab === 'etf' || assetTab === 'tefas';
 
@@ -162,6 +213,17 @@ export default function ScreenerView({ onSelectTicker }: { onSelectTicker?: (sym
               <SlidersHorizontal className="w-3.5 h-3.5" />
               Filters
             </button>
+
+            {onAddAsset && (
+              <button
+                type="button"
+                onClick={onAddAsset}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Stock
+              </button>
+            )}
           </div>
         </div>
 
@@ -376,7 +438,26 @@ export default function ScreenerView({ onSelectTicker }: { onSelectTicker?: (sym
                       </td>
                       <td className="px-3 py-2.5 sticky left-10 bg-slate-900/95 z-10">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-white">{r.symbol}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleWatchlist(r.asset_id)}
+                            className={
+                              watchlistIds.has(r.asset_id)
+                                ? 'text-amber-400 hover:text-amber-300'
+                                : 'text-slate-600 hover:text-amber-400'
+                            }
+                            title={watchlistIds.has(r.asset_id) ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                            aria-label={`Watchlist ${r.symbol}`}
+                          >
+                            <Star className={`w-3.5 h-3.5 ${watchlistIds.has(r.asset_id) ? 'fill-amber-400' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSelectTicker?.(r.symbol)}
+                            className="font-bold text-white hover:text-indigo-400 text-left"
+                          >
+                            {r.symbol}
+                          </button>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                             {r.market}
                           </span>
