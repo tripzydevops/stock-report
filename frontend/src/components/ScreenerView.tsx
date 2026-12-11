@@ -24,6 +24,7 @@ const ASSET_TABS: { id: ScreenerAssetTab; label: string }[] = [
   { id: 'us_stock', label: 'US Stocks' },
   { id: 'bist_stock', label: 'BIST' },
   { id: 'etf', label: 'ETFs' },
+  { id: 'reit_bdc', label: 'REITs & BDCs' },
   { id: 'tefas', label: 'TEFAS' },
 ];
 

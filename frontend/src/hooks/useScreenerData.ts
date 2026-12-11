@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
-export type ScreenerAssetTab = 'all' | 'us_stock' | 'bist_stock' | 'etf' | 'tefas';
+export type ScreenerAssetTab = 'all' | 'us_stock' | 'bist_stock' | 'etf' | 'reit_bdc' | 'tefas';
 export type ScreenerViewMode = 'score' | 'raw';
 export type ScreenerPresetId =
   | 'none'
@@ -99,6 +99,22 @@ const toNum = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+
+const BDC_SYMBOLS = new Set([
+  'ARCC', 'MAIN', 'OBDC', 'HTGC', 'BXSL', 'CSWC', 'GBDC', 'FSK', 'TSLX', 'TRIN', 'BIZD',
+]);
+
+export function isReitOrBdc(r: ScreenerRow): boolean {
+  const sym = r.symbol.toUpperCase().replace('.IS', '');
+  const sec = (r.sector || '').toLowerCase();
+  return (
+    sec.includes('real estate') ||
+    sec.includes('gayrimenkul') ||
+    sec === 'bdc' ||
+    sym.endsWith('GYO') ||
+    BDC_SYMBOLS.has(sym)
+  );
+}
 
 export function isPriceStale(latestDate: string | null): boolean {
   if (!latestDate) return true;
@@ -236,6 +252,7 @@ export function useScreenerData() {
       if (assetTab === 'us_stock' && !(r.asset_class === 'stock' && r.market === 'US')) return false;
       if (assetTab === 'bist_stock' && !(r.asset_class === 'stock' && r.market === 'BIST')) return false;
       if (assetTab === 'etf' && r.asset_class !== 'etf') return false;
+      if (assetTab === 'reit_bdc' && !isReitOrBdc(r)) return false;
       if (assetTab === 'tefas' && r.market !== 'TEFAS') return false;
       if (q && !r.symbol.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
       return true;
