@@ -205,7 +205,14 @@ export function useScreenerData() {
 
       setRows(parsed);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load screener data');
+      console.error('[useScreenerData] Failed to load v_asset_screener:', err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message?: unknown }).message)
+          : 'Failed to load screener data';
+      setError(msg || 'Failed to load screener data');
     } finally {
       setLoading(false);
     }
