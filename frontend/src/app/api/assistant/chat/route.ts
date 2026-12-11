@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
 import { prepareAiRouteQuota } from '@/lib/aiQuotaGuard';
 
+export const maxDuration = 60;
+
 interface SourceCitation {
   title: string;
   source: string;
@@ -69,11 +71,11 @@ export async function POST(req: NextRequest) {
     const [posRes, ordersRes, regimeRes] = await Promise.all([
       userSupabase
         .from('portfolio_positions')
-        .select('quantity, avg_entry_price, entry_date, stop_loss, target_price, assets(symbol, market, currency)')
+        .select('asset_id, quantity, avg_entry_price, entry_date, stop_loss, target_price, assets(symbol, market, currency)')
         .eq('is_open', true)
         .gt('quantity', 0)
         .order('updated_at', { ascending: false })
-        .limit(15),
+        .limit(20),
       userSupabase
         .from('portfolio_orders')
         .select('symbol, quantity, price, total_amount, currency, executed_at')
@@ -89,13 +91,33 @@ export async function POST(req: NextRequest) {
 
     if (Array.isArray(posRes.data) && posRes.data.length > 0) {
       toolsExecuted.push('live_portfolio_positions');
-      sourcesUsed.push({ title: 'User Open Positions (RLS)', source: 'Supabase Portfolio' });
+      sourcesUsed.push({ title: 'User Open Positions + Live Screener Metrics (RLS)', source: 'Supabase Portfolio' });
+
+      // Enrich open positions with live price, RSI, EMA200, Screener Score, and active signal
+      const posAssetIds = posRes.data.map((p: any) => p.asset_id).filter(Boolean);
+      const metricsByAssetId = new Map<string, any>();
+      if (posAssetIds.length > 0) {
+        const { data: liveMetrics } = await publicSupabase
+          .from('v_asset_screener')
+          .select('asset_id, latest_price, rsi_14, ema_200, composite_score, value_band, active_signal_strategy')
+          .in('asset_id', posAssetIds);
+        (liveMetrics || []).forEach((m: any) => metricsByAssetId.set(String(m.asset_id), m));
+      }
+
       const lines = posRes.data.map((p: any) => {
         const sym = p.assets?.symbol || '?';
         const mkt = p.assets?.market || '?';
-        return `- ${sym} (${mkt}): qty=${p.quantity}, avg=${p.avg_entry_price}, entry=${p.entry_date ?? 'N/A'}, stop=${p.stop_loss ?? 'none'}, target=${p.target_price ?? 'none'}`;
+        const m = metricsByAssetId.get(String(p.asset_id));
+        const latest = m?.latest_price != null ? Number(m.latest_price) : null;
+        const avg = p.avg_entry_price != null ? Number(p.avg_entry_price) : null;
+        const pnlPct =
+          latest !== null && avg !== null && avg > 0
+            ? `${(((latest - avg) / avg) * 100).toFixed(1)}%`
+            : 'N/A';
+        const scoreStr = m?.composite_score != null ? `${m.composite_score}/10 (${m.value_band ?? 'N/A'})` : 'no score';
+        return `- ${sym} (${mkt}): qty=${p.quantity}, avg=${p.avg_entry_price}, live=${latest ?? 'N/A'}, pnl=${pnlPct}, RSI=${m?.rsi_14 != null ? Math.round(Number(m.rsi_14)) : 'N/A'}, EMA200=${m?.ema_200 ?? 'N/A'}, score=${scoreStr}, signal=${m?.active_signal_strategy ?? 'none'}, stop=${p.stop_loss ?? 'none'}, target=${p.target_price ?? 'none'}, entry=${p.entry_date ?? 'N/A'}`;
       });
-      contextBlocks.push(`[OPEN_POSITIONS (top ${lines.length})]\n${lines.join('\n')}`);
+      contextBlocks.push(`[OPEN_POSITIONS (${lines.length})]\n${lines.join('\n')}`);
     }
 
     if (Array.isArray(ordersRes.data) && ordersRes.data.length > 0) {
@@ -195,7 +217,7 @@ Kurallar:
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemInstruction }] },
               contents: geminiContents,
-              generationConfig: { temperature: 0.3, maxOutputTokens: 2000 },
+              generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
             }),
             signal: req.signal,
           }
