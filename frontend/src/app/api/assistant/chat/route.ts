@@ -182,7 +182,7 @@ Kurallar:
       ...recentHistory,
     ];
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.0-flash'];
 
     // Non-streaming fallback if explicitly requested
     if (!stream) {
@@ -212,6 +212,7 @@ Kurallar:
 
     // True SSE Streaming with upstream abort propagation
     let upstreamRes: Response | null = null;
+    let lastUpstreamError = '';
     for (const model of models) {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`,
@@ -230,10 +231,16 @@ Kurallar:
         upstreamRes = res;
         break;
       }
+      const errText = await res.text().catch(() => '');
+      lastUpstreamError = `${model} (${res.status}): ${errText.slice(0, 180)}`;
+      console.error('[assistant/chat] Upstream Gemini error:', lastUpstreamError);
     }
 
     if (!upstreamRes || !upstreamRes.body) {
-      return NextResponse.json({ error: 'Upstream AI streaming unavailable.' }, { status: 502 });
+      return NextResponse.json(
+        { error: `Upstream AI streaming unavailable (${lastUpstreamError || 'unknown error'})` },
+        { status: 502 }
+      );
     }
 
     const encoder = new TextEncoder();
