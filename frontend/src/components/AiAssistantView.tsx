@@ -920,13 +920,13 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
   return (
     <div className="flex flex-col h-[calc(100dvh-130px)] md:h-[calc(100vh-140px)] max-w-5xl mx-auto w-full px-2 sm:px-4">
       {/* Top Banner / System Status */}
-      <div className="flex items-center justify-between p-2.5 sm:p-4 mb-2 rounded-2xl bg-gradient-to-r from-blue-900/30 via-purple-900/20 to-gray-900/40 border border-gray-200 dark:border-gray-800 shadow-sm backdrop-blur-sm shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-4 mb-2 rounded-2xl bg-gradient-to-r from-blue-900/30 via-purple-900/20 to-gray-900/40 border border-gray-200 dark:border-gray-800 shadow-sm backdrop-blur-sm shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {signedInUserId && (
             <button
               type="button"
               onClick={() => setShowThreadsBar((v) => !v)}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 shrink-0"
+              className="px-2 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 shrink-0"
               title={isEn ? 'Toggle chat threads' : 'Sohbet geçmişi'}
             >
               💬 {threads.length}
@@ -936,29 +936,25 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             🤖
           </div>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white">
-                {isEn ? 'Autonomous Market & Portfolio Copilot' : 'Otonom Piyasa & Portföy Asistanı'}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-xs sm:text-base font-extrabold text-gray-900 dark:text-white truncate">
+                {isEn ? 'Market & Portfolio Copilot' : 'Piyasa & Portföy Asistanı'}
               </h2>
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {isEn ? 'Connected: Supabase DB + Live News + ORB' : 'Bağlı: Supabase DB + Canlı Haberler + ORB'}
               </span>
             </div>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+            <p className="hidden sm:block text-[11px] text-gray-500 dark:text-gray-400 truncate">
               {isEn
                 ? 'Open queries across all stocks, morning sessions, dividend calendars, and 6-month outlooks'
                 : 'Tüm hisseler, sabah seansı, temettü takvimleri ve 6 aylık projeksiyonlar için serbest sorgu alanı'}
             </p>
-            <div className="flex items-center gap-2 mt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
               <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                 <span>💾</span>
-                <span>{isEn ? 'Auto-Saved to Device' : 'Sohbet Otomatik Kaydediliyor'}</span>
-              </span>
-              <span className="text-[10px] text-gray-400">·</span>
-              <span className="text-[10px] text-gray-500 dark:text-gray-400 truncate max-w-[200px]">
-                {user ? user.email : (isEn ? 'Local Device' : 'Cihazınıza Özel')}
+                <span>{signedInUserId ? (isEn ? 'Cloud Synced' : 'Bulutta Kayıtlı') : (isEn ? 'Local' : 'Yerel')}</span>
               </span>
               {aiQuota && (
                 <>
@@ -981,11 +977,11 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
 
         <button
           onClick={handleClearHistory}
-          className="text-xs px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 font-medium transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="text-xs px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 font-medium transition-colors flex items-center gap-1 cursor-pointer shrink-0"
           title={isEn ? 'Clear history and start fresh' : 'Geçmişi temizle ve yeni sohbet başlat'}
         >
           <span>🗑️</span>
-          <span>{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
+          <span className="hidden sm:inline">{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
         </button>
       </div>
 
