@@ -11,8 +11,10 @@ import {
   AlertCircle,
   Plus,
   Star,
+  Trash2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { useAuth } from '../context/AuthContext';
 import {
   useScreenerData,
   isFundamentalsStale,
@@ -77,10 +79,35 @@ export default function ScreenerView({
     resetAllFilters,
   } = useScreenerData();
 
+  const { session, isAdmin } = useAuth();
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
   const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
+
+  const handleAdminDeactivate = async (row: ScreenerRow) => {
+    if (!isAdmin || !session?.access_token) return;
+    const confirmed = window.confirm(
+      `Deactivate ${row.symbol} globally for ALL users? (Historical data is preserved, but it will be hidden from the Screener.)`
+    );
+    if (!confirmed) return;
+
+    const res = await fetch('/api/admin/assets/deactivate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ assetId: row.asset_id, symbol: row.symbol }),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      alert(errJson?.error || 'Failed to deactivate asset');
+      return;
+    }
+    setSelectedIds((prev) => prev.filter((id) => id !== row.asset_id));
+    refetch();
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -522,13 +549,26 @@ export default function ScreenerView({
                         {r.high_52w_dist_pct !== null ? `${r.high_52w_dist_pct.toFixed(1)}%` : 'N/A'}
                       </td>
                       <td className="px-3 py-2.5">
-                        {r.active_signal_strategy ? (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                            {r.active_signal_strategy}
-                          </span>
-                        ) : (
-                          <span className="text-slate-600">—</span>
-                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          {r.active_signal_strategy ? (
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                              {r.active_signal_strategy}
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">—</span>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleAdminDeactivate(r)}
+                              className="text-slate-600 hover:text-rose-400 p-1"
+                              title={`Admin: deactivate ${r.symbol} globally`}
+                              aria-label={`Deactivate ${r.symbol}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

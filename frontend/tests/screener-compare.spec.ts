@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+test.use({ serviceWorkers: 'block' });
+
 const MOCK_SCREENER_ROWS = [
   {
     asset_id: 'a-nvda',
@@ -176,14 +178,16 @@ test.describe('Screener & Compare Tab', () => {
   });
 
   async function openScreener(page: import('@playwright/test').Page) {
-    await page.goto('/?tab=screener', { waitUntil: 'networkidle' });
+    await page.goto('/?tab=screener', { waitUntil: 'domcontentloaded' });
     const enterBtn = page.getByRole('button', { name: /Tek Tıkla Gir|Enter Workspace/i }).first();
-    if (await enterBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    const hasLanding = await enterBtn.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+    if (hasLanding) {
       await enterBtn.click();
       await expect(enterBtn).toBeHidden({ timeout: 10000 });
     }
     const screenerTab = page.getByRole('button', { name: /Tarayıcı & Karşılaştır|Screener & Compare/i }).first();
-    if (await screenerTab.isVisible({ timeout: 5000 }).catch(() => false)) {
+    const hasTab = await screenerTab.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+    if (hasTab) {
       await screenerTab.click();
     }
   }
@@ -195,9 +199,9 @@ test.describe('Screener & Compare Tab', () => {
     await expect(page.getByText('6.5').first()).toBeVisible();
 
     // Toggle to Raw mode
-    await page.getByRole('button', { name: 'Raw' }).click();
-    await expect(page.getByText('46.1x')).toBeVisible();
-    await page.getByRole('button', { name: 'Score' }).click();
+    await page.getByRole('button', { name: 'Raw', exact: true }).click();
+    await expect(page.getByText('46.1x').first()).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Score', exact: true }).click();
 
     // Preset: Oversold (only THYAO has RSI < 35 & Price > 200 EMA)
     await page.getByRole('button', { name: 'Oversold' }).click();
