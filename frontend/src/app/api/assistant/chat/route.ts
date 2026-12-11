@@ -78,9 +78,9 @@ export async function POST(req: NextRequest) {
         .limit(20),
       userSupabase
         .from('portfolio_orders')
-        .select('symbol, side, quantity, price, total_amount, currency, executed_at')
+        .select('symbol, side, status, quantity, price, total_amount, currency, executed_at')
         .order('executed_at', { ascending: false })
-        .limit(30),
+        .limit(500),
       userSupabase
         .from('portfolio_transfers')
         .select('type, amount, currency')
@@ -151,6 +151,8 @@ export async function POST(req: NextRequest) {
       }
       if (Array.isArray(ordersRes.data)) {
         for (const o of ordersRes.data as any[]) {
+          const st = String(o.status || 'filled').toLowerCase();
+          if (st.includes('cancel') || st.includes('pend') || st.includes('reject')) continue;
           const ccy = String(o.currency || 'TRY').toUpperCase();
           const total = Number(o.total_amount) || (Number(o.quantity) || 0) * (Number(o.price) || 0);
           const side = String(o.side || '').toLowerCase();
@@ -158,7 +160,12 @@ export async function POST(req: NextRequest) {
           else if (side === 'sell') cashByCcy[ccy] = (cashByCcy[ccy] || 0) + total;
         }
       }
-      const cashLines = Object.entries(cashByCcy).map(([ccy, val]) => `- ${ccy}: ${Math.round(val).toLocaleString('en-US')}`);
+      const cashLines = Object.entries(cashByCcy).map(([ccy, val]) => {
+        const rounded = Math.round(val).toLocaleString('en-US');
+        return val < 0
+          ? `- ${ccy}: ${rounded} (estimated — negative balance indicates unlogged deposits or FX transfers)`
+          : `- ${ccy}: ${rounded} (estimated from transfers & filled orders)`;
+      });
       if (cashLines.length > 0) {
         toolsExecuted.push('live_cash_balance');
         contextBlocks.push(`[ESTIMATED_CASH_LEDGER (RLS)]\n${cashLines.join('\n')}`);

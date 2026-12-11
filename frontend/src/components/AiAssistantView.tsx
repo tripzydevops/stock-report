@@ -29,6 +29,13 @@ interface AiAssistantViewProps {
 }
 
 const TICKER_PATTERN = /^[A-Z]{2,5}(\.IS)?$/;
+const NON_TICKER_ACRONYMS = new Set([
+  'DCA', 'EMA', 'RSI', 'ATR', 'ORB', 'TRY', 'USD', 'EUR', 'BIST', 'ETF', 'ETFS',
+  'BDC', 'BDCS', 'REIT', 'REITS', 'NAV', 'ROE', 'ROA', 'EPS', 'PE', 'PB', 'PEG',
+  'DCF', 'FCF', 'BUY', 'SELL', 'HOLD', 'STOP', 'LOSS', 'HIGH', 'LOW', 'ALL',
+  'NEW', 'PRO', 'API', 'SQL', 'RLS', 'KAP', 'TCMB', 'FED', 'GDP', 'CPI', 'FOMC',
+  'YTD', 'TTM', 'YOY', 'QOQ', 'SEC', 'AI', 'US', 'TR', 'UK', 'EU', 'FX', 'PNL',
+]);
 
 export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps = {}) {
   const { language } = useLanguage();
@@ -1157,7 +1164,8 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                         components={{
                           strong: ({ node: _n, children, ...props }) => {
                             const text = typeof children === 'string' ? children.trim() : '';
-                            if (onSelectTicker && TICKER_PATTERN.test(text)) {
+                            const cleanSym = text.replace(/\.IS$/, '');
+                            if (onSelectTicker && TICKER_PATTERN.test(text) && !NON_TICKER_ACRONYMS.has(cleanSym)) {
                               return (
                                 <button
                                   type="button"
