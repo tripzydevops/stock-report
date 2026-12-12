@@ -81,19 +81,24 @@ export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps
   const [inputQuery, setInputQuery] = useState('');
   const [isHydrated, setIsHydrated] = useState(false);
 
-  // Restore saved messages and draft query on mount or when activeUserId changes
+  // Restore saved messages from localStorage ONLY for signed-out guests
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem(storageKey);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setMessages(parsed);
+        if (!session?.user?.id) {
+          const saved = localStorage.getItem(storageKey);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setMessages(parsed);
+            } else {
+              setMessages([defaultWelcomeMessage]);
+            }
           } else {
             setMessages([defaultWelcomeMessage]);
           }
         } else {
+          // Signed-in users always start on a clean blank chat; past threads live in 💬
           setMessages([defaultWelcomeMessage]);
         }
 
@@ -989,11 +994,19 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         </div>
 
         <button
-          onClick={handleClearHistory}
+          onClick={() => {
+            if (signedInUserId) {
+              setActiveThreadId(null);
+              setMessages([defaultWelcomeMessage]);
+              setShowThreadsBar(false);
+            } else {
+              handleClearHistory();
+            }
+          }}
           className="text-xs px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 font-medium transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-          title={isEn ? 'Clear history and start fresh' : 'Geçmişi temizle ve yeni sohbet başlat'}
+          title={isEn ? 'Start a fresh chat' : 'Yeni sohbet başlat'}
         >
-          <span>🗑️</span>
+          <span>✨</span>
           <span className="hidden sm:inline">{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
         </button>
       </div>

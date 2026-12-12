@@ -47,9 +47,6 @@ export function useAiChatThreads(userId: string | null) {
       if (error) throw error;
       const list = (data || []) as ChatThread[];
       setThreads(list);
-      if (list.length > 0 && !activeThreadId) {
-        setActiveThreadId(list[0].id);
-      }
     } catch (err) {
       console.warn('Failed to load AI chat threads:', err);
     } finally {
