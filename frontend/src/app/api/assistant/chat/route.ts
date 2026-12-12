@@ -327,7 +327,7 @@ Kurallar:
 
     if (!upstreamRes || !upstreamRes.body) {
       return NextResponse.json(
-        { error: `Upstream AI streaming unavailable (${lastUpstreamError || 'unknown error'})` },
+        { error: 'AI service temporarily unavailable. Please try again shortly.' },
         { status: 502 }
       );
     }
