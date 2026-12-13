@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { calculateExitDate } from '../lib/tradeTiming';
 import {
   Search,
   CheckCircle2,
@@ -479,6 +480,14 @@ export default function TradeSignalsWorkspace({
                         <span className="num-tabular font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-[#162238] text-slate-700 dark:text-slate-300">
                           R:R {sigRR.toFixed(1)}x
                         </span>
+                        {sig.date && (() => {
+                          const t = calculateExitDate(sig.date, sig.strategy, false);
+                          return (
+                            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                              📅 {sig.date.slice(0, 10)} → {t.maxExitDate}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -577,6 +586,27 @@ export default function TradeSignalsWorkspace({
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   {selectedSignal.name}
                 </p>
+                {selectedSignal.date && (() => {
+                  const t = calculateExitDate(selectedSignal.date, selectedSignal.strategy, false);
+                  return (
+                    <div className="flex items-center gap-2 flex-wrap mt-1 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      <span>
+                        📅 {isTr ? 'Sinyal:' : 'Placed:'}{' '}
+                        <strong className="text-slate-700 dark:text-slate-200">{selectedSignal.date.slice(0, 10)}</strong>
+                      </span>
+                      <span>·</span>
+                      <span>
+                        ⏳ {isTr ? 'Maks Çıkış:' : 'Max Exit:'}{' '}
+                        <strong className="text-slate-700 dark:text-slate-200">{t.maxExitDate}</strong>
+                        {typeof t.tradingDaysRemaining === 'number' && (
+                          <span className="ml-1 text-indigo-400">
+                            ({t.tradingDaysRemaining}d {isTr ? 'kaldı' : 'left'})
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
