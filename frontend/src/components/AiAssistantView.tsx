@@ -142,6 +142,7 @@ export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps
   const [isLoading, setIsLoading] = useState(false);
   const [showThreadsBar, setShowThreadsBar] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const skipNextThreadLoadRef = useRef<string | null>(null);
   const signedInUserId = session?.user?.id || null;
   const {
     threads,
@@ -165,9 +166,13 @@ export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps
     }
   }, [signedInUserId, isHydrated]);
 
-  // Load messages whenever active Supabase thread changes
+  // Load messages whenever active Supabase thread changes (skip when we just auto-created it mid-send)
   useEffect(() => {
     if (!signedInUserId || !activeThreadId) return;
+    if (skipNextThreadLoadRef.current === activeThreadId) {
+      skipNextThreadLoadRef.current = null;
+      return;
+    }
     let cancelled = false;
     loadThreadMessages(activeThreadId).then((loaded) => {
       if (cancelled) return;
@@ -597,6 +602,9 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         if (!currentThreadId) {
           const created = await createThread(userMessage.content);
           currentThreadId = created?.id || null;
+          if (currentThreadId) {
+            skipNextThreadLoadRef.current = currentThreadId;
+          }
         }
         if (currentThreadId) {
           await persistMessage(currentThreadId, 'user', userMessage.content);

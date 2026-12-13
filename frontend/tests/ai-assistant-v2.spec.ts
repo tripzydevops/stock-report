@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+test.use({ serviceWorkers: 'block' });
+
 async function openAssistant(page: Page) {
   await page.goto('/?tab=assistant', { waitUntil: 'networkidle' });
   const enterBtn = page.getByRole('button', { name: /Tek Tıkla Gir|Enter Workspace/i }).first();
