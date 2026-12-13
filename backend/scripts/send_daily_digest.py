@@ -9,6 +9,11 @@ Checks Supabase once per day (after EOD sync) for:
 Environment variables:
     SUPABASE_URL, SUPABASE_SERVICE_KEY (or SUPABASE_SERVICE_ROLE_KEY)
     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (optional; prints to stdout if unset)
+
+TODO (Multi-User SaaS Roadmap):
+    Currently single-user (one TELEGRAM_CHAT_ID) for initial testing.
+    Next step: add `user_notification_settings` (user_id, telegram_chat_id, alerts_enabled, RLS on auth.uid())
+    + bot deep-link onboarding, and loop per user_id so portfolio/watchlist alerts are sent privately per user.
 """
 
 import os
