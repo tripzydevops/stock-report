@@ -90,7 +90,7 @@ def build_digest_message() -> str:
             lp = s.get("latest_price")
             ema = s.get("ema_200")
             if sig:
-                wl_alerts.append(f"• `{s['symbol']}`: active signal *{sig}*")
+                wl_alerts.append(f"• `{s['symbol']}`: active signal `{sig}`")
             elif rsi is not None and lp is not None and ema is not None and float(rsi) < 35 and float(lp) > float(ema):
                 wl_alerts.append(f"• `{s['symbol']}`: Oversold (RSI {float(rsi):.0f}) above 200 EMA")
 

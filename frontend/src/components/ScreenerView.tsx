@@ -154,8 +154,8 @@ export default function ScreenerView({
   const isFundOnlyTab = assetTab === 'etf' || assetTab === 'tefas';
 
   const selectedItems = useMemo(
-    () => filteredRows.filter((r) => selectedIds.includes(r.asset_id)),
-    [filteredRows, selectedIds]
+    () => rows.filter((r) => selectedIds.includes(r.asset_id)),
+    [rows, selectedIds]
   );
 
   const toggleSelect = (assetId: string) => {

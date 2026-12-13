@@ -52,7 +52,7 @@ export function useAiChatThreads(userId: string | null) {
     } finally {
       setLoadingThreads(false);
     }
-  }, [userId, activeThreadId]);
+  }, [userId]);
 
   useEffect(() => {
     loadThreads();

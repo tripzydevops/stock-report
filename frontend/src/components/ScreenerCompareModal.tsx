@@ -73,10 +73,10 @@ export default function ScreenerCompareModal({
 
   const handleAddToWatchlist = async (assetId: string) => {
     setSavedWatchlistIds((prev) => ({ ...prev, [assetId]: true }));
-    try {
-      await supabase.from('watchlist_items').insert({ asset_id: assetId });
-    } catch {
-      // Keep optimistic state if already present
+    const { error } = await supabase.from('watchlist_items').insert({ asset_id: assetId });
+    if (error && !String(error.message || '').toLowerCase().includes('duplicate')) {
+      console.warn('Compare watchlist insert failed:', error.message);
+      setSavedWatchlistIds((prev) => ({ ...prev, [assetId]: false }));
     }
   };
 
