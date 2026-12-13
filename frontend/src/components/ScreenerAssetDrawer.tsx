@@ -45,6 +45,71 @@ export default function ScreenerAssetDrawer({
   const [range, setRange] = useState<RangeKey>('6M');
   const [pricePoints, setPricePoints] = useState<{ date: string; close: number }[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
+  const [dcfGrowth, setDcfGrowth] = useState<number>(12);
+  const [dcfDiscount, setDcfDiscount] = useState<number>(10);
+  const [dcfMultiple, setDcfMultiple] = useState<number>(18);
+
+  useEffect(() => {
+    if (!asset) return;
+    const defaultG = asset.rev_growth_pct !== null ? Math.max(0, Math.min(30, Math.round(asset.rev_growth_pct))) : 10;
+    setDcfGrowth(defaultG);
+    setDcfDiscount(asset.market === 'BIST' ? 22 : 10);
+    setDcfMultiple(asset.market === 'BIST' ? 10 : 18);
+  }, [asset?.asset_id]);
+
+  // Deterministic Bull vs. Bear Debate + Risk Veto (TradingAgents-style)
+  const debate = useMemo(() => {
+    if (!asset) return null;
+    const bull: string[] = [];
+    const bear: string[] = [];
+    if (asset.composite_score !== null && asset.composite_score >= 6.5) {
+      bull.push(`Strong composite score (${asset.composite_score.toFixed(1)}/10).`);
+    }
+    if (asset.value_band === 'Undervalued') bull.push('Trades in the Discounted valuation zone.');
+    if (asset.rev_growth_pct !== null && asset.rev_growth_pct > 15) {
+      bull.push(`Healthy top-line expansion (+${asset.rev_growth_pct.toFixed(1)}% YoY).`);
+    }
+    if (asset.latest_price !== null && asset.ema_200 !== null && asset.latest_price > asset.ema_200) {
+      bull.push('Uptrend intact (price above 200-day EMA).');
+    }
+    if (asset.active_signal_strategy) bull.push(`Active technical setup: ${asset.active_signal_strategy}.`);
+    if (asset.dividend_yield_pct !== null && asset.dividend_yield_pct >= 4) {
+      bull.push(`Meaningful cash yield (${asset.dividend_yield_pct.toFixed(2)}%).`);
+    }
+
+    if (asset.value_band === 'Pricey') bear.push('Valuation is Stretched relative to peers/targets.');
+    if (asset.latest_price !== null && asset.ema_200 !== null && asset.latest_price < asset.ema_200) {
+      bear.push('Trading below 200-day EMA (downtrend / overhead resistance).');
+    }
+    if (asset.pe_ratio !== null && asset.pe_ratio < 0) bear.push('Unprofitable (negative trailing P/E).');
+    if (asset.debt_to_equity_ratio !== null && asset.debt_to_equity_ratio > 1.5) {
+      bear.push(`Elevated leverage (D/E ${asset.debt_to_equity_ratio.toFixed(2)}x).`);
+    }
+    if (asset.rev_growth_pct !== null && asset.rev_growth_pct < 0) {
+      bear.push(`Revenue contracting (${asset.rev_growth_pct.toFixed(1)}% YoY).`);
+    }
+
+    const veto =
+      (asset.pe_ratio !== null && asset.pe_ratio < 0) ||
+      (asset.debt_to_equity_ratio !== null && asset.debt_to_equity_ratio > 2.0)
+        ? 'CAUTION — Risk Veto Triggered'
+        : bull.length >= bear.length
+        ? 'CONSTRUCTIVE — Risk Checks Clear'
+        : 'NEUTRAL / WAIT — Mixed Signals';
+
+    return { bull, bear, veto };
+  }, [asset]);
+
+  // Simple 5Y Earnings-Based Fair Value Estimator (client-side, zero API cost)
+  const fairValueEst = useMemo(() => {
+    if (!asset || !asset.latest_price || !asset.pe_ratio || asset.pe_ratio <= 0) return null;
+    const eps = asset.latest_price / asset.pe_ratio;
+    const futureEps = eps * Math.pow(1 + dcfGrowth / 100, 5);
+    const futurePrice = futureEps * dcfMultiple;
+    const presentVal = futurePrice / Math.pow(1 + dcfDiscount / 100, 5);
+    const upsidePct = ((presentVal - asset.latest_price) / asset.latest_price) * 100;
+    return { presentVal, upsidePct };
+  }, [asset, dcfGrowth, dcfDiscount, dcfMultiple]);
 
   const riskEval = useMemo(() => (asset ? evaluateRiskFlags(asset) : null), [asset]);
   const strategies = useMemo(() => (asset ? evaluateStrategyMatches(asset) : []), [asset]);
@@ -365,6 +430,111 @@ export default function ScreenerAssetDrawer({
                   </div>
                 ))}
               </section>
+
+              {/* Interactive 5Y Fair-Value Estimator (Zero API Cost) */}
+              {fairValueEst && (
+                <section className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Interactive 5Y Fair-Value Estimator
+                    </h3>
+                    <span
+                      className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                        fairValueEst.upsidePct >= 0
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-rose-500/15 text-rose-400'
+                      }`}
+                    >
+                      Est: {ccy}{fairValueEst.presentVal.toFixed(2)} ({fairValueEst.upsidePct >= 0 ? '+' : ''}
+                      {fairValueEst.upsidePct.toFixed(1)}%)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] text-slate-300">
+                    <label className="space-y-1">
+                      <div className="flex justify-between">
+                        <span>5Y Growth</span>
+                        <span className="font-mono font-bold text-white">{dcfGrowth}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={40}
+                        value={dcfGrowth}
+                        onChange={(e) => setDcfGrowth(Number(e.target.value))}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <div className="flex justify-between">
+                        <span>Exit P/E</span>
+                        <span className="font-mono font-bold text-white">{dcfMultiple}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={5}
+                        max={35}
+                        value={dcfMultiple}
+                        onChange={(e) => setDcfMultiple(Number(e.target.value))}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <div className="flex justify-between">
+                        <span>Discount Rate</span>
+                        <span className="font-mono font-bold text-white">{dcfDiscount}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={6}
+                        max={35}
+                        value={dcfDiscount}
+                        onChange={(e) => setDcfDiscount(Number(e.target.value))}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                  </div>
+                </section>
+              )}
+
+              {/* Bull vs. Bear Debate + Risk Veto */}
+              {debate && (
+                <section className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Bull vs. Bear & Risk Manager
+                    </h3>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-indigo-300">
+                      {debate.veto}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-lg p-2.5 space-y-1">
+                      <div className="font-bold text-emerald-400">Bull Case</div>
+                      {debate.bull.length === 0 ? (
+                        <p className="text-slate-500 text-[11px]">No strong bullish catalysts triggered.</p>
+                      ) : (
+                        <ul className="list-disc pl-4 space-y-0.5 text-slate-300 text-[11px]">
+                          {debate.bull.map((b, i) => (
+                            <li key={i}>{b}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="bg-rose-500/5 border border-rose-500/20 rounded-lg p-2.5 space-y-1">
+                      <div className="font-bold text-rose-400">Bear Case</div>
+                      {debate.bear.length === 0 ? (
+                        <p className="text-slate-500 text-[11px]">No major bearish red flags triggered.</p>
+                      ) : (
+                        <ul className="list-disc pl-4 space-y-0.5 text-slate-300 text-[11px]">
+                          {debate.bear.map((b, i) => (
+                            <li key={i}>{b}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* RIGHT COLUMN: Risk Flags + Strategy Match + Sector Peers */}

@@ -109,6 +109,7 @@ import {
   generateClientOrderId,
 } from '../lib/portfolioMutationStorage';
 import ScreenerView from '../components/ScreenerView';
+import TradingJournalCard from '../components/TradingJournalCard';
 
 const TAB_TITLES: Record<TabId, { icon: string; iconName: NavIconName; tr: string; en: string }> = {
   signals: { icon: '🎯', iconName: 'crosshair', tr: 'Sinyaller', en: 'Signals' },
@@ -5563,7 +5564,9 @@ export default function Home() {
 
         {/* TAB 2: MY PORTFOLIO & DCA */}
         {activeTab === 'portfolio' && (
-          <PortfolioView
+          <div className="space-y-4">
+            <TradingJournalCard />
+            <PortfolioView
             portfolio={portfolio}
             signals={signals}
             realizedTrades={realizedTrades}
@@ -5618,6 +5621,7 @@ export default function Home() {
             onResetToModelPortfolio={handleResetToModelPortfolio}
             onQuickAdminLogin={signInAsAdmin}
           />
+          </div>
         )}
 
         {/* TAB 3: DIVIDEND TRACKER */}
