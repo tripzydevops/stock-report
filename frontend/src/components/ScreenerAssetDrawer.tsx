@@ -399,6 +399,20 @@ export default function ScreenerAssetDrawer({
                       <span>
                         RSI (14): <strong className="text-white">{asset.rsi_14 !== null ? asset.rsi_14.toFixed(0) : 'N/A'}</strong>
                       </span>
+                      <span>
+                        Vol Ratio:{' '}
+                        <strong
+                          className={
+                            asset.volume_ratio !== null && asset.volume_ratio >= 1.3
+                              ? 'text-emerald-400'
+                              : asset.volume_ratio !== null && asset.volume_ratio < 0.7
+                              ? 'text-slate-500'
+                              : 'text-white'
+                          }
+                        >
+                          {asset.volume_ratio !== null ? `${asset.volume_ratio.toFixed(2)}x` : 'N/A'}
+                        </strong>
+                      </span>
                     </div>
                   </div>
                 ) : (

@@ -420,6 +420,9 @@ export default function ScreenerView({
                 <th onClick={() => handleSort('rsi_14')} className="px-3 py-3 cursor-pointer hover:text-white text-right">
                   RSI
                 </th>
+                <th className="px-3 py-3 text-right" title="Today's volume vs 20-day average">
+                  Vol
+                </th>
                 <th onClick={() => handleSort('high_52w_dist_pct')} className="px-3 py-3 cursor-pointer hover:text-white text-right">
                   52W Dist
                 </th>
@@ -545,6 +548,23 @@ export default function ScreenerView({
                       </td>
                       <td className="px-3 py-2.5 text-right text-slate-200">
                         {r.rsi_14 !== null ? r.rsi_14.toFixed(0) : <span className="text-slate-500 text-xs">N/A</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-xs">
+                        {r.volume_ratio !== null ? (
+                          <span
+                            className={
+                              r.volume_ratio >= 1.3
+                                ? 'text-emerald-400 font-semibold'
+                                : r.volume_ratio < 0.7
+                                ? 'text-slate-500'
+                                : 'text-slate-300'
+                            }
+                          >
+                            {r.volume_ratio.toFixed(1)}x
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-right text-slate-300">
                         {r.high_52w_dist_pct !== null ? `${r.high_52w_dist_pct.toFixed(1)}%` : 'N/A'}

@@ -39,6 +39,7 @@ export interface ScreenerRow {
   latest_date: string | null;
   latest_price: number | null;
   volume: number | null;
+  volume_ratio: number | null;
   ema_20: number | null;
   ema_50: number | null;
   ema_200: number | null;
@@ -172,6 +173,7 @@ export function useScreenerData() {
         latest_date: r.latest_date ? String(r.latest_date) : null,
         latest_price: toNum(r.latest_price),
         volume: toNum(r.volume),
+        volume_ratio: toNum(r.volume_ratio),
         ema_20: toNum(r.ema_20),
         ema_50: toNum(r.ema_50),
         ema_200: toNum(r.ema_200),
