@@ -34,6 +34,91 @@ from app.models.data_contracts import (
 
 from app.services.signal_persistence import validate_and_normalize_confidence, validate_trade_geometry
 
+
+def evaluate_signal_resolution(orig: dict, quote: dict) -> dict | None:
+    """
+    Pure chronological resolver for an open signal against a single bar/quote.
+    NEVER evaluates against a bar on or before signal_date, and NEVER falls back
+    to wall-clock today when quote['date'] is missing.
+    """
+    sig_date_str = str(orig.get("signal_date") or "")[:10]
+    quote_date = str(quote.get("date") or "")[:10]
+    if not sig_date_str or not quote_date or quote_date <= sig_date_str:
+        return None
+
+    try:
+        s_dt = datetime.strptime(sig_date_str, "%Y-%m-%d").date()
+        q_dt = datetime.strptime(quote_date, "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+    if q_dt <= s_dt:
+        return None
+
+    days_passed = 0
+    cur = s_dt
+    while cur < q_dt:
+        cur += timedelta(days=1)
+        if cur.weekday() < 5:
+            days_passed += 1
+
+    if days_passed < 1:
+        return None
+
+    entry_p = float(orig.get("entry_price") or 0)
+    stop_l = float(orig.get("stop_loss") or 0) if orig.get("stop_loss") else None
+    target_p = float(orig.get("target_1") or 0) if orig.get("target_1") else None
+    high_p = quote.get("high")
+    close_p = quote.get("close")
+
+    strat_lower = str(orig.get("strategy", "")).lower()
+    max_days = 20
+    if "breakout" in strat_lower or "momentum" in strat_lower:
+        max_days = 12
+    elif "squeeze" in strat_lower:
+        max_days = 15
+    elif "reversion" in strat_lower:
+        max_days = 10
+    elif "vwap" in strat_lower:
+        max_days = 15
+    elif "sweep" in strat_lower:
+        max_days = 10
+    elif "strength" in strat_lower or "rs" in strat_lower:
+        max_days = 18
+
+    outcome_status = None
+    pnl = 0.0
+    exit_msg = ""
+    exit_p = entry_p
+
+    if close_p is not None and stop_l and close_p <= stop_l:
+        outcome_status = "stopped_out"
+        exit_p = close_p
+        pnl = round(((close_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else -5.0
+        exit_msg = f"Daily-close stop loss triggered at {close_p} on {quote_date} (below stop {stop_l}). Archived to audit ledger."
+    elif high_p is not None and target_p and high_p >= target_p:
+        outcome_status = "target_hit"
+        exit_p = target_p
+        pnl = round(((target_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else 10.0
+        exit_msg = f"Target 1 objective reached at {target_p} on {quote_date} (High hit {high_p}). Archived to audit ledger."
+    elif days_passed >= max_days:
+        exit_p = close_p or entry_p
+        pnl = round(((exit_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else 0.0
+        outcome_status = "stopped_out" if pnl < 0 else "target_hit"
+        exit_msg = f"Max holding period ({max_days} trading days) expired on {quote_date} without target. Closed at {exit_p}."
+
+    if not outcome_status:
+        return None
+
+    return {
+        "status": outcome_status,
+        "exit_price": exit_p,
+        "outcome_pnl_pct": pnl,
+        "closed_date": quote_date,
+        "closed_at": f"{quote_date}T18:00:00Z",
+        "exit_reason": exit_msg,
+    }
+
 def _normalize_confidence(raw: float) -> float:
     """Canonicalize confidence to a 0-100 scale at the write boundary."""
     return validate_and_normalize_confidence(raw)
@@ -265,7 +350,11 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
 
         intraday_chg_amt = round(c - o, 4) if (c is not None and o is not None) else None
 
+        bar_date_val = row.get("Date")
+        bar_date_str = str(bar_date_val)[:10] if pd.notna(bar_date_val) and str(bar_date_val).strip() else None
+
         latest_asset_quotes[asset_id] = {
+            "date": bar_date_str,
             "open": o,
             "high": h,
             "low": l,
@@ -734,72 +823,16 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
                 continue
 
             aid = orig.get("asset_id")
-
-            # Evaluate outcome against latest quotes and time-stop objectively
-            entry_p = float(orig.get("entry_price") or 0)
-            stop_l = float(orig.get("stop_loss") or 0) if orig.get("stop_loss") else None
-            target_p = float(orig.get("target_1") or 0) if orig.get("target_1") else None
             quote = latest_asset_quotes.get(aid, {})
-            high_p = quote.get("high")
-            low_p = quote.get("low")
-            close_p = quote.get("close")
+            resolution = evaluate_signal_resolution(orig, quote)
+            if resolution:
+                outcome_status = resolution["status"]
+                exit_p = resolution["exit_price"]
+                pnl = resolution["outcome_pnl_pct"]
+                exit_msg = resolution["exit_reason"]
+                closed_ts = resolution["closed_at"]
+                closed_date_str = resolution["closed_date"]
 
-            # Determine strategy max holding days
-            strat_lower = str(orig.get("strategy", "")).lower()
-            max_days = 20
-            if "breakout" in strat_lower or "momentum" in strat_lower:
-                max_days = 12
-            elif "squeeze" in strat_lower:
-                max_days = 15
-            elif "reversion" in strat_lower:
-                max_days = 10
-            elif "vwap" in strat_lower:
-                max_days = 15
-            elif "sweep" in strat_lower:
-                max_days = 10
-            elif "strength" in strat_lower or "rs" in strat_lower:
-                max_days = 18
-
-            # Calculate business days passed
-            sig_date_str = str(orig.get("signal_date", ""))[:10]
-            days_passed = 0
-            try:
-                s_dt = datetime.strptime(sig_date_str, "%Y-%m-%d").date()
-                cur = s_dt
-                while cur < today_date:
-                    cur += timedelta(days=1)
-                    if cur.weekday() < 5:
-                        days_passed += 1
-            except Exception:
-                days_passed = 0
-
-            # Strict chronological check: Trade outcomes can ONLY be evaluated on bars strictly AFTER the signal date
-            if days_passed < 1 or today_date <= s_dt:
-                continue
-
-            # Outcome Evaluation:
-            outcome_status = None
-            pnl = 0.0
-            exit_msg = ""
-            exit_p = entry_p
-
-            if close_p is not None and stop_l and close_p <= stop_l:
-                outcome_status = "stopped_out"
-                exit_p = close_p
-                pnl = round(((close_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else -5.0
-                exit_msg = f"Daily-close stop loss triggered at {close_p} (below stop {stop_l}). Archived to audit ledger."
-            elif high_p is not None and target_p and high_p >= target_p:
-                outcome_status = "target_hit"
-                exit_p = target_p
-                pnl = round(((target_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else 10.0
-                exit_msg = f"Target 1 objective reached at {target_p} (High hit {high_p}). Archived to audit ledger."
-            elif days_passed >= max_days:
-                exit_p = close_p or entry_p
-                pnl = round(((exit_p - entry_p) / entry_p) * 100, 2) if entry_p > 0 else 0.0
-                outcome_status = "stopped_out" if pnl < 0 else "target_hit"
-                exit_msg = f"Max holding period ({max_days} trading days) expired without target. Closed at {exit_p}."
-
-            if outcome_status:
                 orig_rat = orig.get("ai_rationale") or ""
                 # Preserve original entry rationale rather than overwriting it
                 if orig_rat.strip().startswith("{") and orig_rat.strip().endswith("}"):
@@ -809,7 +842,7 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
                             "status": outcome_status,
                             "exit_price": exit_p,
                             "outcome_pnl_pct": pnl,
-                            "closed_at": today_str,
+                            "closed_at": closed_date_str,
                             "exit_reason": exit_msg,
                         }
                         final_rationale = json.dumps(resolved_payload, ensure_ascii=False)
@@ -822,7 +855,7 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
                     "id": orig["id"],
                     "status": outcome_status,
                     "outcome_pnl_pct": pnl,
-                    "closed_at": today_str,
+                    "closed_at": closed_ts,
                     "ai_rationale": final_rationale
                 })
 
