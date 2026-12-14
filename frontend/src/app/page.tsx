@@ -4666,6 +4666,20 @@ export default function Home() {
           if (previousPortfolioSnapshot.length > 0) {
             setPortfolio(previousPortfolioSnapshot);
             setDividends(prevDivs => deriveDividendsFromPortfolio(previousPortfolioSnapshot, prevDivs, dividendSummaryMap));
+            if (typeof window !== 'undefined') {
+              try {
+                localStorage.setItem(GUEST_PORTFOLIO_KEY, JSON.stringify(previousPortfolioSnapshot));
+                localStorage.setItem('market_pulse_cached_portfolio', JSON.stringify(previousPortfolioSnapshot));
+                const stored = localStorage.getItem('portfolio_strategy_overrides');
+                const overrides = stored ? JSON.parse(stored) : {};
+                if (targetItem.strategyType) {
+                  overrides[cleanSym] = targetItem.strategyType;
+                } else {
+                  delete overrides[cleanSym];
+                }
+                localStorage.setItem('portfolio_strategy_overrides', JSON.stringify(overrides));
+              } catch (e) {}
+            }
           }
         }
       }
