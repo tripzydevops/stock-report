@@ -67,15 +67,20 @@ export function getAuthenticatedSupabase(request: Request): SupabaseClient {
   });
 }
 
+export function hasServiceRoleKey(): boolean {
+  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY);
+}
+
 /**
  * Privileged administrative Supabase client.
  * Uses SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_KEY to bypass RLS for administrative operations.
  * If service role key is absent, gracefully falls back to getServerSupabase() to allow permitted operations.
  */
 export function getAdminSupabase(): SupabaseClient {
-  if (serviceRoleKey) {
+  const activeServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
+  if (activeServiceKey) {
     if (!adminClient) {
-      adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      adminClient = createClient(supabaseUrl, activeServiceKey, {
         auth: {
           persistSession: false,
           autoRefreshToken: false,

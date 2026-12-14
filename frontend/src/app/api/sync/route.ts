@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminSupabase, getAuthenticatedSupabase, verifyCronAuthorization } from '@/lib/supabaseServer';
+import { getAdminSupabase, getAuthenticatedSupabase, hasServiceRoleKey, verifyCronAuthorization } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, fetchTradingViewBistQuotesBatch, getBistTradingSessionDate, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
 
 const HIGH_PRIORITY_MACRO = [
@@ -353,7 +353,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Privileged admin Supabase client (gracefully falls back to server client if key is missing)
+    if (!hasServiceRoleKey()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Missing server SUPABASE_SERVICE_ROLE_KEY in environment variables',
+        },
+        { status: 503 }
+      );
+    }
+
+    // Privileged admin Supabase client
     const supabase = getAdminSupabase();
 
     const body = await request.json().catch(() => ({ action: 'refresh' }));
