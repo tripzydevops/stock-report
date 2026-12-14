@@ -161,7 +161,7 @@ Provide:
 Respond in ${isEn ? 'English' : 'Turkish'}. No fluff, maximum precision.`;
 
         const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -184,9 +184,9 @@ Respond in ${isEn ? 'English' : 'Turkish'}. No fluff, maximum precision.`;
 
     if (!aiSynthesis) {
       if (isEn) {
-        aiSynthesis = `Position is currently trading at ${currSym}${currentPrice.toFixed(2)} (${pnlPercent >= 0 ? '+' : ''}${pnlPercent.toFixed(2)}%). Institutional rule: Sell ${t1Shares} shares at Target 1 (${currSym}${target1Price.toFixed(2)}) to lock in ${currSym}${t1Profit.toFixed(2)} profit, then immediately adjust stop-loss to Breakeven (${currSym}${entryPrice.toFixed(2)}). When price pulls back into the ${currSym}${pullbackSupportMin}–${currSym}${pullbackSupportMax} support pocket, re-accumulate up to ${potentialRebuyShares} shares using the proceeds.`;
+        aiSynthesis = `Position is currently trading at ${currSym}${currentPrice.toFixed(2)} (${pnlPercent >= 0 ? '+' : ''}${pnlPercent.toFixed(2)}%). Institutional rule: Sell ${t1Shares} shares at Target 1 (${currSym}${target1Price.toFixed(2)}) to free ${currSym}${t1Proceeds.toFixed(2)} in total sale proceeds (${currSym}${t1Profit.toFixed(2)} net profit), then immediately move stop-loss on the remaining ${t2Shares} shares to Breakeven (${currSym}${entryPrice.toFixed(2)}). When price pulls back into the ${currSym}${pullbackSupportMin}–${currSym}${pullbackSupportMax} support pocket, redeploy that ${currSym}${t1Proceeds.toFixed(2)} sale cash to buy back up to ${potentialRebuyShares} shares.`;
       } else {
-        aiSynthesis = `Pozisyon cari olarak ${currSym}${currentPrice.toFixed(2)} seviyesinde işlem görüyor (${pnlPercent >= 0 ? '+' : ''}%${pnlPercent.toFixed(2)}). Kurumsal yönetim kuralı: Hedef 1 (${currSym}${target1Price.toFixed(2)}) seviyesinde ${t1Shares} adet hisseyi nakde çevirerek ${currSym}${t1Profit.toFixed(2)} net kârı kilitleyin ve kalan ${t2Shares} hissenin zarar kesini giriş maliyetinize (${currSym}${entryPrice.toFixed(2)}) çekin. Fiyat ${currSym}${pullbackSupportMin}–${currSym}${pullbackSupportMax} destek cebine düzeltme yaptığında, kilitlenen nakit ile ${potentialRebuyShares} adede kadar geri alım planlayın.`;
+        aiSynthesis = `Pozisyon cari olarak ${currSym}${currentPrice.toFixed(2)} seviyesinde işlem görüyor (${pnlPercent >= 0 ? '+' : ''}%${pnlPercent.toFixed(2)}). Kurumsal yönetim kuralı: Hedef 1 (${currSym}${target1Price.toFixed(2)}) seviyesinde ${t1Shares} adet hisseyi satarak toplam ${currSym}${t1Proceeds.toFixed(2)} satış nakdi oluşturun (${currSym}${t1Profit.toFixed(2)} net kâr) ve kalan ${t2Shares} hissenin zarar kesini giriş maliyetinize (${currSym}${entryPrice.toFixed(2)}) çekin. Fiyat ${currSym}${pullbackSupportMin}–${currSym}${pullbackSupportMax} destek cebine düzeltme yaptığında, bu ${currSym}${t1Proceeds.toFixed(2)} toplam satış nakdi ile ${potentialRebuyShares} adede kadar geri alım planlayın.`;
       }
     }
 
