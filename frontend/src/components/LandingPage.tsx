@@ -16,6 +16,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import RegulatoryDisclaimer from './RegulatoryDisclaimer';
 
 export interface LandingSignalPreview {
   symbol: string;
@@ -683,6 +684,10 @@ export default function LandingPage({
                 : 'No credit card required · Non-advisory quantitative research'}
             </span>
           </div>
+        </section>
+
+        <section className="max-w-5xl mx-auto px-4 pb-12">
+          <RegulatoryDisclaimer variant="full" />
         </section>
       </main>
     </div>

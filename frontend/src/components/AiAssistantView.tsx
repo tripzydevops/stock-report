@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import RegulatoryDisclaimer from './RegulatoryDisclaimer';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useAiChatThreads } from '../hooks/useAiChatThreads';
@@ -1190,6 +1191,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             </button>
           )}
         </form>
+        <RegulatoryDisclaimer variant="compact" context="ai" className="mt-2 pt-2" />
       </div>
     </div>
   );

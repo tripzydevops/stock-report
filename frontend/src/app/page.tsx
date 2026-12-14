@@ -110,6 +110,7 @@ import {
 } from '../lib/portfolioMutationStorage';
 import ScreenerView from '../components/ScreenerView';
 import PortfolioRiskDesk from '../components/PortfolioRiskDesk';
+import RegulatoryDisclaimer from '../components/RegulatoryDisclaimer';
 
 const TAB_TITLES: Record<TabId, { icon: string; iconName: NavIconName; tr: string; en: string }> = {
   signals: { icon: '🎯', iconName: 'crosshair', tr: 'Sinyaller', en: 'Signals' },
@@ -5763,6 +5764,12 @@ export default function Home() {
             onOpenSettings={() => setIsSettingsSheetOpen(true)}
           />
         )}
+
+        <RegulatoryDisclaimer
+          variant="compact"
+          context={activeTab === 'signals' ? 'signals' : activeTab === 'assistant' ? 'ai' : 'general'}
+          className="mt-6 mb-2"
+        />
       </main>
 
       {/* Mobile Sticky Bottom Navigation (< 768px) */}

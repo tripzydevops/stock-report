@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { TabId } from './SidebarNav';
+import RegulatoryDisclaimer from './RegulatoryDisclaimer';
 
 interface HelpCenterViewProps {
   onNavigateToTab: (tab: TabId) => void;
@@ -1778,6 +1779,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
           )}
         </div>
       </div>
+
+      <RegulatoryDisclaimer variant="full" />
     </div>
   );
 }
