@@ -4575,62 +4575,60 @@ export default function Home() {
 
   const handleToggleStrategyType = async (symbol: string) => {
     const cleanSym = symbol.replace('.IS', '').toUpperCase();
-    let newStrategy: 'SWING' | 'RECOVERY_DCA' | 'CORE' | 'CORE_DIVIDEND' = 'SWING';
-    let newBucket: 'swing' | 'recovery' | 'core' | 'dividend' = 'swing';
+    const targetItem = portfolio.find(
+      item => item.symbol.replace('.IS', '').toUpperCase() === cleanSym
+    );
+    if (!targetItem) return;
+
+    // Cycle: SWING -> RECOVERY_DCA -> CORE -> CORE_DIVIDEND -> SWING
+    let newStrategy: 'SWING' | 'RECOVERY_DCA' | 'CORE' | 'CORE_DIVIDEND' = 'RECOVERY_DCA';
+    let newBucket: 'swing' | 'recovery' | 'core' | 'dividend' = 'recovery';
+    if (targetItem.strategyType === 'RECOVERY_DCA') {
+      newStrategy = 'CORE';
+      newBucket = 'core';
+    } else if (targetItem.strategyType === 'CORE') {
+      newStrategy = 'CORE_DIVIDEND';
+      newBucket = 'dividend';
+    } else if (targetItem.strategyType === 'CORE_DIVIDEND' || targetItem.isDividend) {
+      newStrategy = 'SWING';
+      newBucket = 'swing';
+    }
+
+    // Preserve existing stop for SWING/RECOVERY; clear for Core/Dividend
     let newStopLoss = 0;
-    let previousPortfolioSnapshot: PortfolioItem[] = [];
+    if (newStrategy === 'SWING') {
+      newStopLoss = targetItem.stopLoss > 0 ? targetItem.stopLoss : Number((targetItem.entryPrice * 0.95).toFixed(2));
+    } else if (newStrategy === 'RECOVERY_DCA') {
+      newStopLoss = targetItem.stopLoss > 0 ? targetItem.stopLoss : 0;
+    }
 
-    setPortfolio(prev => {
-      previousPortfolioSnapshot = prev;
-      const updated = prev.map(item => {
-        if (item.symbol.replace('.IS', '').toUpperCase() !== cleanSym) return item;
-        // Cycle: SWING -> RECOVERY_DCA -> CORE -> CORE_DIVIDEND -> SWING
-        if (item.strategyType === 'RECOVERY_DCA') {
-          newStrategy = 'CORE';
-          newBucket = 'core';
-        } else if (item.strategyType === 'CORE') {
-          newStrategy = 'CORE_DIVIDEND';
-          newBucket = 'dividend';
-        } else if (item.strategyType === 'CORE_DIVIDEND' || item.isDividend) {
-          newStrategy = 'SWING';
-          newBucket = 'swing';
-        } else {
-          newStrategy = 'RECOVERY_DCA';
-          newBucket = 'recovery';
-        }
-
-        // Preserve existing stop for SWING/RECOVERY; clear for Core/Dividend
-        if (newStrategy === 'SWING') {
-          newStopLoss = item.stopLoss > 0 ? item.stopLoss : Number((item.entryPrice * 0.95).toFixed(2));
-        } else if (newStrategy === 'RECOVERY_DCA') {
-          newStopLoss = item.stopLoss > 0 ? item.stopLoss : 0;
-        } else {
-          newStopLoss = 0;
-        }
-        const distToStop = newStopLoss > 0 && item.currentPrice > 0 ? ((item.currentPrice - newStopLoss) / item.currentPrice) * 100 : 0;
-
-        return {
-          ...item,
-          strategyType: newStrategy,
-          isDividend: newStrategy === 'CORE_DIVIDEND',
-          stopLoss: newStopLoss,
-          distanceToStop: distToStop
-        };
-      });
-
-      setDividends(prevDivs => deriveDividendsFromPortfolio(updated, prevDivs, dividendSummaryMap));
-
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(GUEST_PORTFOLIO_KEY, JSON.stringify(updated));
-          localStorage.setItem('market_pulse_cached_portfolio', JSON.stringify(updated));
-          if (!user || isDemoMode) {
-            markGuestCustomized();
-          }
-        } catch (e) {}
-      }
-      return updated;
+    const previousPortfolioSnapshot = portfolio;
+    const updatedPortfolio = portfolio.map(item => {
+      if (item.symbol.replace('.IS', '').toUpperCase() !== cleanSym) return item;
+      const distToStop = newStopLoss > 0 && item.currentPrice > 0
+        ? ((item.currentPrice - newStopLoss) / item.currentPrice) * 100
+        : 0;
+      return {
+        ...item,
+        strategyType: newStrategy,
+        isDividend: newStrategy === 'CORE_DIVIDEND',
+        stopLoss: newStopLoss,
+        distanceToStop: distToStop
+      };
     });
+
+    setPortfolio(updatedPortfolio);
+    setDividends(prevDivs => deriveDividendsFromPortfolio(updatedPortfolio, prevDivs, dividendSummaryMap));
+
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(GUEST_PORTFOLIO_KEY, JSON.stringify(updatedPortfolio));
+        localStorage.setItem('market_pulse_cached_portfolio', JSON.stringify(updatedPortfolio));
+        if (!user || isDemoMode) {
+          markGuestCustomized();
+        }
+      } catch (e) {}
+    }
 
     // Cache locally so it immediately persists across sessions
     try {
