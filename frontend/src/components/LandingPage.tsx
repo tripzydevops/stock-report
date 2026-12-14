@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Activity,
   Search,
@@ -686,8 +687,22 @@ export default function LandingPage({
           </div>
         </section>
 
-        <section className="max-w-5xl mx-auto px-4 pb-12">
+        <section className="max-w-5xl mx-auto px-4 pb-12 space-y-4">
           <RegulatoryDisclaimer variant="full" />
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-4">
+              <Link href="/terms" className="hover:text-slate-300 transition-colors">
+                {isTr ? 'Kullanım Koşulları' : 'Terms of Service'}
+              </Link>
+              <Link href="/privacy" className="hover:text-slate-300 transition-colors">
+                {isTr ? 'Gizlilik Politikası' : 'Privacy Policy'}
+              </Link>
+              <Link href="/refunds" className="hover:text-slate-300 transition-colors">
+                {isTr ? 'İade Politikası' : 'Refund Policy'}
+              </Link>
+            </div>
+            <span>© 2026 MarketPulse</span>
+          </div>
         </section>
       </main>
     </div>
