@@ -9,12 +9,14 @@ interface HelpCenterViewProps {
   onOpenSettings?: () => void;
 }
 
-type HelpCategory = 'all' | 'basics' | 'signals' | 'portfolio' | 'dividend' | 'quant' | 'scorecard' | 'faq';
+type HelpCategory = 'all' | 'basics' | 'screener' | 'signals' | 'portfolio' | 'dividend' | 'quant' | 'scorecard' | 'faq';
 
 type WalkthroughTab = 
   | 'signals'
+  | 'screener'
   | 'copilot'
   | 'playbook'
+  | 'journal'
   | 'calculator'
   | 'dca'
   | 'stoploss'
@@ -45,6 +47,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
   const categories: { id: HelpCategory; labelTr: string; labelEn: string; icon: string }[] = [
     { id: 'all', labelTr: 'Tümü', labelEn: 'All Topics', icon: '🌐' },
     { id: 'basics', labelTr: 'Yeni Başlayanlar', labelEn: 'Beginner Basics', icon: '🌱' },
+    { id: 'screener', labelTr: 'Tarayıcı & Karşılaştır', labelEn: 'Screener & Compare', icon: '🔍' },
     { id: 'signals', labelTr: 'Sinyaller & DCA', labelEn: 'Signals & DCA', icon: '🎯' },
     { id: 'portfolio', labelTr: 'Portföy & Hesaplama', labelEn: 'Portfolio & Sizing', icon: '💼' },
     { id: 'dividend', labelTr: 'Temettü & Arbitraj', labelEn: 'Dividends & Arbitrage', icon: '💰' },
@@ -245,6 +248,54 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
       aEn: 'MarketPulse supports seamless multi-currency accounting. Your US holdings are converted to TRY using live exchange rates. Use the "TRY / USD" toggle in the Portfolio header to view your entire net worth denominated in either currency with 1 tap.',
       category: 'portfolio',
       tag: 'Döviz & Kurlar',
+    },
+    {
+      qTr: 'Tarayıcı (Screener) 0–10 Bileşik Skor ve 3 Bölgeli Değerleme Göstergesi nasıl hesaplanır?',
+      qEn: 'How are the Screener 0–10 Composite Score and 3-Zone Valuation Gauge calculated?',
+      aTr: 'Her hisse 3 temel sütun üzerinden 0–10 puan alır: %40 Büyüme (gelir/kâr büyümesi), %35 Finansal Güç (kâr marjı, ROE, Borç/Özsermaye) ve %25 Değerleme (F/K ve analist hedef getirisi). BIST hisseleri Türkiye enflasyonuna göre uyarlanmış eşiklerle, ABD hisseleri ise ABD piyasa standartlarıyla puanlanır. Değerleme Göstergesi tablo ile birebir uyumlu 3 bölge kullanır: İskontolu (≥ 7.0), Adil Değer (4.0–6.9) ve Pahalı / Gerilmiş (< 4.0). "Score | Raw" geçişiyle ham finansal oranları anında görebilirsiniz.',
+      aEn: 'Every stock is scored 0–10 across three pillars: 40% Growth (revenue/earnings momentum), 35% Financial Strength (margins, ROE, Debt/Equity), and 25% Valuation (P/E and analyst target upside). BIST equities use inflation-adjusted thresholds while US stocks use US market bounds. The Valuation Gauge matches the table\'s 3 bands: Discounted (≥ 7.0), Fair Value (4.0–6.9), and Stretched (< 4.0). Toggle "Score | Raw" anytime to inspect raw financial ratios.',
+      category: 'screener',
+      tag: 'Screener & Skor',
+    },
+    {
+      qTr: '2 Sütunlu Hisse Analiz Modalı, 5 Yıllık Adil Değer Tahmincisi ve Boğa/Ayı Tartışması nedir?',
+      qEn: 'What is inside the 2-Column Stock Insights Modal, 5Y Fair-Value Estimator & Bull/Bear Debate?',
+      aTr: 'Tarayıcıda herhangi bir hisseye tıkladığınızda sol sütunda etkileşimli fiyat grafiği (1A–YTD + 200 EMA) ve temel oranlar; sağ sütunda ise 3 Bölgeli Değerleme Göstergesi, Otomatik Risk Bayrakları (eksik verisi olan hisselerde "Yetersiz Veri" uyarısıyla), Strateji Uyumu (X/Y %), Boğa vs. Ayı Tartışması + Risk Yöneticisi Vetosu ve En Yüksek Puanlı Sektör Rakipleri açılır. Etkileşimli 5 Yıllık Adil Değer Tahmincisi ile Büyüme, Çıkış F/K ve İskonto Oranı kaydırıcılarını değiştirerek kendi değerleme senaryonuzu anında test edebilirsiniz.',
+      aEn: 'Clicking any ticker in the Screener opens a 2-column research workspace: the left column shows an interactive price chart (1M–YTD + 200 EMA) and key fundamentals, while the right column displays the 3-Zone Valuation Gauge, Automated Risk Flags (explicitly marking "Insufficient data" when inputs are missing), Strategy Match (X/Y %), Bull vs. Bear Debate + Risk Manager Veto, and Top-Rated Sector Peers. Use the interactive 5Y Fair-Value Estimator sliders (Growth, Exit P/E, Discount Rate) to stress-test your own valuation assumptions.',
+      category: 'screener',
+      tag: 'Analiz Modalı',
+    },
+    {
+      qTr: 'REITs & BDCs sekmesi, 2–4 Hisse Karşılaştırma ve Hacim Oranı (Vol Ratio) nasıl kullanılır?',
+      qEn: 'How do I use the REITs & BDCs tab, 2–4 Asset Compare, and Volume Ratio (Vol Ratio)?',
+      aTr: 'REITs & BDCs sekmesi O, VICI, ARCC, MAIN, OBDC, TRIN gibi yüksek temettülü gayrimenkul ve iş geliştirme şirketlerini tek yerde toplar (BDC\'lerde Fiyat/NAV ve temettü sürdürülebilirliğini kontrol edin). Tarayıcıda 2 ila 4 hisseyi işaretleyip "Karşılaştır"a bastığınızda aynı başlangıç tarihine 0%\'dan hizalanmış getiri grafiği ve benzer varlık sınıfları arasında ★ kazanan rozetleri görürsünüz. Hacim Oranı (Vol Ratio), son işlem hacminin 20 günlük ortalamaya oranıdır: ≥ 1.3x kurumsal teyitli güçlü katılımı, < 0.7x ise zayıf/hacimsiz hareketi gösterir.',
+      aEn: 'The REITs & BDCs tab groups income-focused REITs and Business Development Companies (such as O, VICI, ARCC, MAIN, OBDC, TRIN) in one view. Select 2 to 4 tickers and click "Compare" for a date-aligned 0%-indexed return chart and like-for-like ★ winner badges. Volume Ratio (Vol Ratio) compares the latest session volume to its 20-day average: ≥ 1.3x confirms institutional participation, while < 0.7x warns of a low-conviction move.',
+      category: 'screener',
+      tag: 'Karşılaştırma & Hacim',
+    },
+    {
+      qTr: 'Sinyal Oluşma Tarihi, Maksimum Çıkış Tarihi ve tekrarlayan sinyallerde ne yapmalıyım?',
+      qEn: 'What do Signal Placed Date, Max Exit Date, and repeat signals mean?',
+      aTr: 'Her sinyal kartında artık "📅 Oluşma" (sinyalin tetiklendiği tarih) ve "⏳ Maks. Çıkış (X gün kaldı)" (stratejinin maksimum elde tutma süresine göre planlı çıkış tarihi) yer alır. Aynı hisse 2. veya 3. gün üst üste sinyal üretirse bu bir "Teyit Sinyali"dir (kurulumun hâlâ geçerli olduğunu gösterir) — zaten tam pozisyon aldıysanız aynı işleme tekrar girmeyin. Sadece ilk girişte yarım lot aldıysanız veya fiyat destek/EMA20\'ye sağlıklı geri çekilme yaptıysa ve Vol Ratio ≥ 1.3x ise ekleme değerlendirilebilir.',
+      aEn: 'Every signal card displays "📅 Placed" (when the setup triggered) and "⏳ Max Exit (Xd left)" (the planned time-stop based on the strategy\'s holding window). If the same ticker fires again on Day 2 or Day 3, treat it as a confirmation that the setup remains valid — do not blindly double-enter if you already hold a full position. Only add if you scaled in partially or after a clean pullback with strong volume confirmation (Vol Ratio ≥ 1.3x).',
+      category: 'signals',
+      tag: 'Sinyal Zamanlaması',
+    },
+    {
+      qTr: 'İşlem Günlüğü (Trading Journal) ve Strateji Sepetleri (Swing / Core / Dividend) ne işe yarar?',
+      qEn: 'How do the Trading Journal and Strategy Buckets (Swing / Core / Dividend) work?',
+      aTr: 'Portföy sayfasının üstündeki İşlem Günlüğü kartı kapalı satış işlemlerinizin gerçekleşen kâr/zararını, kazanma oranını (Win Rate) ve stop-loss girilmemiş "Swing" pozisyonları için otomatik uyarıları gösterir. Her açık pozisyonu tek tıkla 3 sepetten birine etiketleyebilirsiniz: Swing (kısa vadeli, kesin stop-loss zorunlu), Core (uzun vadeli büyüme / kademeli DCA) veya Dividend (temettü nakit akışı, düşüşlerde elde tutulur). Bu ayrım, kısa vadeli bir trade\'in yanlışlıkla zararda uzun vadeli yatırıma dönüşmesini önler.',
+      aEn: 'The Trading Journal card above your Portfolio tracks closed sells, realized P&L, win rate, and flags any "Swing" position missing a stop-loss. Tag each open holding into one of 3 buckets with 1 click: Swing (short-term trade with strict stop discipline), Core (long-term compounder / planned DCA), or Dividend (income holding built to hold through dips). Tagging at entry stops losing swing trades from quietly turning into unplanned long-term holds.',
+      category: 'portfolio',
+      tag: 'Günlük & Sepetler',
+    },
+    {
+      qTr: 'AI Copilot v2 hangi canlı verilerimi görür ve sohbet geçmişim nasıl saklanır?',
+      qEn: 'What live data can AI Copilot v2 see, and how is my chat history saved?',
+      aTr: 'AI Copilot v2 sunucu tarafında yönetilen Gemini 3.1/3.5 akışıyla çalışır ve hesabınıza özel RLS korumalı canlı verileri okur: açık pozisyonlarınız (güncel fiyat, K/Z, RSI, EMA200, skor), kapalı işlemleriniz, tahmini nakit bakiyeniz (transferler + gerçekleşen emirler), piyasa rejimi, bahsettiğiniz hisselerin Screener temel verileri ve önümüzdeki 60 günlük temettü takvimi. Sohbetleriniz bulutta senkronize edilir ("💬" butonuyla sohbetler arası geçiş yapabilir, yeniden adlandırabilir veya silebilirsiniz). Yanıt ortasında "Durdur"a basarsanız üretilen kısım kaydedilir; yanıttaki kalın hisse sembollerine tıklayarak doğrudan hisse detayına gidebilirsiniz.',
+      aEn: 'AI Copilot v2 streams live via server-managed Gemini 3.1/3.5 and reads your RLS-scoped account data: open holdings (live price, P&L, RSI, EMA200, score), closed trades, estimated cash ledger (transfers + filled orders), market regime, Screener fundamentals for mentioned tickers, and upcoming 60-day dividends. Threads sync to the cloud (use the "💬" switcher to switch, rename, or delete threads). Clicking Stop mid-reply saves the partial answer, Regenerate replaces the last reply in place, and bolded ticker pills open the Asset Detail view directly.',
+      category: 'quant',
+      tag: 'AI Copilot v2',
     },
   ];
 
@@ -447,6 +498,17 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
           </button>
           <button
             type="button"
+            onClick={() => setActiveWalkthroughTab('screener')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeWalkthroughTab === 'screener'
+                ? 'bg-cyan-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            🔍 {language === 'tr' ? 'Tarayıcı & Analiz Modalı' : 'Screener & Insights'}
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveWalkthroughTab('copilot')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
               activeWalkthroughTab === 'copilot'
@@ -466,6 +528,17 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
             }`}
           >
             📋 {language === 'tr' ? 'Kâr Al & Alttan Topla (Playbook)' : 'Scale-Out & Rebuy Playbook'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveWalkthroughTab('journal')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeWalkthroughTab === 'journal'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            📓 {language === 'tr' ? 'Günlük & Sepetler' : 'Journal & Buckets'}
           </button>
           <button
             type="button"
@@ -564,7 +637,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            🤖 {language === 'tr' ? 'AI Gemini Danışmanı' : 'AI Gemini Engine'}
+            🤖 {language === 'tr' ? 'AI Copilot v2' : 'AI Copilot v2'}
           </button>
           <button
             type="button"
@@ -679,6 +752,154 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                   </ul>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {activeWalkthroughTab === 'screener' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="p-4 sm:p-5 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/70 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-base">🔍</span>
+                <span className="text-xs font-black text-cyan-700 dark:text-cyan-300 uppercase tracking-wider">
+                  {language === 'tr' ? 'Tarayıcı, Karşılaştırma & 2 Sütunlu Analiz Modalı' : 'Screener, Side-by-Side Compare & 2-Column Insights Modal'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {language === 'tr'
+                  ? '1.300+ ABD, BIST, ETF, REIT ve BDC varlığını 0–10 Bileşik Skor (Büyüme %40, Güç %35, Değerleme %25) ve hazır filtrelerle saniyeler içinde tarayın; 2–4 hisseyi yan yana karşılaştırın.'
+                  : 'Screen 1,300+ US, BIST, ETF, REIT, and BDC assets using our 0–10 Composite Score (40% Growth, 35% Strength, 25% Value) and instant presets, or compare 2–4 tickers side by side.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-cyan-600 dark:text-cyan-400">
+                  {language === 'tr' ? '1. 3 Bölgeli Değerleme' : '1. 3-Zone Valuation'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'İskontolu (≥7.0), Adil Değer (4.0–6.9) ve Pahalı (<4.0). Tablo ve grafik göstergesi aynı eşikleri kullanır.'
+                    : 'Discounted (≥7.0), Fair Value (4.0–6.9), and Stretched (<4.0). Table badges and the visual gauge share exact thresholds.'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                  {language === 'tr' ? '2. 5Y Değerleme & Boğa/Ayı' : '2. 5Y Estimator & Debate'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Hisseye tıklayın: sol tarafta 1A–YTD grafik + 200 EMA, sağda 5Y Adil Değer kaydırıcıları, Boğa/Ayı tartışması ve Risk Vetosu.'
+                    : 'Click any row for a 1M–YTD chart + 200 EMA on the left, plus interactive 5Y Fair-Value sliders, Bull vs. Bear debate, and Risk Veto on the right.'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-amber-600 dark:text-amber-400">
+                  {language === 'tr' ? '3. Risk Bayrakları & Rakipler' : '3. Risk Flags & Peers'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Negatif F/K, D/E > 1.5, 200 EMA altı ve yüksek volatilite otomatik işaretlenir; aynı sektördeki en iyi 6 rakiple tek tıkla kıyaslayın.'
+                    : 'Flags negative P/E, D/E > 1.5, below 200 EMA, and high ATR (or "Insufficient data"), with 1-click Compare against top 6 sector peers.'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-purple-600 dark:text-purple-400">
+                  {language === 'tr' ? '4. Hacim Oranı & İzleme' : '4. Vol Ratio & Watchlist'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Vol Ratio ≥ 1.3x kurumsal teyidi gösterir. ☆/★ ile izleme listesine ekleyin veya "+ Hisse Ekle" ile yeni sembol tanımlayın.'
+                    : 'Vol Ratio ≥ 1.3x signals institutional confirmation. Star any row with ☆/★ for your Watchlist or use "+ Add Stock" to track new tickers.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateToTab('screener')}
+              className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+            >
+              <span>🔍</span>
+              <span>{language === 'tr' ? 'Tarayıcı & Karşılaştır\'ı Aç' : 'Open Screener & Compare'}</span>
+              <span>→</span>
+            </button>
+          </div>
+        )}
+
+        {activeWalkthroughTab === 'journal' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-base">📓</span>
+                <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
+                  {language === 'tr' ? 'İşlem Günlüğü, Strateji Sepetleri & Sinyal Zamanlaması' : 'Trading Journal, Strategy Buckets & Signal Timing'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {language === 'tr'
+                  ? 'Disiplinli risk yönetimi için her pozisyonu girişte etiketleyin, kapalı işlemlerinizin performansını ölçün ve sinyal kartlarındaki oluşma/çıkış tarihlerini takip edin.'
+                  : 'Tag every holding at entry so short-term trades never become accidental long-term bags, track realized win rate in your Trading Journal, and follow signal Placed / Max Exit dates.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-rose-600 dark:text-rose-400">
+                  ⚡ {language === 'tr' ? 'Swing / Core / Dividend Sepetleri' : 'Swing / Core / Dividend Buckets'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Swing: kesin stop-loss gerektirir (stopsızsa günlük uyarır). Core: uzun vadeli DCA büyüme. Dividend: temettü nakit akışı.'
+                    : 'Swing: strict stop-loss required (Journal warns if unprotected). Core: long-term growth & planned DCA. Dividend: hold for income.'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-blue-600 dark:text-blue-400">
+                  📅 {language === 'tr' ? 'Oluşma & Maks. Çıkış Tarihi' : 'Placed & Max Exit Dates'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Sinyal kartları tetiklenme tarihini (📅) ve stratejiye göre kalan maksimum işlem gününü (⏳ X gün kaldı) gösterir.'
+                    : 'Signal cards display the trigger date (📅 Placed) and the planned holding time-stop (⏳ Max Exit, Xd left).'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-amber-600 dark:text-amber-400">
+                  🔁 {language === 'tr' ? 'Tekrarlayan Sinyal Kuralı' : 'Repeat Signal Rule'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? '2.–3. gün gelen aynı sinyal bir teyittir; tam pozisyonunuz varsa tekrar almayın. Sadece eksik lot veya destek geri çekilmesinde ekleyin.'
+                    : 'A Day 2–3 repeat signal confirms validity — do not double-enter a full position. Only add if under-sized or on a clean pullback.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('portfolio')}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+              >
+                <span>💼</span>
+                <span>{language === 'tr' ? 'Portföy & Günlüğü Aç' : 'Open Portfolio & Journal'}</span>
+                <span>→</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('signals')}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+              >
+                <span>🎯</span>
+                <span>{language === 'tr' ? 'Sinyalleri Gör' : 'View Trade Signals'}</span>
+                <span>→</span>
+              </button>
             </div>
           </div>
         )}
@@ -1035,25 +1256,74 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
 
         {activeWalkthroughTab === 'gemini' && (
           <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 space-y-2">
-              <span className="text-xs font-black text-purple-700 dark:text-purple-300 uppercase tracking-wider block">
-                {language === 'tr' ? 'Google Gemini Entegrasyonu Nasıl Yapılır?' : 'How to Connect Google Gemini AI:'}
-              </span>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+            <div className="p-4 sm:p-5 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-base">🤖</span>
+                <span className="text-xs font-black text-purple-700 dark:text-purple-300 uppercase tracking-wider block">
+                  {language === 'tr' ? 'AI Piyasa & Portföy Copilot v2 (Canlı Veri + Bulut Sohbet)' : 'AI Market & Portfolio Copilot v2 (Live Data + Cloud Threads)'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 {language === 'tr'
-                  ? 'MarketPulse dahili olarak 20+ sektör analiz kurallarına sahiptir. Eğer Google AI Studio üzerinden aldığınız ücretsiz Gemini API anahtarınızı sol alt menüdeki "Ayarlar" sekmesinden eklerseniz, AI Danışmanı canlı web verileriyle birleşerek dilediğiniz tüm hisseler için detaylı bilanço ve temettü gerekçesi üretir.'
-                  : 'MarketPulse includes built-in reasoning across 20+ financial sectors. By adding your free Gemini API key in the Settings drawer, you unlock live multi-step generative reasoning and financial sanity checks for any stock on BIST or US exchanges.'}
+                  ? 'AI Copilot v2 herhangi bir harici anahtar kurulumu gerektirmeden sunucu tarafındaki Gemini 3.1/3.5 motoruyla gerçek zamanlı akış (streaming) sunar. Sadece sizin hesabınıza özel RLS korumalı portföy, nakit defteri ve 60 günlük temettü takvimiyle çalışır.'
+                  : 'AI Copilot v2 streams responses in real time using our server-managed Gemini 3.1/3.5 backend — no personal API key setup required. It automatically reads your RLS-scoped live portfolio, estimated cash ledger, and 60-day upcoming dividend calendar.'}
               </p>
             </div>
-            {onOpenSettings && (
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-purple-600 dark:text-purple-400">
+                  {language === 'tr' ? 'Canlı Portföy & Nakit' : 'Live Portfolio & Cash'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Açık pozisyonlarınızı (fiyat, K/Z, RSI, EMA200, skor), kapalı satışlarınızı ve tahmini nakit bakiyenizi görerek kademeli DCA planı çıkarır.'
+                    : 'Reads open holdings (live price, P&L, RSI, EMA200, score), closed sells, and estimated cash for concrete DCA & sizing plans.'}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-indigo-600 dark:text-indigo-400">
+                  {language === 'tr' ? 'Bulut Sohbet & Durdur' : 'Cloud Threads & Stop'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Her açılışta temiz sohbet başlar; "💬" menüsünden eski sohbetlere geçin, adlandırın (✎) veya silin. Durdur ve Yenile (↻) desteklidir.'
+                    : 'Opens to a clean chat; use the "💬" switcher to browse, rename (✎), or delete cloud threads. Supports Stop (saves partial) & Regenerate.'}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0F1A] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-bold text-cyan-600 dark:text-cyan-400">
+                  {language === 'tr' ? 'Tıklanabilir Hisse Çipleri' : 'Clickable Ticker Chips'}
+                </div>
+                <p className="text-slate-600 dark:text-slate-400">
+                  {language === 'tr'
+                    ? 'Yanıtlarda geçen kalın hisse kodlarına (örn. THYAO.IS, NVDA, TRIN) tıklayarak doğrudan grafik ve temel analiz sayfasını açın.'
+                    : 'Click any bolded stock ticker (e.g. THYAO.IS, NVDA, TRIN) inside Copilot replies to jump straight to its Asset Detail view.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
               <button
-                onClick={onOpenSettings}
+                type="button"
+                onClick={() => onNavigateToTab('assistant')}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
               >
-                <span>⚙️</span>
-                <span>{language === 'tr' ? 'Ayarlar Panelini Aç' : 'Open Settings Panel'}</span>
+                <span>🤖</span>
+                <span>{language === 'tr' ? 'AI Copilot\'u Aç' : 'Open AI Copilot'}</span>
+                <span>→</span>
               </button>
-            )}
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                >
+                  <span>⚙️</span>
+                  <span>{language === 'tr' ? 'Ayarlar' : 'Settings'}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
