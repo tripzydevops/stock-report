@@ -61,15 +61,21 @@ export default function PortfolioRiskDesk({
     fxSeries: [],
   });
 
-  // Load real fundamental sectors for held tickers + benchmark series once
+  const heldKey = useMemo(
+    () =>
+      Array.from(new Set(portfolio.map((p) => cleanSymbol(p.symbol)).filter(Boolean)))
+        .sort()
+        .join(','),
+    [portfolio]
+  );
+
+  // Load real fundamental sectors for held tickers + benchmark series whenever held tickers change
   useEffect(() => {
     let cancelled = false;
 
     const loadData = async () => {
       try {
-        const heldCleanSymbols = Array.from(
-          new Set(portfolio.map((p) => cleanSymbol(p.symbol)).filter(Boolean))
-        );
+        const heldCleanSymbols = heldKey ? heldKey.split(',') : [];
 
         const [fundRes, regimeRes, assetsRes] = await Promise.all([
           heldCleanSymbols.length > 0
@@ -154,7 +160,7 @@ export default function PortfolioRiskDesk({
     return () => {
       cancelled = true;
     };
-  }, [portfolio.length]);
+  }, [heldKey]);
 
   const effectiveFxDate = useMemo(() => {
     if (fxDate) return fxDate;
@@ -185,21 +191,6 @@ export default function PortfolioRiskDesk({
       }),
     });
   }, [portfolio, cashTry, cashUsd, usdTryRate, effectiveFxDate, fundamentalSectors]);
-
-  // Portfolio unrealized return (cost-weighted across all open holdings in TRY)
-  const portfolioUnrealizedPct = useMemo(() => {
-    let costTry = 0;
-    let valTry = 0;
-    const fx = usdTryRate > 0 ? usdTryRate : 1;
-    for (const p of portfolio) {
-      if (p.shares <= 0) continue;
-      const isUsd = String(p.currency || '').toUpperCase() === 'USD' || p.market === 'US';
-      const mult = isUsd ? fx : 1;
-      costTry += p.shares * p.entryPrice * mult;
-      valTry += p.shares * p.currentPrice * mult;
-    }
-    return costTry > 0 ? ((valTry - costTry) / costTry) * 100 : null;
-  }, [portfolio, usdTryRate]);
 
   const benchResults = useMemo(() => {
     const xu100: BenchmarkWindowResult = computeWindowReturnPct(benchmarks.xu100, benchWindow);
@@ -422,13 +413,10 @@ export default function PortfolioRiskDesk({
               <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400">
                 <span className="inline-flex items-center gap-1">
                   <TrendingUp className="w-3 h-3 text-indigo-400" />
-                  <span>{isTr ? `Kıyas (${benchWindow})` : `Benchmarks (${benchWindow})`}</span>
+                  <span>{isTr ? `Kıyaslama (${benchWindow})` : `Benchmarks (${benchWindow})`}</span>
                 </span>
-                <span className="font-mono text-slate-400">
-                  {isTr ? 'Açık K/Z:' : 'Open P&L:'}{' '}
-                  <strong className={portfolioUnrealizedPct != null && portfolioUnrealizedPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                    {fmtPct(portfolioUnrealizedPct)}
-                  </strong>
+                <span className="font-mono text-slate-500">
+                  {isTr ? 'Piyasa Ölçütü' : 'Window Return'}
                 </span>
               </div>
               {benchmarks.loading ? (
@@ -513,8 +501,9 @@ export default function PortfolioRiskDesk({
                     <span className="font-bold text-rose-300">
                       🚨 {isTr ? 'Stop İhlali Olan Pozisyonlar' : 'Stop Violations (Price ≤ Stop-Loss)'}
                     </span>
-                    <span className="font-mono text-rose-300 font-bold">
-                      {isTr ? 'Girişten Zarar:' : 'Loss from Entry:'} -₺{Math.round(risk.breachedLossFromEntryTry).toLocaleString('en-US')}
+                    <span className={`font-mono font-bold ${risk.breachedPnlFromEntryTry >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                      {isTr ? 'Girişten K/Z:' : 'P&L from Entry:'}{' '}
+                      {risk.breachedPnlFromEntryTry >= 0 ? '+' : '-'}₺{Math.round(Math.abs(risk.breachedPnlFromEntryTry)).toLocaleString('en-US')}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -529,7 +518,9 @@ export default function PortfolioRiskDesk({
                             ({b.currency === 'USD' ? '$' : '₺'}{b.currentPrice.toFixed(2)} ≤ {b.stopLoss.toFixed(2)})
                           </span>
                         </div>
-                        <span className="text-rose-400 font-bold">{b.lossFromEntryPct.toFixed(1)}%</span>
+                        <span className={`font-bold ${b.pnlFromEntryPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {b.pnlFromEntryPct >= 0 ? '+' : ''}{b.pnlFromEntryPct.toFixed(1)}%
+                        </span>
                       </div>
                     ))}
                   </div>

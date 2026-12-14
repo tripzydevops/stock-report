@@ -32,6 +32,32 @@ test('Portfolio Risk Desk renders mixed BIST + US risk, warnings, benchmarks, an
         isDividend: false,
         entryDate: '2026-11-10',
       },
+      {
+        symbol: 'KCHOL.IS',
+        name: 'Koç Holding',
+        market: 'BIST',
+        currency: 'TRY',
+        shares: 5,
+        entryPrice: 200,
+        currentPrice: 180,
+        stopLoss: 190, // Breached stop
+        strategyType: 'SWING',
+        isDividend: false,
+        entryDate: '2026-10-01',
+      },
+      {
+        symbol: 'TRGYO.IS',
+        name: 'Torunlar GYO',
+        market: 'BIST',
+        currency: 'TRY',
+        shares: 10,
+        entryPrice: 80,
+        currentPrice: 78,
+        stopLoss: 0, // Unprotected swing
+        strategyType: 'SWING',
+        isDividend: false,
+        entryDate: '2026-11-19',
+      },
     ];
     localStorage.setItem('market_pulse_guest_portfolio_v1', JSON.stringify(mixedPortfolio));
     localStorage.setItem('market_pulse_guest_customized', 'true');
@@ -54,8 +80,10 @@ test('Portfolio Risk Desk renders mixed BIST + US risk, warnings, benchmarks, an
   const desk = page.getByTestId('portfolio-risk-desk');
   await expect(desk).toBeVisible({ timeout: 15000 });
 
-  // Verify 4 core tiles render
+  // Verify 4 core tiles + breached/unprotected badges render
   await expect(page.getByTestId('risk-tile-stops')).toBeVisible();
+  await expect(page.getByTestId('risk-breached-badge')).toContainText('1');
+  await expect(page.getByTestId('risk-unprotected-badge')).toContainText('1');
   await expect(page.getByTestId('risk-tile-largest')).toBeVisible();
   await expect(page.getByTestId('risk-tile-currency')).toBeVisible();
   await expect(page.getByTestId('risk-tile-benchmarks')).toBeVisible();

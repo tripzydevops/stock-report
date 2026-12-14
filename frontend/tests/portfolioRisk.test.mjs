@@ -111,12 +111,12 @@ test('separates breached stops, unprotected swings, recovery-no-stop, core/divid
     ],
   });
 
-  // Breached stop must NOT count as 0-risk protected
+  // Breached stop must NOT count as 0-risk protected (signed negative P&L = -200 TRY)
   assert.equal(res.protectedCount, 0);
   assert.equal(res.totalStopRiskTry, 0);
   assert.equal(res.breachedStops.length, 1);
   assert.equal(res.breachedStops[0].symbol, 'KCHOL');
-  assert.equal(Math.round(res.breachedLossFromEntryTry), 200);
+  assert.equal(Math.round(res.breachedPnlFromEntryTry), -200);
 
   // Distinct no-stop states
   assert.equal(res.unprotectedSwingCount, 1);
@@ -173,4 +173,27 @@ test('computes 30D, 90D, and YTD benchmark window returns accurately', () => {
   assert.equal(Math.round(r30.returnPct), 10); // 120 -> 132 = +10%
   assert.equal(Math.round(r90.returnPct), 20); // 110 -> 132 = +20%
   assert.equal(Math.round(rYtd.returnPct), 32); // 100 -> 132 = +32%
+});
+
+test('breached trailing stop above entry reports positive signed P&L instead of 0 loss', () => {
+  const res = calculatePortfolioRisk({
+    usdTryRate: 50,
+    cashTry: 0,
+    cashUsd: 0,
+    positions: [
+      {
+        symbol: 'ASELS.IS',
+        market: 'BIST',
+        shares: 10,
+        entryPrice: 300,
+        currentPrice: 340, // profitable (+400 TRY)
+        stopLoss: 345, // trailing stop breached above entry
+        bucket: 'swing',
+      },
+    ],
+  });
+
+  assert.equal(res.breachedStops.length, 1);
+  assert.equal(Math.round(res.breachedStops[0].pnlFromEntryTry), 400);
+  assert.equal(Math.round(res.breachedPnlFromEntryTry), 400);
 });

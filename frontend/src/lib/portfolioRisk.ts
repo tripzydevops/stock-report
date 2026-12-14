@@ -36,8 +36,8 @@ export interface BreachedStopItem {
   stopLoss: number;
   entryPrice: number;
   shares: number;
-  lossFromEntryTry: number;
-  lossFromEntryPct: number;
+  pnlFromEntryTry: number;
+  pnlFromEntryPct: number;
 }
 
 export interface ExposureBucket {
@@ -75,7 +75,7 @@ export interface PortfolioRiskSummary {
 
   // Breached stops (stopLoss > 0 && currentPrice <= stopLoss)
   breachedStops: BreachedStopItem[];
-  breachedLossFromEntryTry: number;
+  breachedPnlFromEntryTry: number;
 
   // Distinct no-stop buckets
   unprotectedSwingCount: number;
@@ -299,7 +299,7 @@ export function calculatePortfolioRisk(input: PortfolioRiskInput): PortfolioRisk
   let protectedCount = 0;
 
   const breachedStops: BreachedStopItem[] = [];
-  let breachedLossFromEntryTry = 0;
+  let breachedPnlFromEntryTry = 0;
 
   let unprotectedSwingCount = 0;
   let unprotectedSwingValueTry = 0;
@@ -378,11 +378,11 @@ export function calculatePortfolioRisk(input: PortfolioRiskInput): PortfolioRisk
         totalStopRiskTry += riskTry;
         protectedCount += 1;
       } else {
-        // Breached stop: current price is at or below stop-loss
-        const lossNative = entryPrice > 0 ? Math.max(0, (entryPrice - currentPrice) * shares) : 0;
-        const lossTry = currency === 'USD' ? lossNative * fx : lossNative;
-        const lossPct = entryPrice > 0 ? ((currentPrice - entryPrice) / entryPrice) * 100 : 0;
-        breachedLossFromEntryTry += lossTry;
+        // Breached stop: current price is at or below stop-loss (signed P&L preserves trailing stops in profit)
+        const pnlNative = entryPrice > 0 ? (currentPrice - entryPrice) * shares : 0;
+        const pnlTry = currency === 'USD' ? pnlNative * fx : pnlNative;
+        const pnlPct = entryPrice > 0 ? ((currentPrice - entryPrice) / entryPrice) * 100 : 0;
+        breachedPnlFromEntryTry += pnlTry;
         breachedStops.push({
           symbol: clean,
           market,
@@ -391,8 +391,8 @@ export function calculatePortfolioRisk(input: PortfolioRiskInput): PortfolioRisk
           stopLoss,
           entryPrice,
           shares,
-          lossFromEntryTry: lossTry,
-          lossFromEntryPct: lossPct,
+          pnlFromEntryTry: pnlTry,
+          pnlFromEntryPct: pnlPct,
         });
       }
     } else {
@@ -498,7 +498,7 @@ export function calculatePortfolioRisk(input: PortfolioRiskInput): PortfolioRisk
     totalStopRiskPct: totalEquityTry > 0 ? (totalStopRiskTry / totalEquityTry) * 100 : 0,
     protectedCount,
     breachedStops,
-    breachedLossFromEntryTry,
+    breachedPnlFromEntryTry,
     unprotectedSwingCount,
     unprotectedSwingValueTry,
     unprotectedSwingSymbols,
