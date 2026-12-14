@@ -12,62 +12,67 @@ export default function RefundsPage() {
     <LegalPageShell
       titleEn="Refund & Cancellation Policy"
       titleTr="İade ve İptal Politikası"
-      subtitleEn="Transparent subscription cancellation and 14-day refund terms for MarketPulse paid plans."
-      subtitleTr="MarketPulse ücretli planları için şeffaf abonelik iptali ve 14 günlük iade koşulları."
+      subtitleEn="How Pro and Pro+ plan cancellation and 14-day refund requests work on MarketPulse."
+      subtitleTr="MarketPulse Pro ve Pro+ planlarında iptal ve 14 günlük iade taleplerinin işleyişi."
       activePath="/refunds"
     >
       {isTr ? (
         <>
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">1. İstediğiniz Zaman İptal</h2>
+            <h2 className="text-base font-bold text-white">1. Plan İptali ve Yenileme</h2>
             <p>
-              Tüm aylık ve yıllık MarketPulse aboneliklerini dilediğiniz zaman faturalandırma panelinizden tek tıkla iptal
-              edebilirsiniz. İptal sonrasında yeni dönem ücreti tahsil edilmez ve ödediğiniz dönemin son gününe kadar tüm
-              özelliklere erişiminiz devam eder.
+              <code>/billing</code> üzerinden kripto veya dönemlik fatura ile alınan <strong>Pro</strong> ve{' '}
+              <strong>Pro+</strong> erişimleri yalnızca ödenen dönem için geçerlidir ve otomatik olarak yenilenmez; dönem sonunda
+              ek bir işlem yapmazsanız hesabınız otomatik olarak <strong>Free</strong> plana döner. Kart tabanlı otomatik
+              yenilenen abonelikler devreye alındığında, yenileme tarihinden önce <strong>support@marketpulse.app</strong>{' '}
+              üzerinden veya ödeme sağlayıcısının müşteri bağlantısından iptal edilebilir.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">2. 14 Günlük Memnuniyet İadesi</h2>
+            <h2 className="text-base font-bold text-white">2. 14 Günlük İade Politikası</h2>
             <p>
-              İlk ücretli abonelik satın alımınızdan itibaren <strong>14 gün içinde</strong> platformdan memnun kalmazsanız,
-              herhangi bir gerekçe göstermek zorunda kalmadan tam iade talep edebilirsiniz.
+              İlk <strong>Pro</strong> veya <strong>Pro+</strong> satın alımınızdan itibaren <strong>14 gün içinde</strong>{' '}
+              memnun kalmazsanız iade talep edebilirsiniz. Onaylanan iadeler, kripto ödemelerde ağ işlem ücretleri (gas fee)
+              hariç olmak üzere, 5–10 iş günü içinde orijinal ödeme kanalınıza aktarılır.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">3. İade Talebi Nasıl Oluşturulur?</h2>
+            <h2 className="text-base font-bold text-white">3. İade Talebi Nasıl Yapılır?</h2>
             <p>
-              Kayıtlı e-posta adresiniz ve fatura numaranızla <strong>support@marketpulse.app</strong> adresine e-posta
-              göndermeniz yeterlidir. Onaylanan iadeler, ödeme sağlayıcınızın işlem süresine bağlı olarak 5–10 iş günü içinde
-              orijinal ödeme yönteminize aktarılır.
+              Kayıtlı e-posta adresiniz, fatura kimliğiniz ve işlem referansınızla <strong>support@marketpulse.app</strong>{' '}
+              adresine e-posta gönderin. Talepler en geç 3 iş günü içinde yanıtlanır.
             </p>
           </section>
         </>
       ) : (
         <>
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">1. Cancel Anytime</h2>
+            <h2 className="text-base font-bold text-white">1. Plan Cancellation &amp; Renewal</h2>
             <p>
-              You may cancel any monthly or annual MarketPulse subscription at any time from your billing portal. No further
-              charges will be billed, and you retain full access through the end of your current paid billing period.
+              <strong>Pro</strong> and <strong>Pro+</strong> periods purchased via invoice/crypto checkout on{' '}
+              <code>/billing</code> are fixed-term and do not automatically renew; when your paid period ends, your account
+              automatically reverts to the <strong>Free</strong> tier unless you choose to renew. If recurring card billing is
+              enabled via a payment provider, you may cancel before the next renewal date via the provider&apos;s billing link or
+              by emailing <strong>support@marketpulse.app</strong>.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">2. 14-Day Refund Guarantee</h2>
+            <h2 className="text-base font-bold text-white">2. 14-Day Refund Eligibility</h2>
             <p>
-              If you are not satisfied with your initial paid subscription, you may request a full refund within{' '}
-              <strong>14 days</strong> of purchase — no questions asked.
+              If you are not satisfied with your initial <strong>Pro</strong> or <strong>Pro+</strong> purchase, you may request
+              a refund within <strong>14 days</strong> of activation. Approved refunds are processed within 5–10 business days to
+              your original payment method (excluding non-recoverable blockchain network fees for crypto payments).
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-bold text-white">3. How to Request a Refund</h2>
             <p>
-              Email <strong>support@marketpulse.app</strong> from your account email with your receipt or order ID. Approved
-              refunds are returned to your original payment method within 5–10 business days, depending on your card issuer or
-              payment processor.
+              Email <strong>support@marketpulse.app</strong> from your registered account email with your invoice ID or
+              transaction reference. We review and respond to all requests within 3 business days.
             </p>
           </section>
         </>
