@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { isCashDefensivePosition } from '../lib/portfolioRisk';
+import { useLanguage } from '../context/LanguageContext';
 import { BookOpen, AlertTriangle, TrendingUp } from 'lucide-react';
 
 type BucketType = 'swing' | 'recovery' | 'core' | 'dividend';
@@ -22,6 +23,7 @@ interface SellOrderRow {
   symbol: string;
   quantity: number;
   price: number;
+  status?: string | null;
   executed_at: string | null;
   notes: string | null;
 }
@@ -47,6 +49,8 @@ function parsePnlFromNotes(notes: string | null): number | null {
 }
 
 export default function TradingJournalCard() {
+  const { language } = useLanguage();
+  const isTr = language === 'tr';
   const [positions, setPositions] = useState<OpenPosRow[]>([]);
   const [sells, setSells] = useState<SellOrderRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,7 +71,7 @@ export default function TradingJournalCard() {
             .limit(30),
           supabase
             .from('portfolio_orders')
-            .select('symbol, quantity, price, executed_at, notes')
+            .select('symbol, quantity, price, status, executed_at, notes')
             .ilike('side', 'sell')
             .order('executed_at', { ascending: false })
             .limit(50),
@@ -86,7 +90,11 @@ export default function TradingJournalCard() {
               bucket: (p.bucket as BucketType) || 'swing',
             }))
           );
-          setSells((sellRes.data || []) as SellOrderRow[]);
+          const completedSells = ((sellRes.data || []) as SellOrderRow[]).filter((s) => {
+            const st = String(s.status || '').toLowerCase();
+            return st !== 'canceled' && st !== 'cancelled' && st !== 'rejected' && st !== 'pending';
+          });
+          setSells(completedSells);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -133,38 +141,50 @@ export default function TradingJournalCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-indigo-400" />
-          <h3 className="text-sm font-bold text-white">Trading Journal & Bucket Discipline</h3>
+          <h3 className="text-sm font-bold text-white">
+            {isTr ? 'İşlem Günlüğü & Sepet Disiplini' : 'Trading Journal & Bucket Discipline'}
+          </h3>
         </div>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="text-xs font-semibold text-indigo-300 hover:text-indigo-200"
+          className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 cursor-pointer"
         >
-          {expanded ? 'Hide Position Buckets' : `Tag Positions (${positions.length})`}
+          {expanded
+            ? (isTr ? 'Pozisyon Sepetlerini Gizle' : 'Hide Position Buckets')
+            : (isTr ? `Pozisyonları Etiketle (${positions.length})` : `Tag Positions (${positions.length})`)}
         </button>
       </div>
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Closed Sells</div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">
+            {isTr ? 'Kapalı Satışlar' : 'Closed Sells'}
+          </div>
           <div className="text-base font-bold text-white mt-0.5">{sells.length}</div>
         </div>
         <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Realized P&L</div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">
+            {isTr ? 'Gerçekleşen K/Z' : 'Realized P&L'}
+          </div>
           <div className={`text-base font-bold mt-0.5 ${totalRealized >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {totalRealized >= 0 ? '+' : ''}₺{Math.round(totalRealized).toLocaleString('en-US')}
           </div>
         </div>
         <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Realized Win Rate</div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">
+            {isTr ? 'Kazanma Oranı' : 'Realized Win Rate'}
+          </div>
           <div className="text-base font-bold text-white mt-0.5 flex items-center gap-1">
             {winRate !== null ? `${winRate}%` : 'N/A'}
             <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
           </div>
         </div>
         <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Buckets (S / R / C / D)</div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">
+            {isTr ? 'Sepetler (S / K / C / T)' : 'Buckets (S / R / C / D)'}
+          </div>
           <div className="text-sm font-bold text-slate-200 mt-1">
             <span className="text-sky-400">{swingCount}</span> /{' '}
             <span className="text-amber-400">{recoveryCount}</span> /{' '}
@@ -178,8 +198,17 @@ export default function TradingJournalCard() {
         <div className="flex items-center gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>
-            <strong>{unprotectedSwings.length}</strong> Swing position(s) have no stop-loss (
-            {unprotectedSwings.map((p) => p.symbol.replace('.IS', '')).join(', ')}). Tag as Core/Dividend if holding long-term.
+            {isTr ? (
+              <>
+                <strong>{unprotectedSwings.length}</strong> Swing pozisyonunda stop-loss yok (
+                {unprotectedSwings.map((p) => p.symbol.replace('.IS', '')).join(', ')}). Uzun vadeli veya kurtarma ise etiketleyin.
+              </>
+            ) : (
+              <>
+                <strong>{unprotectedSwings.length}</strong> Swing position(s) have no stop-loss (
+                {unprotectedSwings.map((p) => p.symbol.replace('.IS', '')).join(', ')}). Tag as Recovery, Core, or Dividend if not a strict swing trade.
+              </>
+            )}
           </span>
         </div>
       )}
@@ -190,10 +219,10 @@ export default function TradingJournalCard() {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="text-slate-400 border-b border-slate-800">
-                <th className="py-1.5 pr-3">Ticker</th>
-                <th className="py-1.5 pr-3">Entry</th>
+                <th className="py-1.5 pr-3">{isTr ? 'Sembol' : 'Ticker'}</th>
+                <th className="py-1.5 pr-3">{isTr ? 'Giriş' : 'Entry'}</th>
                 <th className="py-1.5 pr-3">Stop</th>
-                <th className="py-1.5">Strategy Bucket</th>
+                <th className="py-1.5">{isTr ? 'Strateji Sepeti' : 'Strategy Bucket'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -202,7 +231,7 @@ export default function TradingJournalCard() {
                   <td className="py-2 pr-3 font-bold text-white">{p.symbol.replace('.IS', '')}</td>
                   <td className="py-2 pr-3 font-mono text-slate-300">{p.avg_entry_price.toFixed(2)}</td>
                   <td className="py-2 pr-3 font-mono text-slate-400">
-                    {p.stop_loss !== null ? p.stop_loss.toFixed(2) : 'None'}
+                    {p.stop_loss !== null ? p.stop_loss.toFixed(2) : (isTr ? 'Yok' : 'None')}
                   </td>
                   <td className="py-2">
                     <div className="inline-flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
@@ -211,7 +240,7 @@ export default function TradingJournalCard() {
                           key={b}
                           type="button"
                           onClick={() => updateBucket(p.id, b)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold capitalize ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
                             p.bucket === b
                               ? b === 'recovery'
                                 ? 'bg-amber-600 text-white'
@@ -219,7 +248,13 @@ export default function TradingJournalCard() {
                               : 'text-slate-400 hover:text-white'
                           }`}
                         >
-                          {b === 'recovery' ? 'Recovery/DCA' : b}
+                          {b === 'recovery'
+                            ? (isTr ? 'Kurtarma/DCA' : 'Recovery/DCA')
+                            : b === 'dividend'
+                              ? (isTr ? 'Temettü' : 'Dividend')
+                              : b === 'core'
+                                ? 'Core'
+                                : 'Swing'}
                         </button>
                       ))}
                     </div>
