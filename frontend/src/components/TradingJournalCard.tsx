@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { BookOpen, AlertTriangle, TrendingUp } from 'lucide-react';
 
-type BucketType = 'swing' | 'core' | 'dividend';
+type BucketType = 'swing' | 'recovery' | 'core' | 'dividend';
 
 interface OpenPosRow {
   id: string;
@@ -108,6 +108,7 @@ export default function TradingJournalCard() {
   const winRate = realizedPnls.length > 0 ? Math.round((wins / realizedPnls.length) * 100) : null;
 
   const swingCount = positions.filter((p) => p.bucket === 'swing').length;
+  const recoveryCount = positions.filter((p) => p.bucket === 'recovery').length;
   const coreCount = positions.filter((p) => p.bucket === 'core').length;
   const divCount = positions.filter((p) => p.bucket === 'dividend').length;
   const unprotectedSwings = positions.filter((p) => p.bucket === 'swing' && p.stop_loss === null);
@@ -148,9 +149,10 @@ export default function TradingJournalCard() {
           </div>
         </div>
         <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Buckets (S / C / D)</div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Buckets (S / R / C / D)</div>
           <div className="text-sm font-bold text-slate-200 mt-1">
             <span className="text-sky-400">{swingCount}</span> /{' '}
+            <span className="text-amber-400">{recoveryCount}</span> /{' '}
             <span className="text-indigo-400">{coreCount}</span> /{' '}
             <span className="text-emerald-400">{divCount}</span>
           </div>
@@ -189,18 +191,20 @@ export default function TradingJournalCard() {
                   </td>
                   <td className="py-2">
                     <div className="inline-flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
-                      {(['swing', 'core', 'dividend'] as BucketType[]).map((b) => (
+                      {(['swing', 'recovery', 'core', 'dividend'] as BucketType[]).map((b) => (
                         <button
                           key={b}
                           type="button"
                           onClick={() => updateBucket(p.id, b)}
                           className={`px-2 py-0.5 rounded text-[11px] font-semibold capitalize ${
                             p.bucket === b
-                              ? 'bg-indigo-600 text-white'
+                              ? b === 'recovery'
+                                ? 'bg-amber-600 text-white'
+                                : 'bg-indigo-600 text-white'
                               : 'text-slate-400 hover:text-white'
                           }`}
                         >
-                          {b}
+                          {b === 'recovery' ? 'Recovery/DCA' : b}
                         </button>
                       ))}
                     </div>

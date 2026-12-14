@@ -2627,19 +2627,35 @@ export default function Home() {
               const entryPrice = Number(pos.avg_entry_price);
               const storedOverrides = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('portfolio_strategy_overrides') || '{}') : {};
               const cleanUpper = cleanSym.toUpperCase();
-              const overrideStrategy = storedOverrides[cleanUpper] || (pos.notes?.includes('Strategy: SWING') ? 'SWING' : pos.notes?.includes('Strategy: CORE_DIVIDEND') ? 'CORE_DIVIDEND' : null);
-              const isCoreDiv = overrideStrategy 
-                ? (overrideStrategy === 'CORE_DIVIDEND') 
-                : Boolean(
-                    MASTER_GROWTH_PROFILES[cleanUpper] || 
-                    KNOWN_DIVIDEND_LIST.includes(cleanUpper) ||
-                    pos.notes?.toLowerCase().includes('dividend') ||
-                    pos.notes?.toLowerCase().includes('core') ||
-                    pos.notes?.toLowerCase().includes('dca')
-                  );
+              const dbBucket = pos.bucket as 'swing' | 'recovery' | 'core' | 'dividend' | undefined;
+              const overrideStrategy =
+                dbBucket === 'recovery'
+                  ? 'RECOVERY_DCA'
+                  : dbBucket === 'dividend'
+                    ? 'CORE_DIVIDEND'
+                    : storedOverrides[cleanUpper] ||
+                      (pos.notes?.includes('Strategy: RECOVERY_DCA')
+                        ? 'RECOVERY_DCA'
+                        : pos.notes?.includes('Strategy: SWING')
+                          ? 'SWING'
+                          : pos.notes?.includes('Strategy: CORE_DIVIDEND')
+                            ? 'CORE_DIVIDEND'
+                            : null);
+              const isRecovery = overrideStrategy === 'RECOVERY_DCA';
+              const isCoreDiv = !isRecovery && (
+                overrideStrategy
+                  ? (overrideStrategy === 'CORE_DIVIDEND')
+                  : Boolean(
+                      MASTER_GROWTH_PROFILES[cleanUpper] ||
+                      KNOWN_DIVIDEND_LIST.includes(cleanUpper) ||
+                      pos.notes?.toLowerCase().includes('dividend') ||
+                      pos.notes?.toLowerCase().includes('core') ||
+                      pos.notes?.toLowerCase().includes('dca')
+                    )
+              );
               const matchedSig = signals?.find((s: TradeSignal) => s.symbol.replace('.IS', '').toUpperCase() === cleanUpper);
               const entryDate = pos.entry_date || (pos.created_at ? pos.created_at.slice(0, 10) : '2026-09-24');
-              const strategyType = isCoreDiv ? 'CORE_DIVIDEND' : 'SWING';
+              const strategyType = isRecovery ? 'RECOVERY_DCA' : isCoreDiv ? 'CORE_DIVIDEND' : 'SWING';
 
               const structuralStop = matchedSig && matchedSig.stopLoss > 0 ? matchedSig.stopLoss : Number((entryPrice * 0.95).toFixed(2));
               const structuralTarget = matchedSig && matchedSig.targetPrice > 0 ? matchedSig.targetPrice : Number((entryPrice * 1.10).toFixed(2));
@@ -4554,16 +4570,33 @@ export default function Home() {
 
   const handleToggleStrategyType = async (symbol: string) => {
     const cleanSym = symbol.replace('.IS', '').toUpperCase();
-    let newStrategy: 'CORE_DIVIDEND' | 'SWING' = 'SWING';
+    let newStrategy: 'SWING' | 'RECOVERY_DCA' | 'CORE_DIVIDEND' = 'SWING';
+    let newBucket: 'swing' | 'recovery' | 'dividend' = 'swing';
     let newStopLoss = 0;
 
     setPortfolio(prev => {
       const updated = prev.map(item => {
         if (item.symbol.replace('.IS', '').toUpperCase() !== cleanSym) return item;
-        const willBeSwing = item.strategyType === 'CORE_DIVIDEND' || item.isDividend;
-        newStrategy = willBeSwing ? 'SWING' : 'CORE_DIVIDEND';
-        // When switching to SWING: provide an initial sensible stop loss (e.g. 5% under entry or existing stop)
-        newStopLoss = willBeSwing ? (item.stopLoss > 0 ? item.stopLoss : Number((item.entryPrice * 0.95).toFixed(2))) : 0;
+        // Cycle: SWING (Trade) -> RECOVERY_DCA (Recovery / DCA) -> CORE_DIVIDEND (Dividend) -> SWING
+        if (item.strategyType === 'RECOVERY_DCA') {
+          newStrategy = 'CORE_DIVIDEND';
+          newBucket = 'dividend';
+        } else if (item.strategyType === 'CORE_DIVIDEND' || item.isDividend) {
+          newStrategy = 'SWING';
+          newBucket = 'swing';
+        } else {
+          newStrategy = 'RECOVERY_DCA';
+          newBucket = 'recovery';
+        }
+
+        // Preserve existing stop for SWING/RECOVERY; clear for pure Dividend
+        if (newStrategy === 'SWING') {
+          newStopLoss = item.stopLoss > 0 ? item.stopLoss : Number((item.entryPrice * 0.95).toFixed(2));
+        } else if (newStrategy === 'RECOVERY_DCA') {
+          newStopLoss = item.stopLoss > 0 ? item.stopLoss : 0;
+        } else {
+          newStopLoss = 0;
+        }
         const distToStop = newStopLoss > 0 && item.currentPrice > 0 ? ((item.currentPrice - newStopLoss) / item.currentPrice) * 100 : 0;
 
         return {
@@ -4612,6 +4645,7 @@ export default function Home() {
         await supabase
           .from('portfolio_positions')
           .update({
+            bucket: newBucket,
             notes: `Strategy: ${newStrategy}`,
             stop_loss: newStopLoss > 0 ? newStopLoss : null
           })

@@ -1995,7 +1995,7 @@ export default function PortfolioView({
                         <BarChart2 className="w-3 h-3" strokeWidth={1.75} />
                         <span>{language === 'tr' ? 'Grafik' : 'Chart'}</span>
                       </button>
-                      {/* Interactive Strategy Mode Toggle: Dividend (DCA) ⟷ Swing Trade */}
+                      {/* Interactive Strategy Mode Toggle: Trade ⇄ Recovery/DCA ⇄ Dividend */}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2003,17 +2003,27 @@ export default function PortfolioView({
                           onToggleStrategyType?.(item.symbol);
                         }}
                         className={`text-[10px] font-black px-2 py-0.5 rounded-lg border flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-xs ${
-                          item.isDividend
-                            ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/80 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                            : 'bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/70 dark:hover:bg-blue-900/80 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                          item.strategyType === 'RECOVERY_DCA'
+                            ? 'bg-orange-100 hover:bg-orange-200 dark:bg-orange-950/70 dark:hover:bg-orange-900/80 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-700'
+                            : item.isDividend
+                              ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/80 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : 'bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/70 dark:hover:bg-blue-900/80 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
                         }`}
                         title={
-                          item.isDividend
-                            ? (language === 'tr' ? "Şu an Temettü (DCA) modunda. Swing Trade'e çevirmek için dokunun" : "Currently Dividend (DCA). Tap to switch to Swing Trade")
-                            : (language === 'tr' ? "Şu an Swing Trade modunda. Temettü (DCA)'ye çevirmek için dokunun" : "Currently Swing Trade. Tap to switch to Dividend (DCA)")
+                          item.strategyType === 'RECOVERY_DCA'
+                            ? (language === 'tr' ? "Kurtarma / DCA modunda (başabaş çıkış hedefi). Temettü'ye çevirmek için dokunun" : "Recovery / DCA mode (breakeven exit goal). Tap to switch to Dividend")
+                            : item.isDividend
+                              ? (language === 'tr' ? "Şu an Temettü modunda. Swing Trade'e çevirmek için dokunun" : "Currently Dividend. Tap to switch to Swing Trade")
+                              : (language === 'tr' ? "Şu an Swing Trade modunda. Kurtarma / DCA'ya çevirmek için dokunun" : "Currently Swing Trade. Tap to switch to Recovery / DCA")
                         }
                       >
-                        <span>{item.isDividend ? '💰 Temettü' : '⚡ Trade'}</span>
+                        <span>
+                          {item.strategyType === 'RECOVERY_DCA'
+                            ? (language === 'tr' ? '🛟 Kurtarma/DCA' : '🛟 Recovery/DCA')
+                            : item.isDividend
+                              ? (language === 'tr' ? '💰 Temettü' : '💰 Dividend')
+                              : '⚡ Trade'}
+                        </span>
                         <span className="text-[9px] opacity-60">⇄</span>
                       </button>
                     </div>
@@ -2556,12 +2566,20 @@ export default function PortfolioView({
                                   onToggleStrategyType?.(item.symbol);
                                 }}
                                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg border flex items-center gap-1 cursor-pointer transition-colors ${
-                                  item.isDividend
-                                    ? 'bg-amber-500/12 text-amber-400 border-amber-500/30'
-                                    : 'bg-blue-500/12 text-blue-400 border-blue-500/30'
+                                  item.strategyType === 'RECOVERY_DCA'
+                                    ? 'bg-orange-500/15 text-orange-400 border-orange-500/35'
+                                    : item.isDividend
+                                      ? 'bg-amber-500/12 text-amber-400 border-amber-500/30'
+                                      : 'bg-blue-500/12 text-blue-400 border-blue-500/30'
                                 }`}
                               >
-                                <span>{item.isDividend ? (language === 'tr' ? 'Temettü' : 'Div') : 'Trade'}</span>
+                                <span>
+                                  {item.strategyType === 'RECOVERY_DCA'
+                                    ? (language === 'tr' ? '🛟 Kurtarma' : '🛟 Recovery')
+                                    : item.isDividend
+                                      ? (language === 'tr' ? 'Temettü' : 'Div')
+                                      : 'Trade'}
+                                </span>
                               </button>
                             </div>
                             <div className="text-xs text-gray-500 flex items-center space-x-1.5 mt-0.5 flex-wrap gap-1">
@@ -2945,6 +2963,25 @@ export default function PortfolioView({
                                   <span>⇄ {language === 'tr' ? "Trade'e Çevir" : 'Switch to Trade'}</span>
                                 </button>
                               </div>
+                            ) : item.strategyType === 'RECOVERY_DCA' ? (
+                              <div className="inline-flex flex-col items-center">
+                                <span className="text-[11px] font-bold text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-950/60 px-2 py-0.5 rounded-full border border-orange-200 dark:border-orange-800 shadow-xs">
+                                  🛟 {language === 'tr' ? 'Kurtarma / DCA' : 'Recovery / DCA'}
+                                </span>
+                                <span className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                  {language === 'tr' ? 'Başabaş / Kârla Çıkış' : 'Breakeven Exit Goal'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleStrategyType?.(item.symbol);
+                                  }}
+                                  className="mt-1 text-[10px] font-bold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center gap-1 mx-auto cursor-pointer underline transition-colors"
+                                >
+                                  <span>⇄ {language === 'tr' ? "Temettü'ye Çevir" : 'Switch to Dividend'}</span>
+                                </button>
+                              </div>
                             ) : (
                               <div className="inline-flex flex-col items-center">
                                 <span className="text-xs font-mono font-bold text-gray-900 dark:text-white">
@@ -2965,10 +3002,10 @@ export default function PortfolioView({
                                     e.stopPropagation();
                                     onToggleStrategyType?.(item.symbol);
                                   }}
-                                  className="mt-1 text-[10px] font-bold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center gap-1 mx-auto cursor-pointer underline transition-colors"
-                                  title="Temettü (DCA) moduna çevir"
+                                  className="mt-1 text-[10px] font-bold text-slate-500 hover:text-orange-600 dark:hover:text-orange-400 flex items-center justify-center gap-1 mx-auto cursor-pointer underline transition-colors"
+                                  title={language === 'tr' ? 'Kurtarma / DCA moduna çevir' : 'Switch to Recovery / DCA'}
                                 >
-                                  <span>⇄ {language === 'tr' ? "Temettü'ye Çevir" : 'Switch to Dividend'}</span>
+                                  <span>⇄ {language === 'tr' ? "Kurtarma/DCA'ya Çevir" : 'Switch to Recovery/DCA'}</span>
                                 </button>
                               </div>
                             )}
