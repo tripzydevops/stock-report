@@ -602,7 +602,7 @@ Ezber kalıp kullanma. Neden önerildiğini (veya temkinli kalındığını) net
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600}
             }
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key={api_key}"
             with httpx.Client(timeout=8.0) as client:
                 res = client.post(url, json=payload)
                 if res.status_code == 200:

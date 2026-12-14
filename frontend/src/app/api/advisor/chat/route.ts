@@ -36,7 +36,7 @@ Kullanıcı herhangi bir sektörü (Havacılık, Enerji, Çimento, Savunma, İla
 Maddeli, net yüzdeler ve profesyonel Türkçe ile doğrudan soruyu yanıtla.`
       : `You are the Lead Dividend Architect and Senior Quantitative Portfolio Advisor specializing in all BIST and Global sectors. Provide rigorous, data-driven, structured responses with clear verdicts on any sector asked.`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
 
     const promptPayload = {
       contents: [
