@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { isCashDefensivePosition } from '../lib/portfolioRisk';
 import { BookOpen, AlertTriangle, TrendingUp } from 'lucide-react';
 
 type BucketType = 'swing' | 'recovery' | 'core' | 'dividend';
@@ -27,10 +28,22 @@ interface SellOrderRow {
 
 function parsePnlFromNotes(notes: string | null): number | null {
   if (!notes) return null;
-  const match = notes.match(/₺([+-]?\d+(?:[.,]\d+)?)/);
-  if (!match) return null;
-  const n = Number(match[1].replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
+  // 1. Explicit "Realized P&L: ₺+52.00" or "Realized P&L: -₺52.00"
+  const explicitMatch = notes.match(/Realized\s+P&L:\s*([+-])?\s*[₺$]?\s*([+-]?\d+(?:[.,]\d+)?)/i);
+  if (explicitMatch) {
+    const prefixSign = explicitMatch[1] || '';
+    const numStr = explicitMatch[2].replace(',', '.');
+    const combined = numStr.startsWith('+') || numStr.startsWith('-') ? numStr : `${prefixSign}${numStr}`;
+    const n = Number(combined);
+    return Number.isFinite(n) ? n : null;
+  }
+  // 2. Signed parenthetical P&L like "(+₺376.38 / +7.56%)" or "(-₺120.50)"
+  const parenMatch = notes.match(/\(([+-])\s*[₺$]\s*(\d+(?:[.,]\d+)?)/);
+  if (parenMatch) {
+    const n = Number(`${parenMatch[1]}${parenMatch[2].replace(',', '.')}`);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
 }
 
 export default function TradingJournalCard() {
@@ -111,7 +124,9 @@ export default function TradingJournalCard() {
   const recoveryCount = positions.filter((p) => p.bucket === 'recovery').length;
   const coreCount = positions.filter((p) => p.bucket === 'core').length;
   const divCount = positions.filter((p) => p.bucket === 'dividend').length;
-  const unprotectedSwings = positions.filter((p) => p.bucket === 'swing' && p.stop_loss === null);
+  const unprotectedSwings = positions.filter(
+    (p) => p.bucket === 'swing' && p.stop_loss === null && !isCashDefensivePosition(p.symbol)
+  );
 
   return (
     <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
