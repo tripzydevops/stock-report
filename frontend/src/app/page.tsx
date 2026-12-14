@@ -2631,18 +2631,23 @@ export default function Home() {
               const overrideStrategy =
                 dbBucket === 'recovery'
                   ? 'RECOVERY_DCA'
-                  : dbBucket === 'dividend'
-                    ? 'CORE_DIVIDEND'
-                    : storedOverrides[cleanUpper] ||
-                      (pos.notes?.includes('Strategy: RECOVERY_DCA')
-                        ? 'RECOVERY_DCA'
-                        : pos.notes?.includes('Strategy: SWING')
-                          ? 'SWING'
+                  : dbBucket === 'core'
+                    ? 'CORE'
+                    : dbBucket === 'dividend'
+                      ? 'CORE_DIVIDEND'
+                      : storedOverrides[cleanUpper] ||
+                        (pos.notes?.includes('Strategy: RECOVERY_DCA')
+                          ? 'RECOVERY_DCA'
                           : pos.notes?.includes('Strategy: CORE_DIVIDEND')
                             ? 'CORE_DIVIDEND'
-                            : null);
+                            : pos.notes?.includes('Strategy: CORE')
+                              ? 'CORE'
+                              : pos.notes?.includes('Strategy: SWING')
+                                ? 'SWING'
+                                : null);
               const isRecovery = overrideStrategy === 'RECOVERY_DCA';
-              const isCoreDiv = !isRecovery && (
+              const isCore = overrideStrategy === 'CORE';
+              const isCoreDiv = !isRecovery && !isCore && (
                 overrideStrategy
                   ? (overrideStrategy === 'CORE_DIVIDEND')
                   : Boolean(
@@ -2655,7 +2660,7 @@ export default function Home() {
               );
               const matchedSig = signals?.find((s: TradeSignal) => s.symbol.replace('.IS', '').toUpperCase() === cleanUpper);
               const entryDate = pos.entry_date || (pos.created_at ? pos.created_at.slice(0, 10) : '2026-09-24');
-              const strategyType = isRecovery ? 'RECOVERY_DCA' : isCoreDiv ? 'CORE_DIVIDEND' : 'SWING';
+              const strategyType = isRecovery ? 'RECOVERY_DCA' : isCore ? 'CORE' : isCoreDiv ? 'CORE_DIVIDEND' : 'SWING';
 
               const structuralStop = matchedSig && matchedSig.stopLoss > 0 ? matchedSig.stopLoss : Number((entryPrice * 0.95).toFixed(2));
               const structuralTarget = matchedSig && matchedSig.targetPrice > 0 ? matchedSig.targetPrice : Number((entryPrice * 1.10).toFixed(2));
@@ -4570,15 +4575,20 @@ export default function Home() {
 
   const handleToggleStrategyType = async (symbol: string) => {
     const cleanSym = symbol.replace('.IS', '').toUpperCase();
-    let newStrategy: 'SWING' | 'RECOVERY_DCA' | 'CORE_DIVIDEND' = 'SWING';
-    let newBucket: 'swing' | 'recovery' | 'dividend' = 'swing';
+    let newStrategy: 'SWING' | 'RECOVERY_DCA' | 'CORE' | 'CORE_DIVIDEND' = 'SWING';
+    let newBucket: 'swing' | 'recovery' | 'core' | 'dividend' = 'swing';
     let newStopLoss = 0;
+    let previousPortfolioSnapshot: PortfolioItem[] = [];
 
     setPortfolio(prev => {
+      previousPortfolioSnapshot = prev;
       const updated = prev.map(item => {
         if (item.symbol.replace('.IS', '').toUpperCase() !== cleanSym) return item;
-        // Cycle: SWING (Trade) -> RECOVERY_DCA (Recovery / DCA) -> CORE_DIVIDEND (Dividend) -> SWING
+        // Cycle: SWING -> RECOVERY_DCA -> CORE -> CORE_DIVIDEND -> SWING
         if (item.strategyType === 'RECOVERY_DCA') {
+          newStrategy = 'CORE';
+          newBucket = 'core';
+        } else if (item.strategyType === 'CORE') {
           newStrategy = 'CORE_DIVIDEND';
           newBucket = 'dividend';
         } else if (item.strategyType === 'CORE_DIVIDEND' || item.isDividend) {
@@ -4589,7 +4599,7 @@ export default function Home() {
           newBucket = 'recovery';
         }
 
-        // Preserve existing stop for SWING/RECOVERY; clear for pure Dividend
+        // Preserve existing stop for SWING/RECOVERY; clear for Core/Dividend
         if (newStrategy === 'SWING') {
           newStopLoss = item.stopLoss > 0 ? item.stopLoss : Number((item.entryPrice * 0.95).toFixed(2));
         } else if (newStrategy === 'RECOVERY_DCA') {
@@ -4642,7 +4652,7 @@ export default function Home() {
         .limit(1);
 
       if (assetData && assetData.length > 0 && !isDemoMode && user) {
-        await supabase
+        const { error: updateErr } = await supabase
           .from('portfolio_positions')
           .update({
             bucket: newBucket,
@@ -4652,6 +4662,14 @@ export default function Home() {
           .eq('asset_id', assetData[0].id)
           .eq('is_open', true)
           .eq('user_id', user.id);
+
+        if (updateErr) {
+          console.warn('Could not update strategy type in Supabase, rolling back:', updateErr.message);
+          if (previousPortfolioSnapshot.length > 0) {
+            setPortfolio(previousPortfolioSnapshot);
+            setDividends(prevDivs => deriveDividendsFromPortfolio(previousPortfolioSnapshot, prevDivs, dividendSummaryMap));
+          }
+        }
       }
     } catch (err) {
       console.warn('Could not update strategy type in Supabase:', err);
