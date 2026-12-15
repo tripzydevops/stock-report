@@ -786,6 +786,10 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         return isEn ? '🔎 Ticker Deep Dive & KAP' : '🔎 Hisse Detayı & KAP Katalizörleri';
       case 'get_market_regime_benchmarks':
         return isEn ? '🌐 Market Regime' : '🌐 Piyasa Rejimi';
+      case 'get_superinvestor_picks':
+        return isEn ? '🏆 Superinvestor Strategies' : '🏆 Süperyatırımcı Stratejileri';
+      case 'get_dividend_calendar':
+        return isEn ? '💰 Dividend Calendar' : '💰 Temettü Takvimi';
       case 'tool_query_dividends':
         return isEn ? '📊 Supabase Dividend Database' : '📊 Supabase Temettü Veritabanı (44 Varlık)';
       case 'tool_analyze_morning_orb_session':

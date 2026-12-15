@@ -11,12 +11,21 @@
 
 import { computeEstimatedCashByCurrency } from './copilotSignalsContext';
 import { calculatePortfolioRisk, type RiskPositionInput } from './portfolioRisk';
+import {
+  evaluateSuperinvestorStrategies,
+  applyStrategyTierGate,
+  type EvaluatedStrategyGroup,
+  type RawFundamentalAsset,
+  type StrategyId,
+} from './superinvestorStrategies';
 
 export type CopilotToolName =
   | 'get_portfolio_risk_summary'
   | 'get_active_trade_signals'
   | 'get_ticker_deep_dive'
-  | 'get_market_regime_benchmarks';
+  | 'get_market_regime_benchmarks'
+  | 'get_superinvestor_picks'
+  | 'get_dividend_calendar';
 
 export interface CopilotToolContext {
   userSupabase: any;
@@ -87,6 +96,55 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
     description:
       'Fetch current US and BIST market regime (bullish/neutral/bearish) and latest index closes from the market_regime table.',
   },
+  {
+    name: 'get_superinvestor_picks',
+    description:
+      'Fetch top stocks passing the Superinvestor fundamental checklists (garp_conviction, balanced_risk, full_throttle, quality_dividend) across US or BIST equities. Free tier receives top 5 without scores; Pro/Pro+ receives full scores and lists.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        market: {
+          type: 'STRING',
+          enum: ['US', 'BIST', 'ALL'],
+          description: 'Market filter: US, BIST, or ALL.',
+        },
+        strategy: {
+          type: 'STRING',
+          enum: ['garp_conviction', 'balanced_risk', 'full_throttle', 'quality_dividend', 'ALL'],
+          description: 'Optional strategy preset filter (default ALL).',
+        },
+        limit: {
+          type: 'INTEGER',
+          description: 'Maximum rows per strategy to return (1 to 15, default 8).',
+        },
+      },
+      required: ['market'],
+    },
+  },
+  {
+    name: 'get_dividend_calendar',
+    description:
+      'Fetch upcoming dividend ex-dates, payment dates, yields, confirmation status, and estimated projected dividend income (shares x dividend per share, separated by TRY and USD) for the user open holdings (highlighting dividend and core buckets).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        market: {
+          type: 'STRING',
+          enum: ['US', 'BIST', 'ALL'],
+          description: 'Market filter: US, BIST, or ALL (default ALL).',
+        },
+        days_ahead: {
+          type: 'INTEGER',
+          description: 'Lookahead window in days (1 to 180, default 90).',
+        },
+        holdings_only: {
+          type: 'BOOLEAN',
+          description: 'If true, only return upcoming dividends for tickers the user currently holds.',
+        },
+      },
+      required: [],
+    },
+  },
 ];
 
 const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
@@ -94,6 +152,8 @@ const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
   get_active_trade_signals: new Set(['market', 'max_age_days', 'limit']),
   get_ticker_deep_dive: new Set(['symbols']),
   get_market_regime_benchmarks: new Set([]),
+  get_superinvestor_picks: new Set(['market', 'strategy', 'limit']),
+  get_dividend_calendar: new Set(['market', 'days_ahead', 'holdings_only']),
 };
 
 export function validateToolArgs(
@@ -150,6 +210,35 @@ export function validateToolArgs(
       if (!cleaned.includes(clean)) cleaned.push(clean);
     }
     return { ok: true, tool, args: { symbols: cleaned } };
+  }
+
+  if (tool === 'get_superinvestor_picks') {
+    const market = String(obj.market || 'ALL').trim().toUpperCase();
+    if (!['US', 'BIST', 'ALL'].includes(market)) {
+      return { ok: false, error: `Invalid market '${market}'. Expected US, BIST, or ALL.` };
+    }
+    const strategy = obj.strategy ? String(obj.strategy).trim() : 'ALL';
+    if (!['garp_conviction', 'balanced_risk', 'full_throttle', 'quality_dividend', 'ALL'].includes(strategy)) {
+      return { ok: false, error: `Invalid strategy '${strategy}'.` };
+    }
+    const rawLimit = obj.limit != null ? Number(obj.limit) : 8;
+    if (!Number.isFinite(rawLimit) || rawLimit < 1 || rawLimit > 15) {
+      return { ok: false, error: 'limit must be between 1 and 15.' };
+    }
+    return { ok: true, tool, args: { market, strategy, limit: Math.round(rawLimit) } };
+  }
+
+  if (tool === 'get_dividend_calendar') {
+    const market = String(obj.market || 'ALL').trim().toUpperCase();
+    if (!['US', 'BIST', 'ALL'].includes(market)) {
+      return { ok: false, error: `Invalid market '${market}'. Expected US, BIST, or ALL.` };
+    }
+    const rawDays = obj.days_ahead != null ? Number(obj.days_ahead) : 90;
+    if (!Number.isFinite(rawDays) || rawDays < 1 || rawDays > 180) {
+      return { ok: false, error: 'days_ahead must be between 1 and 180.' };
+    }
+    const holdingsOnly = Boolean(obj.holdings_only);
+    return { ok: true, tool, args: { market, days_ahead: Math.round(rawDays), holdings_only: holdingsOnly } };
   }
 
   return { ok: true, tool, args: {} };
@@ -569,6 +658,234 @@ async function runMarketRegimeBenchmarks(ctx: CopilotToolContext): Promise<Copil
   };
 }
 
+// Short-lived in-memory TTL cache (5 min) keyed by market so Superinvestor evaluations stay fast inside Copilot's 8s tool budget
+const SUPERINVESTOR_CACHE_TTL_MS = 5 * 60 * 1000;
+const superinvestorCache = new Map<string, { expiresAt: number; groups: EvaluatedStrategyGroup[] }>();
+
+export function clearSuperinvestorToolCache(): void {
+  superinvestorCache.clear();
+}
+
+async function runSuperinvestorPicks(
+  args: { market: 'US' | 'BIST' | 'ALL'; strategy: StrategyId | 'ALL'; limit: number },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const verifiedTickers: Record<string, string> = {};
+  const nowMs = (ctx.now || new Date()).getTime();
+  const cached = superinvestorCache.get(args.market);
+  let evaluatedGroups: EvaluatedStrategyGroup[];
+
+  if (cached && cached.expiresAt > nowMs) {
+    evaluatedGroups = cached.groups;
+  } else {
+    let fundQuery = ctx.publicSupabase
+      .from('asset_fundamentals')
+      .select('asset_id, data, assets!inner(id, symbol, name, market, currency, sector, is_active)')
+      .eq('assets.is_active', true);
+
+    if (args.market === 'US' || args.market === 'BIST') {
+      fundQuery = fundQuery.eq('assets.market', args.market);
+    } else {
+      fundQuery = fundQuery.in('assets.market', ['US', 'BIST']);
+    }
+
+    const [fundRes, scrRes] = await Promise.all([
+      fundQuery.limit(1000),
+      ctx.publicSupabase
+        .from('v_asset_screener')
+        .select('asset_id, latest_price, composite_score')
+        .limit(1000),
+    ]);
+
+    if (fundRes.error) {
+      throw new Error(`Superinvestor fundamentals query failed: ${fundRes.error.message}`);
+    }
+
+    const screenerMap = new Map<string, { latestPrice: number | null; compositeScore: number | null }>();
+    for (const s of scrRes.data || []) {
+      if (!s?.asset_id) continue;
+      screenerMap.set(String(s.asset_id), {
+        latestPrice: s.latest_price != null ? Number(s.latest_price) : null,
+        compositeScore: s.composite_score != null ? Number(s.composite_score) : null,
+      });
+    }
+
+    const rawAssets: RawFundamentalAsset[] = [];
+    for (const row of fundRes.data || []) {
+      const a = Array.isArray((row as any).assets) ? (row as any).assets[0] : (row as any).assets;
+      if (!a?.id || !row.data) continue;
+      const sc = screenerMap.get(String(a.id));
+      rawAssets.push({
+        assetId: String(a.id),
+        symbol: String(a.symbol || ''),
+        name: String(a.name || a.symbol || ''),
+        market: String(a.market || 'US'),
+        currency: String(a.currency || (a.market === 'BIST' ? 'TRY' : 'USD')),
+        sector: a.sector ? String(a.sector) : null,
+        compositeScore: sc?.compositeScore ?? null,
+        latestPrice: sc?.latestPrice ?? null,
+        fundamentalsData: row.data as Record<string, any>,
+      });
+    }
+
+    evaluatedGroups = evaluateSuperinvestorStrategies(rawAssets, args.market);
+    superinvestorCache.set(args.market, {
+      expiresAt: nowMs + SUPERINVESTOR_CACHE_TTL_MS,
+      groups: evaluatedGroups,
+    });
+  }
+
+  const targetGroups =
+    args.strategy === 'ALL'
+      ? evaluatedGroups
+      : evaluatedGroups.filter((g) => g.id === args.strategy);
+
+  // Enforce Pro/Admin gate inside executor: Free gets top 5 with compositeScore = null
+  const gated = applyStrategyTierGate(targetGroups, ctx.isProUnlocked, 5);
+
+  const compactStrategies = gated.map((g) => {
+    const cappedRows = g.rows.slice(0, args.limit).map((r) => {
+      verifiedTickers[r.symbol] = r.symbol;
+      return {
+        symbol: r.symbol,
+        market: r.market,
+        sector: r.sector,
+        passed: `${r.passedCount}/${r.totalCriteria}`,
+        compositeScore: g.scoreLocked ? null : r.compositeScore,
+        livePrice: r.latestPrice,
+        currency: r.currency,
+      };
+    });
+    return {
+      id: g.id,
+      name: g.name,
+      totalMatches: g.totalCount,
+      perfectMatches: g.perfectCount,
+      scoreLocked: g.scoreLocked,
+      lockedRowCount: g.lockedRowCount,
+      topPicks: cappedRows,
+    };
+  });
+
+  return {
+    tool: 'get_superinvestor_picks',
+    ok: true,
+    sourceLabel: `Superinvestor Strategies (${args.market})`,
+    verifiedTickers,
+    data: {
+      market: args.market,
+      proUnlocked: ctx.isProUnlocked,
+      strategies: compactStrategies,
+    },
+  };
+}
+
+async function runDividendCalendar(
+  args: { market: 'US' | 'BIST' | 'ALL'; days_ahead: number; holdings_only: boolean },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const verifiedTickers: Record<string, string> = {};
+  const now = ctx.now || new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const endIso = new Date(now.getTime() + args.days_ahead * 86400000).toISOString().slice(0, 10);
+
+  const [posRes, divRes] = await Promise.all([
+    ctx.userSupabase
+      .from('portfolio_positions')
+      .select('asset_id, quantity, bucket, assets(symbol, market, currency)')
+      .eq('is_open', true)
+      .gt('quantity', 0)
+      .limit(100),
+    ctx.publicSupabase
+      .from('asset_dividends')
+      .select('asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed')
+      .gte('ex_date', todayIso)
+      .lte('ex_date', endIso)
+      .order('ex_date', { ascending: true })
+      .limit(100),
+  ]);
+
+  if (divRes.error) {
+    throw new Error(`Dividend calendar query failed: ${divRes.error.message}`);
+  }
+
+  // Map user's open holdings by clean symbol
+  const holdingBySym = new Map<string, { shares: number; bucket: string; market: string; currency: string }>();
+  for (const p of posRes.data || []) {
+    const a = Array.isArray((p as any).assets) ? (p as any).assets[0] : (p as any).assets;
+    const cleanSym = String(a?.symbol || '').replace(/\.IS$/i, '').toUpperCase();
+    if (!cleanSym) continue;
+    holdingBySym.set(cleanSym, {
+      shares: Number(p.quantity) || 0,
+      bucket: String(p.bucket || 'swing'),
+      market: String(a?.market || 'BIST').toUpperCase(),
+      currency: String(a?.currency || (a?.market === 'US' ? 'USD' : 'TRY')).toUpperCase(),
+    });
+  }
+
+  const projectedTotalsByCurrency: Record<string, number> = {};
+  const events: any[] = [];
+
+  for (const d of divRes.data || []) {
+    const rawSym = String(d.symbol || '');
+    const cleanSym = rawSym.replace(/\.IS$/i, '').toUpperCase();
+    if (!cleanSym) continue;
+    const isBist = rawSym.toUpperCase().endsWith('.IS') || String(d.currency || '').toUpperCase() === 'TRY';
+    const market = isBist ? 'BIST' : 'US';
+    if (args.market !== 'ALL' && market !== args.market) continue;
+
+    const holding = holdingBySym.get(cleanSym);
+    if (args.holdings_only && !holding) continue;
+
+    const currency = String(d.currency || (isBist ? 'TRY' : 'USD')).toUpperCase();
+    const divPerShare =
+      d.net_amount != null && Number(d.net_amount) > 0
+        ? Number(d.net_amount)
+        : d.amount != null && Number(d.amount) > 0
+        ? Number(d.amount)
+        : null;
+
+    let projectedIncome: number | null = null;
+    if (holding && holding.shares > 0 && divPerShare !== null) {
+      projectedIncome = Number((holding.shares * divPerShare).toFixed(2));
+      projectedTotalsByCurrency[currency] = Number(
+        ((projectedTotalsByCurrency[currency] || 0) + projectedIncome).toFixed(2)
+      );
+    }
+
+    verifiedTickers[cleanSym] = cleanSym;
+    events.push({
+      symbol: cleanSym,
+      market,
+      exDate: d.ex_date,
+      paymentDate: d.payment_date || 'TBD',
+      dividendPerShare: divPerShare,
+      currency,
+      yieldPct: d.yield_pct != null ? Number(Number(d.yield_pct).toFixed(2)) : null,
+      isConfirmed: Boolean(d.is_confirmed),
+      heldShares: holding ? holding.shares : 0,
+      holdingBucket: holding ? holding.bucket : null,
+      isDividendOrCoreBucket: holding ? holding.bucket === 'dividend' || holding.bucket === 'core' : false,
+      estimatedProjectedIncome: projectedIncome,
+    });
+  }
+
+  return {
+    tool: 'get_dividend_calendar',
+    ok: true,
+    sourceLabel: `Upcoming Dividend Calendar (${args.days_ahead}d)`,
+    verifiedTickers,
+    data: {
+      window: { from: todayIso, to: endIso, market: args.market },
+      projectionNote:
+        'Projected income (shares x net dividend per share) is an estimate; currencies are kept separate (never add TRY and USD directly). Missing payment dates are marked TBD.',
+      estimatedProjectedTotalsByCurrency: projectedTotalsByCurrency,
+      eventCount: events.length,
+      events: events.slice(0, 25),
+    },
+  };
+}
+
 export async function executeCopilotTool(
   rawName: string,
   rawArgs: unknown,
@@ -601,6 +918,20 @@ export async function executeCopilotTool(
     if (validated.tool === 'get_ticker_deep_dive') {
       return await withTimeout(
         runTickerDeepDive(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    if (validated.tool === 'get_superinvestor_picks') {
+      return await withTimeout(
+        runSuperinvestorPicks(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    if (validated.tool === 'get_dividend_calendar') {
+      return await withTimeout(
+        runDividendCalendar(validated.args as any, ctx),
         timeoutMs,
         validated.tool
       );

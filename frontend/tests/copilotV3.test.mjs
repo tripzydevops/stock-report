@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateToolArgs, executeCopilotTool } from '../src/lib/copilotTools.ts';
+import { validateToolArgs, executeCopilotTool, clearSuperinvestorToolCache } from '../src/lib/copilotTools.ts';
 import { runCopilotV3Loop } from '../src/lib/copilotV3Runner.ts';
 
 function makeMockSupabase(tableResponses) {
@@ -378,5 +378,115 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
 
     assert.equal(attempts, 2);
     assert.equal(out.text, 'Fallback model succeeded.');
+  });
+
+  it('11. gates Tool #5 (get_superinvestor_picks) for FREE (top 5, null scores) vs PRO (full scores) and uses TTL cache', async () => {
+    clearSuperinvestorToolCache();
+    let fundQueryCount = 0;
+    const makeNvdaRow = (i) => ({
+      asset_id: `id-nv-${i}`,
+      data: {
+        keyData: {
+          roePct: 110,
+          debtToEquityRatio: 0.14,
+          revenueGrowthPct: 90,
+          earningsGrowthPct: 100,
+          forwardPE: 18,
+          operatingMarginPct: 60,
+          dividendYield: 0.4,
+          freeCashflow: 50e9,
+          pegRatio: 0.7,
+        },
+        annualFinancials: [
+          { date: '2022-01-31', sales: 20e9, netIncome: 4e9 },
+          { date: '2023-01-31', sales: 40e9, netIncome: 12e9, salesGrowth: 100, netIncomeGrowth: 200 },
+          { date: '2024-01-31', sales: 80e9, netIncome: 30e9, salesGrowth: 100, netIncomeGrowth: 150 },
+          { date: '2025-01-31', sales: 140e9, netIncome: 65e9, salesGrowth: 75, netIncomeGrowth: 116 },
+        ],
+      },
+      assets: { id: `id-nv-${i}`, symbol: `NV${i}`, name: `NV Corp ${i}`, market: 'US', currency: 'USD', sector: 'Technology', is_active: true },
+    });
+
+    const publicDb = {
+      from(table) {
+        if (table === 'asset_fundamentals') fundQueryCount += 1;
+        const resp =
+          table === 'asset_fundamentals'
+            ? { data: Array.from({ length: 7 }, (_, i) => makeNvdaRow(i)), error: null }
+            : { data: Array.from({ length: 7 }, (_, i) => ({ asset_id: `id-nv-${i}`, latest_price: 150, composite_score: 9.1 })), error: null };
+        const chain = {
+          select() { return chain; },
+          eq() { return chain; },
+          in() { return chain; },
+          limit() { return Promise.resolve(resp); },
+        };
+        return chain;
+      },
+    };
+
+    // FREE user: top 5, scores strictly null
+    const freeRes = await executeCopilotTool('get_superinvestor_picks', { market: 'US', strategy: 'garp_conviction' }, {
+      userSupabase: makeMockSupabase({}),
+      publicSupabase: publicDb,
+      isProUnlocked: false,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+    assert.equal(freeRes.ok, true);
+    assert.equal(freeRes.data.strategies[0].scoreLocked, true);
+    assert.equal(freeRes.data.strategies[0].topPicks.length, 5);
+    assert.equal(freeRes.data.strategies[0].lockedRowCount, 2);
+    assert.equal(freeRes.data.strategies[0].topPicks[0].compositeScore, null);
+    assert.equal(fundQueryCount, 1);
+
+    // PRO user within 5-min TTL: hits cache (fundQueryCount stays 1!) and unlocks all 7 with real scores
+    const proRes = await executeCopilotTool('get_superinvestor_picks', { market: 'US', strategy: 'garp_conviction' }, {
+      userSupabase: makeMockSupabase({}),
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:02:00Z'),
+    });
+    assert.equal(proRes.ok, true);
+    assert.equal(fundQueryCount, 1);
+    assert.equal(proRes.data.strategies[0].scoreLocked, false);
+    assert.equal(proRes.data.strategies[0].topPicks.length, 7);
+    assert.equal(proRes.data.strategies[0].topPicks[0].compositeScore, 9.1);
+    assert.equal(proRes.verifiedTickers.NV0, 'NV0');
+  });
+
+  it('12. computes Tool #6 (get_dividend_calendar) projected income separated by TRY/USD and handles missing payment_date', async () => {
+    const userDb = makeMockSupabase({
+      portfolio_positions: {
+        data: [
+          { asset_id: 'a-tuprs', quantity: 100, bucket: 'dividend', assets: { symbol: 'TUPRS.IS', market: 'BIST', currency: 'TRY' } },
+          { asset_id: 'a-agnc', quantity: 50, bucket: 'core', assets: { symbol: 'AGNC', market: 'US', currency: 'USD' } },
+        ],
+        error: null,
+      },
+    });
+    const publicDb = makeMockSupabase({
+      asset_dividends: {
+        data: [
+          { asset_id: 'a-tuprs', symbol: 'TUPRS.IS', ex_date: '2026-12-28', payment_date: null, amount: 12.0, net_amount: 10.2, currency: 'TRY', yield_pct: 8.5, is_confirmed: true },
+          { asset_id: 'a-agnc', symbol: 'AGNC', ex_date: '2026-12-30', payment_date: '2027-01-10', amount: 0.12, net_amount: null, currency: 'USD', yield_pct: 18.5, is_confirmed: true },
+        ],
+        error: null,
+      },
+    });
+
+    const res = await executeCopilotTool('get_dividend_calendar', { market: 'ALL', days_ahead: 90, holdings_only: true }, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.data.eventCount, 2);
+    assert.equal(res.data.estimatedProjectedTotalsByCurrency.TRY, 1020); // 100 * 10.2 net
+    assert.equal(res.data.estimatedProjectedTotalsByCurrency.USD, 6); // 50 * 0.12
+    assert.equal(res.data.events[0].paymentDate, 'TBD');
+    assert.equal(res.data.events[0].isDividendOrCoreBucket, true);
+    assert.equal(res.verifiedTickers.TUPRS, 'TUPRS');
+    assert.equal(res.verifiedTickers.AGNC, 'AGNC');
   });
 });
