@@ -171,9 +171,18 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
           type: 'BOOLEAN',
           description: 'If true, filter to known monthly dividend-paying US stocks, REITs, BDCs, and income ETFs.',
         },
-        max_price: {
+        max_share_price: {
           type: 'NUMBER',
-          description: 'Optional maximum share price in the asset currency (e.g. 124 to fit a $124 budget for whole shares).',
+          description: 'Optional maximum share price ceiling in the asset currency (filters latest_price <= max_share_price without computing share counts).',
+        },
+        budget: {
+          type: 'NUMBER',
+          description: 'Optional cash budget to compute whole/fractional share fit (must match budget_currency; never mixes USD and TRY).',
+        },
+        budget_currency: {
+          type: 'STRING',
+          enum: ['USD', 'TRY'],
+          description: 'Currency of the cash budget (USD or TRY). Required when budget is set with market=ALL.',
         },
         min_score: {
           type: 'NUMBER',
@@ -205,7 +214,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
 
 const KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS = new Set([
   'O', 'AGNC', 'MAIN', 'STAG', 'ADC', 'EPR', 'GAIN', 'GLAD', 'GOOD', 'LAND',
-  'LTC', 'ORC', 'PSEC', 'SLG', 'JEPI', 'JEPQ', 'SPYI', 'QQQI', 'DIVO', 'XYLD',
+  'LTC', 'ORC', 'PSEC', 'JEPI', 'JEPQ', 'SPYI', 'QQQI', 'DIVO', 'XYLD',
   'QYLD', 'RYLD', 'BND', 'AGG', 'TLT', 'HYG', 'JNK', 'PFF', 'SGOV', 'BIL',
 ]);
 
@@ -221,7 +230,9 @@ const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
     'asset_class',
     'min_dividend_yield_pct',
     'monthly_dividends_only',
-    'max_price',
+    'max_share_price',
+    'budget',
+    'budget_currency',
     'min_score',
     'max_rsi',
     'trend',
@@ -328,9 +339,24 @@ export function validateToolArgs(
     if (minYield !== null && (!Number.isFinite(minYield) || minYield < 0 || minYield > 25)) {
       return { ok: false, error: 'min_dividend_yield_pct must be between 0 and 25.' };
     }
-    const maxPrice = obj.max_price != null ? Number(obj.max_price) : null;
-    if (maxPrice !== null && (!Number.isFinite(maxPrice) || maxPrice <= 0)) {
-      return { ok: false, error: 'max_price must be a positive number.' };
+    const maxSharePrice = obj.max_share_price != null ? Number(obj.max_share_price) : null;
+    if (maxSharePrice !== null && (!Number.isFinite(maxSharePrice) || maxSharePrice <= 0)) {
+      return { ok: false, error: 'max_share_price must be a positive number.' };
+    }
+    const budget = obj.budget != null ? Number(obj.budget) : null;
+    if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) {
+      return { ok: false, error: 'budget must be a positive number.' };
+    }
+    let budgetCurrency: 'USD' | 'TRY' | null = obj.budget_currency
+      ? (String(obj.budget_currency).trim().toUpperCase() as 'USD' | 'TRY')
+      : null;
+    if (budgetCurrency !== null && !['USD', 'TRY'].includes(budgetCurrency)) {
+      return { ok: false, error: `Invalid budget_currency '${budgetCurrency}'. Expected USD or TRY.` };
+    }
+    if (budget !== null && budgetCurrency === null) {
+      if (market === 'US') budgetCurrency = 'USD';
+      else if (market === 'BIST') budgetCurrency = 'TRY';
+      else return { ok: false, error: 'budget_currency (USD or TRY) is required when budget is set with market=ALL.' };
     }
     const minScore = obj.min_score != null ? Number(obj.min_score) : null;
     if (minScore !== null && (!Number.isFinite(minScore) || minScore < 0 || minScore > 10)) {
@@ -360,7 +386,9 @@ export function validateToolArgs(
         asset_class: assetClass === 'all' ? 'ALL' : assetClass,
         min_dividend_yield_pct: minYield,
         monthly_dividends_only: Boolean(obj.monthly_dividends_only),
-        max_price: maxPrice,
+        max_share_price: maxSharePrice,
+        budget,
+        budget_currency: budgetCurrency,
         min_score: minScore,
         max_rsi: maxRsi,
         trend,
@@ -1035,7 +1063,9 @@ async function runScreenAssets(
     asset_class: string;
     min_dividend_yield_pct: number | null;
     monthly_dividends_only: boolean;
-    max_price: number | null;
+    max_share_price: number | null;
+    budget: number | null;
+    budget_currency: 'USD' | 'TRY' | null;
     min_score: number | null;
     max_rsi: number | null;
     trend: string;
@@ -1068,8 +1098,8 @@ async function runScreenAssets(
     // Guard against bogus foreign-currency ADR dividend yields (e.g. > 25%)
     query = query.lte('dividend_yield_pct', 25);
   }
-  if (args.max_price !== null) {
-    query = query.lte('latest_price', args.max_price);
+  if (args.max_share_price !== null) {
+    query = query.lte('latest_price', args.max_share_price);
   }
   if (args.min_score !== null) {
     query = query.gte('composite_score', args.min_score);
@@ -1112,14 +1142,28 @@ async function runScreenAssets(
     const isKnownMonthly = KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS.has(cleanSym);
     if (args.monthly_dividends_only && !isKnownMonthly) continue;
 
-    const budgetFitAtMaxPrice =
-      args.max_price !== null
-        ? {
-            budget: args.max_price,
-            wholeShares: Math.floor(args.max_price / price),
-            fractionalShares: Number((args.max_price / price).toFixed(2)),
-          }
-        : null;
+    const assetCurrency = String(r.currency || (r.market === 'US' ? 'USD' : 'TRY')).toUpperCase();
+    let budgetFit: Record<string, any> | null = null;
+    if (args.budget !== null && args.budget_currency !== null) {
+      if (args.budget_currency === assetCurrency) {
+        budgetFit = {
+          budget: args.budget,
+          currency: args.budget_currency,
+          wholeShares: Math.floor(args.budget / price),
+          fractionalShares: Number((args.budget / price).toFixed(2)),
+        };
+      } else {
+        budgetFit = {
+          budget: args.budget,
+          currency: args.budget_currency,
+          assetCurrency,
+          currencyMismatch: true,
+          wholeShares: null,
+          fractionalShares: null,
+          note: `Budget is in ${args.budget_currency} while ${cleanSym} trades in ${assetCurrency}; skipped cross-currency share math.`,
+        };
+      }
+    }
 
     verifiedTickers[cleanSym] = cleanSym;
     matches.push({
@@ -1127,17 +1171,21 @@ async function runScreenAssets(
       name: r.name || cleanSym,
       assetClass: r.asset_class || 'stock',
       market: String(r.market || args.market).toUpperCase(),
-      currency: String(r.currency || (r.market === 'US' ? 'USD' : 'TRY')).toUpperCase(),
+      currency: assetCurrency,
       sector: r.sector || null,
       livePrice: Number(price.toFixed(2)),
       dividendYieldPct: divYield !== null ? Number(divYield.toFixed(2)) : null,
-      payoutFrequency: isKnownMonthly ? 'MONTHLY' : divYield !== null && divYield > 0 ? 'QUARTERLY_OR_ANNUAL' : 'NONE',
+      payoutFrequency: isKnownMonthly
+        ? 'KNOWN_MONTHLY_PAYER'
+        : divYield !== null && divYield > 0
+        ? 'QUARTERLY_OR_ANNUAL'
+        : 'NONE',
       compositeScore: r.composite_score != null ? Number(Number(r.composite_score).toFixed(1)) : null,
       rsi14: r.rsi_14 != null ? Number(Number(r.rsi_14).toFixed(1)) : null,
       volRatio: r.volume_ratio != null ? Number(Number(r.volume_ratio).toFixed(2)) : null,
       peRatio: r.pe_ratio != null ? Number(Number(r.pe_ratio).toFixed(1)) : null,
       trend: trendLabel,
-      budgetFitAtMaxPrice,
+      budgetFit,
     });
 
     if (matches.length >= args.limit) break;

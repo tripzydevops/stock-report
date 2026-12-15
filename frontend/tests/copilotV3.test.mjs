@@ -550,37 +550,45 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
     assert.equal(est.confirmationStatus, 'UNCONFIRMED_ESTIMATE');
   });
 
-  it('14. screens full US universe via Tool #7 (screen_assets) for monthly dividends under $124 and filters bogus ADR yield > 25%', async () => {
+  it('14. screens full US universe via Tool #7 (screen_assets) separating max_share_price vs budget/currency, excluding SLG & ADR outliers', async () => {
     const publicDb = makeMockSupabase({
       v_asset_screener: {
         data: [
           { symbol: 'HMC', name: 'Honda Motor', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Auto', latest_price: 33.95, ema_200: 30, rsi_14: 50.4, volume_ratio: 1.0, pe_ratio: 9.0, dividend_yield_pct: 204.44, composite_score: 2.3 },
+          { symbol: 'SLG', name: 'SL Green Realty', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Real Estate', latest_price: 65.0, ema_200: 60, rsi_14: 50.0, volume_ratio: 1.0, pe_ratio: 15.0, dividend_yield_pct: 5.0, composite_score: 5.0 },
           { symbol: 'AGNC', name: 'AGNC Investment Corp.', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Real Estate', latest_price: 8.05, ema_200: 9.68, rsi_14: 47.4, volume_ratio: 1.1, pe_ratio: 6.2, dividend_yield_pct: 18.51, composite_score: 3.3 },
           { symbol: 'O', name: 'Realty Income', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Real Estate', latest_price: 55.0, ema_200: 54.0, rsi_14: 49.0, volume_ratio: 0.95, pe_ratio: 42.0, dividend_yield_pct: 5.75, composite_score: 6.1 },
           { symbol: 'MAIN', name: 'Main Street Capital', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Financials', latest_price: 52.0, ema_200: 49.0, rsi_14: 55.0, volume_ratio: 1.2, pe_ratio: 10.5, dividend_yield_pct: 7.4, composite_score: 7.2 },
+          { symbol: 'TUPRS.IS', name: 'Tupras', asset_class: 'stock', market: 'BIST', currency: 'TRY', sector: 'Energy', latest_price: 322.0, ema_200: 290.0, rsi_14: 55.0, volume_ratio: 1.1, pe_ratio: 8.0, dividend_yield_pct: 8.5, composite_score: 7.8 },
         ],
         error: null,
       },
     });
 
-    const res = await executeCopilotTool(
+    // 1. Price ceiling only (max_share_price) -> budgetFit must be null (no fabricated share count)
+    const ceilingRes = await executeCopilotTool(
       'screen_assets',
-      { market: 'US', monthly_dividends_only: true, max_price: 124, sort_by: 'dividend_yield_pct', limit: 10 },
-      {
-        userSupabase: makeMockSupabase({}),
-        publicSupabase: publicDb,
-        isProUnlocked: true,
-      }
+      { market: 'US', monthly_dividends_only: true, max_share_price: 124, sort_by: 'dividend_yield_pct', limit: 10 },
+      { userSupabase: makeMockSupabase({}), publicSupabase: publicDb, isProUnlocked: true }
     );
+    assert.equal(ceilingRes.ok, true);
+    assert.equal(ceilingRes.data.matchCount, 3);
+    assert.equal(ceilingRes.data.matches.some((m) => m.symbol === 'HMC' || m.symbol === 'SLG'), false);
+    const agncCeiling = ceilingRes.data.matches.find((m) => m.symbol === 'AGNC');
+    assert.equal(agncCeiling.payoutFrequency, 'KNOWN_MONTHLY_PAYER');
+    assert.equal(agncCeiling.budgetFit, null);
 
-    assert.equal(res.ok, true);
-    assert.equal(res.data.matchCount, 3);
-    assert.equal(res.data.matches.some((m) => m.symbol === 'HMC'), false);
-    const agnc = res.data.matches.find((m) => m.symbol === 'AGNC');
-    assert.equal(agnc.payoutFrequency, 'MONTHLY');
-    assert.equal(agnc.budgetFitAtMaxPrice.wholeShares, 15); // floor(124 / 8.05) = 15
-    assert.equal(res.verifiedTickers.AGNC, 'AGNC');
-    assert.equal(res.verifiedTickers.O, 'O');
-    assert.equal(res.verifiedTickers.MAIN, 'MAIN');
+    // 2. Explicit USD budget -> computes wholeShares for USD assets & flags currencyMismatch for TRY assets
+    const budgetRes = await executeCopilotTool(
+      'screen_assets',
+      { market: 'ALL', budget: 124, budget_currency: 'USD', sort_by: 'composite_score', limit: 10 },
+      { userSupabase: makeMockSupabase({}), publicSupabase: publicDb, isProUnlocked: true }
+    );
+    assert.equal(budgetRes.ok, true);
+    const agncBudget = budgetRes.data.matches.find((m) => m.symbol === 'AGNC');
+    const tuprsBudget = budgetRes.data.matches.find((m) => m.symbol === 'TUPRS');
+    assert.equal(agncBudget.budgetFit.wholeShares, 15); // floor(124 / 8.05) = 15
+    assert.equal(tuprsBudget.budgetFit.currencyMismatch, true);
+    assert.equal(tuprsBudget.budgetFit.wholeShares, null);
   });
 });
