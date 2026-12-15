@@ -489,4 +489,63 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
     assert.equal(res.verifiedTickers.TUPRS, 'TUPRS');
     assert.equal(res.verifiedTickers.AGNC, 'AGNC');
   });
+
+  it('13. treats BIST PAY_DATE_INFERRED net dividends (e.g. BIMAS) as confirmed while keeping true estimates unconfirmed', async () => {
+    const userDb = makeMockSupabase({
+      portfolio_positions: {
+        data: [
+          { asset_id: 'a-bimas', quantity: 6, bucket: 'swing', assets: { symbol: 'BIMAS.IS', market: 'BIST', currency: 'TRY' } },
+          { asset_id: 'a-est', quantity: 10, bucket: 'core', assets: { symbol: 'ESTIM.IS', market: 'BIST', currency: 'TRY' } },
+        ],
+        error: null,
+      },
+    });
+    const publicDb = makeMockSupabase({
+      asset_dividends: {
+        data: [
+          {
+            asset_id: 'a-bimas',
+            symbol: 'BIMAS.IS',
+            ex_date: '2026-12-16',
+            payment_date: '2026-12-18',
+            amount: 0,
+            net_amount: 2.125,
+            currency: 'TRY',
+            yield_pct: null,
+            is_confirmed: false,
+            source: 'TEMETTUHISSELERI_DIVIDEND_CALENDAR_PAY_DATE_INFERRED',
+          },
+          {
+            asset_id: 'a-est',
+            symbol: 'ESTIM.IS',
+            ex_date: '2026-12-20',
+            payment_date: null,
+            amount: 1.5,
+            net_amount: null,
+            currency: 'TRY',
+            yield_pct: null,
+            is_confirmed: false,
+            source: 'YAHOO_ESTIMATE',
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const res = await executeCopilotTool('get_dividend_calendar', { market: 'BIST', days_ahead: 90, holdings_only: true }, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.equal(res.ok, true);
+    const bimas = res.data.events.find((e) => e.symbol === 'BIMAS');
+    const est = res.data.events.find((e) => e.symbol === 'ESTIM');
+    assert.equal(bimas.isConfirmed, true);
+    assert.equal(bimas.confirmationStatus, 'CONFIRMED_PAY_DATE_T2_INFERRED');
+    assert.equal(bimas.estimatedProjectedIncome, 12.75);
+    assert.equal(est.isConfirmed, false);
+    assert.equal(est.confirmationStatus, 'UNCONFIRMED_ESTIMATE');
+  });
 });

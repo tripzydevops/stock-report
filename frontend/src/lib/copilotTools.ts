@@ -798,7 +798,7 @@ async function runDividendCalendar(
       .limit(100),
     ctx.publicSupabase
       .from('asset_dividends')
-      .select('asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed')
+      .select('asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed, source')
       .gte('ex_date', todayIso)
       .lte('ex_date', endIso)
       .order('ex_date', { ascending: true })
@@ -853,6 +853,19 @@ async function runDividendCalendar(
       );
     }
 
+    const src = String(d.source || '');
+    const isPayDateInferredDeclared =
+      !d.is_confirmed &&
+      d.net_amount != null &&
+      Number(d.net_amount) > 0 &&
+      src.includes('PAY_DATE_INFERRED');
+    const isConfirmed = Boolean(d.is_confirmed) || isPayDateInferredDeclared;
+    const confirmationStatus = d.is_confirmed
+      ? 'CONFIRMED'
+      : isPayDateInferredDeclared
+      ? 'CONFIRMED_PAY_DATE_T2_INFERRED'
+      : 'UNCONFIRMED_ESTIMATE';
+
     verifiedTickers[cleanSym] = cleanSym;
     events.push({
       symbol: cleanSym,
@@ -862,7 +875,8 @@ async function runDividendCalendar(
       dividendPerShare: divPerShare,
       currency,
       yieldPct: d.yield_pct != null ? Number(Number(d.yield_pct).toFixed(2)) : null,
-      isConfirmed: Boolean(d.is_confirmed),
+      isConfirmed,
+      confirmationStatus,
       heldShares: holding ? holding.shares : 0,
       holdingBucket: holding ? holding.bucket : null,
       isDividendOrCoreBucket: holding ? holding.bucket === 'dividend' || holding.bucket === 'core' : false,
