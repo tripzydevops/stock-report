@@ -30,13 +30,39 @@ describe('sync_us_dividends.mjs', () => {
       },
     };
 
-    const rows = parseYahooDividendEvents('TRIN', 'asset-trin', chartJson);
+    const rows = parseYahooDividendEvents('TRIN', 'asset-trin', chartJson, new Date('2026-12-15T00:00:00Z'));
     assert.equal(rows.length, 12);
     assert.equal(rows[0].ex_date, '2026-01-15');
     assert.equal(rows[11].ex_date, '2026-12-11');
     assert.equal(rows[11].yield_pct, 12.75); // (12 * 0.17) / 16 = 12.75%
+    assert.equal('payment_date' in rows[11], false); // omits payment_date so existing pay dates are not clobbered
     assert.equal(rows[11].is_confirmed, true);
     assert.equal(rows[11].source, 'YAHOO_LIVE');
+  });
+
+  it('excludes events outside trailing 365 days from TTM yield and sums same-day regular + special dividends', () => {
+    const chartJson = {
+      chart: {
+        result: [
+          {
+            meta: { regularMarketPrice: 100.0, currency: 'USD' },
+            events: {
+              dividends: {
+                'old': { date: Date.parse('2025-12-01T00:00:00Z') / 1000, amount: 2.0 }, // >365d old -> excluded from TTM
+                'reg': { date: Date.parse('2026-06-15T00:00:00Z') / 1000, amount: 1.5 },
+                'spc': { date: Date.parse('2026-06-15T00:00:00Z') / 1000, amount: 0.5 }, // same-day special -> summed to 2.0
+                'fut': { date: Date.parse('2027-01-10T00:00:00Z') / 1000, amount: 1.5 }, // future -> excluded from TTM
+              },
+            },
+          },
+        ],
+      },
+    };
+    const rows = parseYahooDividendEvents('TEST', 'asset-test', chartJson, new Date('2026-12-15T00:00:00Z'));
+    assert.equal(rows.length, 3);
+    const june = rows.find((r) => r.ex_date === '2026-06-15');
+    assert.equal(june.amount, 2.0); // 1.5 + 0.5 combined
+    assert.equal(rows[rows.length - 1].yield_pct, 2.0); // only the 2.0 within (now-365d, now] counts toward TTM yield
   });
 
   it('guards against bogus ADR dividend yields > 25% by leaving yield_pct null', () => {

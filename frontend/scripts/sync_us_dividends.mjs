@@ -12,7 +12,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { fileURLToPath } from 'node:url';
 
-export function parseYahooDividendEvents(symbol, assetId, chartJson) {
+export function parseYahooDividendEvents(symbol, assetId, chartJson, now = new Date()) {
   const result = chartJson?.chart?.result?.[0];
   if (!result) return [];
 
@@ -27,14 +27,18 @@ export function parseYahooDividendEvents(symbol, assetId, chartJson) {
     const amount = Number(d?.amount);
     if (!Number.isFinite(ts) || !Number.isFinite(amount) || amount <= 0) continue;
     const exDate = new Date(ts * 1000).toISOString().slice(0, 10);
-    // Deduplicate same-day split/special entries by keeping the larger regular amount or summing
     const prev = byDate.get(exDate);
-    if (!prev || amount > prev.amount) {
+    if (prev) {
+      // Combine same-day regular + special dividends so total cash payout on ex_date is never dropped
+      const combined = Number((prev.amount + amount).toFixed(6));
+      prev.amount = combined;
+      prev.gross_amount = combined;
+    } else {
+      // Omit payment_date (rather than sending null) so existing known pay dates are never clobbered on upsert
       byDate.set(exDate, {
         asset_id: assetId,
         symbol,
         ex_date: exDate,
-        payment_date: null,
         amount: Number(amount.toFixed(6)),
         net_amount: null,
         gross_amount: Number(amount.toFixed(6)),
@@ -48,9 +52,16 @@ export function parseYahooDividendEvents(symbol, assetId, chartJson) {
 
   const rows = Array.from(byDate.values()).sort((a, b) => a.ex_date.localeCompare(b.ex_date));
 
-  // Attach trailing 12M yield_pct on the latest event when price is valid and yield <= 25%
+  // Attach trailing 365-day yield_pct strictly over ex_dates within (refMs - 365d, refMs]
   if (price > 0 && rows.length > 0) {
-    const ttmSum = rows.reduce((acc, r) => acc + r.amount, 0);
+    const refMs = now.getTime();
+    const cutoffMs = refMs - 365 * 86400000;
+    const ttmSum = rows
+      .filter((r) => {
+        const ms = Date.parse(`${r.ex_date}T00:00:00Z`);
+        return Number.isFinite(ms) && ms > cutoffMs && ms <= refMs;
+      })
+      .reduce((acc, r) => acc + r.amount, 0);
     const ttmYield = Number(((ttmSum / price) * 100).toFixed(2));
     if (ttmYield > 0 && ttmYield <= 25) {
       rows[rows.length - 1].yield_pct = ttmYield;
