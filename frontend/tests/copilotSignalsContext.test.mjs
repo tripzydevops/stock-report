@@ -96,4 +96,33 @@ describe('copilotSignalsContext', () => {
     assert.ok(!block.includes('SOFI'));
     assert.ok(block.includes('Pro feature'));
   });
+
+  it('never substitutes stale entry_price as live price when screener row is missing, and includes ageDays', () => {
+    const signals = [
+      {
+        asset_id: 'a-missing',
+        strategy: 'Trend Pullback',
+        signal_date: '2026-12-10',
+        entry_price: 50.0,
+        stop_loss: 45.0,
+        target_1: 60.0,
+        confidence_score: 80,
+        assets: { symbol: 'ABCD', market: 'US', currency: 'USD' },
+      },
+    ];
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: new Map(),
+      estimatedCashByCcy: { USD: 124 },
+      marketFilter: 'US',
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.ok(block);
+    assert.ok(block.includes('age=5d'));
+    assert.ok(block.includes('live=N/A USD'));
+    assert.ok(block.includes('Budget fit: N/A (live price unavailable)'));
+    assert.ok(!block.includes('wholeShares='));
+  });
 });

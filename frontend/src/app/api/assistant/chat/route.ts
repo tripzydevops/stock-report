@@ -208,10 +208,12 @@ export async function POST(req: NextRequest) {
       }
 
       const todayIso = new Date().toISOString().slice(0, 10);
+      const cutoff30dIso = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
       let sigQuery = publicSupabase
         .from('trade_signals')
         .select('asset_id, strategy, signal_date, entry_price, stop_loss, target_1, confidence_score, assets!inner(symbol, market, currency)')
         .eq('status', 'open')
+        .gte('signal_date', cutoff30dIso)
         .lte('signal_date', todayIso);
       if (signalIntent.marketFilter === 'US' || signalIntent.marketFilter === 'BIST') {
         sigQuery = sigQuery.eq('assets.market', signalIntent.marketFilter);

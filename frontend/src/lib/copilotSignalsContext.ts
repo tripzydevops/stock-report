@@ -102,6 +102,7 @@ export function formatActiveSignalsContext(params: {
   marketFilter: 'US' | 'BIST' | 'ALL';
   isProUnlocked: boolean;
   maxSignals?: number;
+  now?: Date;
 }): string | null {
   const {
     signals,
@@ -110,6 +111,7 @@ export function formatActiveSignalsContext(params: {
     marketFilter,
     isProUnlocked,
     maxSignals = 15,
+    now = new Date(),
   } = params;
 
   const filtered = signals
@@ -136,14 +138,24 @@ export function formatActiveSignalsContext(params: {
     return `[ACTIVE_TRADE_SIGNALS (${marketFilter})]\n(${filtered.length} open ${marketFilter} trade signals exist, but live trade signals are a Pro feature. Inform the user concisely that upgrading to Pro unlocks live entry/stop/target signals.)`;
   }
 
+  const nowMs = now.getTime();
   const top = filtered.slice(0, maxSignals);
   const lines = top.map(({ raw, symbol, market, currency }) => {
     const m = screenerByAssetId.get(String(raw.asset_id));
-    const livePrice = m?.latest_price != null && Number(m.latest_price) > 0
-      ? Number(m.latest_price)
-      : raw.entry_price != null && Number(raw.entry_price) > 0
-      ? Number(raw.entry_price)
-      : null;
+    // Strict live-price check: NEVER substitute stale entry_price as live price
+    const livePrice =
+      m?.latest_price != null && Number.isFinite(Number(m.latest_price)) && Number(m.latest_price) > 0
+        ? Number(m.latest_price)
+        : null;
+
+    const sigDateStr = String(raw.signal_date || '').slice(0, 10);
+    let ageDaysStr = 'N/A';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(sigDateStr)) {
+      const sigMs = new Date(`${sigDateStr}T00:00:00Z`).getTime();
+      if (Number.isFinite(sigMs)) {
+        ageDaysStr = `${Math.max(0, Math.floor((nowMs - sigMs) / 86400000))}d`;
+      }
+    }
 
     const entry = raw.entry_price != null ? Number(raw.entry_price).toFixed(2) : 'N/A';
     const stop = raw.stop_loss != null ? Number(raw.stop_loss).toFixed(2) : 'N/A';
@@ -153,18 +165,18 @@ export function formatActiveSignalsContext(params: {
     const vol = m?.volume_ratio != null ? `${Number(m.volume_ratio).toFixed(2)}x` : 'N/A';
     const score = m?.composite_score != null ? `${Number(m.composite_score).toFixed(1)}/10` : 'N/A';
 
-    let budgetFit = 'Budget fit: N/A';
+    let budgetFit = livePrice === null ? 'Budget fit: N/A (live price unavailable)' : 'Budget fit: N/A';
     const estCash = estimatedCashByCcy[currency];
-    if (livePrice !== null && livePrice > 0 && estCash !== undefined && estCash > 0) {
+    if (livePrice !== null && estCash !== undefined && estCash > 0) {
       const wholeShares = Math.floor(estCash / livePrice);
       const fracShares = (estCash / livePrice).toFixed(2);
       budgetFit =
         wholeShares >= 1
-          ? `Budget fit: price=${livePrice.toFixed(2)} ${currency}, estCash=${estCash.toFixed(2)} ${currency}, wholeShares=${wholeShares}, fractional=${fracShares}`
-          : `Budget fit: price=${livePrice.toFixed(2)} ${currency}, estCash=${estCash.toFixed(2)} ${currency}, wholeShares=0 (fractional only: ${fracShares} shares)`;
+          ? `Budget fit: livePrice=${livePrice.toFixed(2)} ${currency}, estCash=${estCash.toFixed(2)} ${currency}, wholeShares=${wholeShares}, fractional=${fracShares}`
+          : `Budget fit: livePrice=${livePrice.toFixed(2)} ${currency}, estCash=${estCash.toFixed(2)} ${currency}, wholeShares=0 (fractional only: ${fracShares} shares)`;
     }
 
-    return `- ${symbol} (${market}, ${raw.strategy || 'Signal'}, date=${String(raw.signal_date || '').slice(0, 10)}): live=${livePrice != null ? livePrice.toFixed(2) : 'N/A'} ${currency}, entry=${entry}, stop=${stop}, target1=${target}, conf=${conf}, RSI=${rsi}, Vol=${vol}, Score=${score} | ${budgetFit}`;
+    return `- ${symbol} (${market}, ${raw.strategy || 'Signal'}, date=${sigDateStr}, age=${ageDaysStr}): live=${livePrice != null ? livePrice.toFixed(2) : 'N/A'} ${currency}, entry=${entry}, stop=${stop}, target1=${target}, conf=${conf}, RSI=${rsi}, Vol=${vol}, Score=${score} | ${budgetFit}`;
   });
 
   return `[ACTIVE_TRADE_SIGNALS (${marketFilter}, top ${lines.length} of ${filtered.length})]\n${lines.join('\n')}`;
