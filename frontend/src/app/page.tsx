@@ -5898,7 +5898,7 @@ export default function Home() {
           />
           <aside
             ref={coPilotDrawerRef}
-            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] max-h-[88vh] sm:max-h-none h-auto sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
+            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] h-[88dvh] sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
           >
             <div className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600/80 mx-auto mt-2.5 shrink-0" />
             <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E293B] flex items-center justify-between bg-indigo-500/8 dark:bg-[#162238]/60 shrink-0">
@@ -5938,7 +5938,7 @@ export default function Home() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 min-h-0 overflow-hidden p-2 sm:p-3">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2 sm:p-3">
               <AiAssistantView compact onSelectTicker={handleSelectTicker} />
             </div>
           </aside>
