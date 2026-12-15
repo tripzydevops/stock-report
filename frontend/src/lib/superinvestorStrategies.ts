@@ -1,0 +1,373 @@
+/**
+ * Pure Superinvestor Strategy Checklist Engine (US + BIST).
+ * Evaluates each stock's normalized fundamentals against transparent pass/fail criteria,
+ * returning per-criterion pass/fail status, passed/total ratio (e.g. 7/7, 6/7), and formatted values.
+ */
+
+export type StrategyId = 'garp_conviction' | 'balanced_risk' | 'full_throttle' | 'quality_dividend';
+
+export interface StrategyCriterionSpec {
+  key:
+    | 'revGrowth1y'
+    | 'earnGrowth1y'
+    | 'revGrowth3y'
+    | 'earnGrowth3y'
+    | 'roePct'
+    | 'debtToEquity'
+    | 'cashFlow'
+    | 'pegRatio'
+    | 'dividendYield'
+    | 'operatingMarginPct';
+  label: string;
+  labelTr: string;
+  ruleLabel: string;
+  op: 'gte' | 'lte' | 'gt';
+  threshold: number;
+  format: 'pct' | 'ratio' | 'currency_compact';
+}
+
+export interface StrategyDefinition {
+  id: StrategyId;
+  name: string;
+  nameTr: string;
+  tagline: string;
+  taglineTr: string;
+  minPassedToInclude: number;
+  criteria: StrategyCriterionSpec[];
+}
+
+export interface RawFundamentalAsset {
+  assetId: string;
+  symbol: string;
+  name: string;
+  market: string;
+  currency: string;
+  sector: string | null;
+  compositeScore: number | null;
+  latestPrice: number | null;
+  fundamentalsData: Record<string, any> | null;
+}
+
+export interface ExtractedMetrics {
+  revGrowth1y: number | null;
+  earnGrowth1y: number | null;
+  revGrowth3y: number | null;
+  earnGrowth3y: number | null;
+  roePct: number | null;
+  debtToEquity: number | null;
+  cashFlow: number | null;
+  cashFlowIsOcfFallback: boolean;
+  pegRatio: number | null;
+  pegIsEstimated: boolean;
+  dividendYield: number | null;
+  operatingMarginPct: number | null;
+}
+
+export interface EvaluatedCriterion {
+  key: StrategyCriterionSpec['key'];
+  value: number | null;
+  passed: boolean;
+  missing: boolean;
+}
+
+export interface EvaluatedStrategyRow {
+  assetId: string;
+  symbol: string;
+  name: string;
+  market: string;
+  currency: string;
+  sector: string;
+  latestPrice: number | null;
+  compositeScore: number | null;
+  passedCount: number;
+  totalCriteria: number;
+  criteria: EvaluatedCriterion[];
+  cashFlowIsOcfFallback: boolean;
+  pegIsEstimated: boolean;
+}
+
+export interface EvaluatedStrategyGroup {
+  id: StrategyId;
+  name: string;
+  nameTr: string;
+  tagline: string;
+  taglineTr: string;
+  totalCount: number;
+  perfectCount: number;
+  criteria: StrategyCriterionSpec[];
+  rows: EvaluatedStrategyRow[];
+}
+
+export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
+  {
+    id: 'garp_conviction',
+    name: 'High-Conviction GARP',
+    nameTr: 'Yüksek Kanaat GARP',
+    tagline: 'Strong revenue & earnings expansion, high ROE, low debt, positive cash flow, and PEG ≤ 1.0.',
+    taglineTr: 'Güçlü ciro ve kâr büyümesi, yüksek ROE, düşük borç, pozitif nakit akışı ve PEG ≤ 1.0.',
+    minPassedToInclude: 6,
+    criteria: [
+      { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 5%', op: 'gte', threshold: 5, format: 'pct' },
+      { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 8%', op: 'gte', threshold: 8, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 30%', op: 'gte', threshold: 30, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+      { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+    ],
+  },
+  {
+    id: 'balanced_risk',
+    name: 'Balanced Risk',
+    nameTr: 'Dengeli Risk',
+    tagline: 'Strong financials, consistent multi-year compounding, and trading at a fair price (PEG ≤ 2.0).',
+    taglineTr: 'Güçlü bilanço, istikrarlı çok yıllık bileşik büyüme ve makul değerleme (PEG ≤ 2.0).',
+    minPassedToInclude: 6,
+    criteria: [
+      { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 5%', op: 'gte', threshold: 5, format: 'pct' },
+      { key: 'earnGrowth3y', label: 'Earnings (3Y)', labelTr: 'Kâr Büyümesi (3Y)', ruleLabel: '≥ 25%', op: 'gte', threshold: 25, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 30%', op: 'gte', threshold: 30, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+      { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 2.0', op: 'lte', threshold: 2.0, format: 'ratio' },
+    ],
+  },
+  {
+    id: 'full_throttle',
+    name: 'Full Throttle Growth',
+    nameTr: 'Tam Gaz Büyüme',
+    tagline: 'Rapid top-line acceleration (≥ 20% 1Y, ≥ 60% 3Y) trading at a reasonable PEG (≤ 2.0).',
+    taglineTr: 'Hızlı ciro ivmelenmesi (1Y ≥ %20, 3Y ≥ %60) ve makul PEG (≤ 2.0) ile büyüme liderleri.',
+    minPassedToInclude: 3,
+    criteria: [
+      { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 60%', op: 'gte', threshold: 60, format: 'pct' },
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 3.5', op: 'lte', threshold: 3.5, format: 'ratio' },
+      { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 2.0', op: 'lte', threshold: 2.0, format: 'ratio' },
+    ],
+  },
+  {
+    id: 'quality_dividend',
+    name: 'Quality Dividend Compounders',
+    nameTr: 'Kaliteli Temettü Bileşikçileri',
+    tagline: 'Cash-generative dividend payers with high ROE, healthy margins, and conservative leverage.',
+    taglineTr: 'Yüksek ROE, güçlü faaliyet marjı, düşük borç ve pozitif nakit akışına sahip temettü hisseleri.',
+    minPassedToInclude: 4,
+    criteria: [
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'operatingMarginPct', label: 'Op Margin', labelTr: 'Faaliyet Marjı', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+    ],
+  },
+];
+
+function num(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function round(v: number, decimals = 2): number {
+  const f = Math.pow(10, decimals);
+  return Math.round(v * f) / f;
+}
+
+/**
+ * Extracts normalized strategy metrics from `asset_fundamentals.data`.
+ * Prefers full-year `annualFinancials` growth over noisy single-quarter YoY,
+ * computes honest 3-year cumulative growth from annual statements, and falls back
+ * transparently for FCF (to Operating Cash Flow) and PEG (to Forward P/E / growth).
+ */
+export function extractFundamentalMetrics(data: Record<string, any> | null): ExtractedMetrics {
+  const keyData = data?.keyData || {};
+  const annuals: any[] = Array.isArray(data?.annualFinancials) ? data.annualFinancials : [];
+  const finGrowth: any[] = Array.isArray(data?.financialsGrowth) ? data.financialsGrowth : [];
+
+  // Sort annuals chronologically ascending by date/period
+  const sortedAnnuals = [...annuals].sort((a, b) =>
+    String(a?.date || a?.period || '').localeCompare(String(b?.date || b?.period || ''))
+  );
+  const newestAnnual = sortedAnnuals.length > 0 ? sortedAnnuals[sortedAnnuals.length - 1] : null;
+  const oldestAnnual = sortedAnnuals.length >= 2 ? sortedAnnuals[0] : null;
+
+  // 1Y Growth: prefer latest annual YoY, fallback to keyData
+  const revGrowth1y = num(newestAnnual?.salesGrowth) ?? num(keyData.revenueGrowthPct);
+  const earnGrowth1y = num(newestAnnual?.netIncomeGrowth) ?? num(keyData.earningsGrowthPct);
+
+  // 3Y Cumulative Growth from oldest -> newest annual statement (requires positive base)
+  let revGrowth3y: number | null = null;
+  let earnGrowth3y: number | null = null;
+  if (oldestAnnual && newestAnnual && sortedAnnuals.length >= 3) {
+    const oldSales = num(oldestAnnual.sales);
+    const newSales = num(newestAnnual.sales);
+    if (oldSales !== null && newSales !== null && oldSales > 0) {
+      revGrowth3y = round(((newSales - oldSales) / oldSales) * 100, 1);
+    }
+
+    const oldNi = num(oldestAnnual.netIncome);
+    const newNi = num(newestAnnual.netIncome);
+    if (oldNi !== null && newNi !== null && oldNi > 0) {
+      earnGrowth3y = round(((newNi - oldNi) / oldNi) * 100, 1);
+    }
+  }
+
+  const roePct = num(keyData.roePct);
+  const debtToEquity = num(keyData.debtToEquityRatio);
+  const dividendYield = num(keyData.dividendYield);
+  const operatingMarginPct = num(keyData.operatingMarginPct);
+
+  // Cash Flow: prefer direct freeCashflow, fallback to Operating Cash Flow (LTM)
+  let cashFlow = num(keyData.freeCashflow);
+  let cashFlowIsOcfFallback = false;
+  if (cashFlow === null) {
+    const ocfRow = finGrowth.find((r) => String(r?.metric || '').toLowerCase().includes('cash from operations'));
+    const ocfVal = num(ocfRow?.ltm);
+    if (ocfVal !== null) {
+      cashFlow = ocfVal;
+      cashFlowIsOcfFallback = true;
+    }
+  }
+
+  // PEG: prefer direct pegRatio, fallback to Forward P/E divided by annualized 3Y or 1Y earnings growth (clamped to sane positive growth)
+  let pegRatio = num(keyData.pegRatio);
+  let pegIsEstimated = false;
+  if (pegRatio === null || pegRatio <= 0) {
+    const pe = num(keyData.forwardPE) ?? num(keyData.trailingPE);
+    // Estimate annualized growth rate (%) for PEG denominator
+    let annualGrowthPct: number | null = null;
+    if (earnGrowth3y !== null && earnGrowth3y > 0 && sortedAnnuals.length >= 3) {
+      const years = Math.max(2, sortedAnnuals.length - 1);
+      const ratio = 1 + earnGrowth3y / 100;
+      if (ratio > 0) {
+        annualGrowthPct = (Math.pow(ratio, 1 / years) - 1) * 100;
+      }
+    }
+    if (annualGrowthPct === null && earnGrowth1y !== null && earnGrowth1y > 0) {
+      annualGrowthPct = earnGrowth1y;
+    }
+    if (annualGrowthPct === null && revGrowth1y !== null && revGrowth1y > 0) {
+      annualGrowthPct = revGrowth1y;
+    }
+    if (pe !== null && pe > 0 && annualGrowthPct !== null && annualGrowthPct >= 5) {
+      // Cap extreme one-off growth spikes at 60% CAGR to avoid unrealistically tiny synthetic PEGs
+      const cappedGrowth = Math.min(annualGrowthPct, 60);
+      pegRatio = round(pe / cappedGrowth, 2);
+      pegIsEstimated = true;
+    } else {
+      pegRatio = null;
+    }
+  } else {
+    pegRatio = round(pegRatio, 2);
+  }
+
+  return {
+    revGrowth1y: revGrowth1y !== null ? round(revGrowth1y, 1) : null,
+    earnGrowth1y: earnGrowth1y !== null ? round(earnGrowth1y, 1) : null,
+    revGrowth3y,
+    earnGrowth3y,
+    roePct: roePct !== null ? round(roePct, 1) : null,
+    debtToEquity: debtToEquity !== null ? round(debtToEquity, 2) : null,
+    cashFlow,
+    cashFlowIsOcfFallback,
+    pegRatio,
+    pegIsEstimated,
+    dividendYield: dividendYield !== null ? round(dividendYield, 2) : null,
+    operatingMarginPct: operatingMarginPct !== null ? round(operatingMarginPct, 1) : null,
+  };
+}
+
+function checkCriterion(value: number | null, spec: StrategyCriterionSpec): boolean {
+  if (value === null || !Number.isFinite(value)) return false;
+  if (spec.key === 'pegRatio' && value <= 0) return false;
+  if (spec.key === 'debtToEquity' && value < 0) return false;
+  if (spec.op === 'gte') return value >= spec.threshold;
+  if (spec.op === 'lte') return value <= spec.threshold;
+  return value > spec.threshold;
+}
+
+function cleanSector(sector: string | null, data: Record<string, any> | null): string {
+  const fromFund = typeof data?.profile?.sector === 'string' ? data.profile.sector.trim() : '';
+  if (fromFund && fromFund !== 'BIST Pay Piyasası' && fromFund !== 'BIST 100') return fromFund;
+  const s = (sector || '').trim();
+  if (s && s !== 'BIST Pay Piyasası' && s !== 'BIST 100') return s;
+  return 'Other';
+}
+
+export function evaluateSuperinvestorStrategies(
+  assets: RawFundamentalAsset[],
+  marketFilter: 'ALL' | 'US' | 'BIST' = 'ALL'
+): EvaluatedStrategyGroup[] {
+  const filteredAssets = assets.filter((a) => {
+    if (!a.fundamentalsData) return false;
+    if (marketFilter === 'US') return a.market === 'US';
+    if (marketFilter === 'BIST') return a.market === 'BIST';
+    return a.market === 'US' || a.market === 'BIST';
+  });
+
+  const extractedCache = filteredAssets.map((asset) => ({
+    asset,
+    metrics: extractFundamentalMetrics(asset.fundamentalsData),
+  }));
+
+  return SUPERINVESTOR_STRATEGIES.map((strategy) => {
+    const rows: EvaluatedStrategyRow[] = [];
+
+    for (const { asset, metrics } of extractedCache) {
+      const evaluated: EvaluatedCriterion[] = strategy.criteria.map((spec) => {
+        const val = metrics[spec.key];
+        const missing = val === null || !Number.isFinite(val);
+        return {
+          key: spec.key,
+          value: val,
+          passed: !missing && checkCriterion(val, spec),
+          missing,
+        };
+      });
+
+      const passedCount = evaluated.filter((c) => c.passed).length;
+      if (passedCount >= strategy.minPassedToInclude) {
+        rows.push({
+          assetId: asset.assetId,
+          symbol: asset.symbol.replace(/\.IS$/i, ''),
+          name: asset.name,
+          market: asset.market,
+          currency: asset.currency || (asset.market === 'BIST' ? 'TRY' : 'USD'),
+          sector: cleanSector(asset.sector, asset.fundamentalsData),
+          latestPrice: asset.latestPrice,
+          compositeScore: asset.compositeScore,
+          passedCount,
+          totalCriteria: strategy.criteria.length,
+          criteria: evaluated,
+          cashFlowIsOcfFallback: metrics.cashFlowIsOcfFallback,
+          pegIsEstimated: metrics.pegIsEstimated,
+        });
+      }
+    }
+
+    // Sort: highest criteria passed first, then highest composite score, then alphabetically
+    rows.sort((a, b) => {
+      if (b.passedCount !== a.passedCount) return b.passedCount - a.passedCount;
+      const sa = a.compositeScore ?? -1;
+      const sb = b.compositeScore ?? -1;
+      if (sb !== sa) return sb - sa;
+      return a.symbol.localeCompare(b.symbol);
+    });
+
+    const perfectCount = rows.filter((r) => r.passedCount === strategy.criteria.length).length;
+
+    return {
+      id: strategy.id,
+      name: strategy.name,
+      nameTr: strategy.nameTr,
+      tagline: strategy.tagline,
+      taglineTr: strategy.taglineTr,
+      totalCount: rows.length,
+      perfectCount,
+      criteria: strategy.criteria,
+      rows,
+    };
+  });
+}

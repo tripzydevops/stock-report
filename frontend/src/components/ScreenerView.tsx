@@ -24,6 +24,7 @@ import {
 } from '../hooks/useScreenerData';
 import ScreenerCompareModal from './ScreenerCompareModal';
 import ScreenerAssetDrawer from './ScreenerAssetDrawer';
+import SuperinvestorStrategiesView from './SuperinvestorStrategiesView';
 import { getValuationZoneMeta } from '../lib/screenerEvaluation';
 
 const ASSET_TABS: { id: ScreenerAssetTab; label: string }[] = [
@@ -83,6 +84,7 @@ export default function ScreenerView({
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [showStrategies, setShowStrategies] = useState(false);
   const [inspectedAsset, setInspectedAsset] = useState<ScreenerRow | null>(null);
   const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
 
@@ -184,9 +186,12 @@ export default function ScreenerView({
             {ASSET_TABS.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setAssetTab(t.id)}
+                onClick={() => {
+                  setShowStrategies(false);
+                  setAssetTab(t.id);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  assetTab === t.id
+                  !showStrategies && assetTab === t.id
                     ? 'bg-indigo-600 text-white shadow'
                     : 'text-slate-400 hover:text-white'
                 }`}
@@ -194,6 +199,16 @@ export default function ScreenerView({
                 {t.label}
               </button>
             ))}
+            <button
+              onClick={() => setShowStrategies(true)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                showStrategies
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'text-emerald-400/90 hover:text-emerald-300 hover:bg-emerald-500/10'
+              }`}
+            >
+              🏆 Strategies
+            </button>
           </div>
 
           {/* Search + Score/Raw Toggle + Filter Drawer */}
@@ -256,6 +271,7 @@ export default function ScreenerView({
         </div>
 
         {/* Preset Pills */}
+        {!showStrategies && (
         <div className="flex flex-wrap items-center gap-1.5">
           {PRESETS.map((p) => (
             <button
@@ -279,9 +295,10 @@ export default function ScreenerView({
             </span>
           )}
         </div>
+        )}
 
         {/* Collapsible Filter Drawer */}
-        {showFilterDrawer && (
+        {!showStrategies && showFilterDrawer && (
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-800">
             <input
               type="number"
@@ -349,6 +366,10 @@ export default function ScreenerView({
         )}
       </div>
 
+      {showStrategies ? (
+        <SuperinvestorStrategiesView onSelectTicker={onSelectTicker} />
+      ) : (
+      <>
       {/* Error State */}
       {error && (
         <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 flex items-center justify-between text-sm text-rose-300">
@@ -649,6 +670,8 @@ export default function ScreenerView({
           setShowCompare(true);
         }}
       />
+      </>
+      )}
     </div>
   );
 }

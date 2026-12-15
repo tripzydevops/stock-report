@@ -1,0 +1,100 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  extractFundamentalMetrics,
+  evaluateSuperinvestorStrategies,
+} from '../src/lib/superinvestorStrategies.ts';
+
+function sampleNvda() {
+  return {
+    assetId: 'id-nvda',
+    symbol: 'NVDA',
+    name: 'NVIDIA Corp',
+    market: 'US',
+    currency: 'USD',
+    sector: 'Technology',
+    compositeScore: 9.2,
+    latestPrice: 185.0,
+    fundamentalsData: {
+      keyData: {
+        roePct: 117.36,
+        debtToEquityRatio: 0.143,
+        revenueGrowthPct: 103.2,
+        earningsGrowthPct: 107.7,
+        forwardPE: 18.0,
+        operatingMarginPct: 66.08,
+        dividendYield: 0.4,
+      },
+      annualFinancials: [
+        { date: '2023-01-31', sales: 26974000000, netIncome: 4368000000 },
+        { date: '2024-01-31', sales: 60922000000, netIncome: 29760000000, salesGrowth: 125.9, netIncomeGrowth: 581.3 },
+        { date: '2025-01-31', sales: 130497000000, netIncome: 72880000000, salesGrowth: 114.2, netIncomeGrowth: 144.9 },
+        { date: '2026-01-31', sales: 215938000000, netIncome: 120067000000, salesGrowth: 65.47, netIncomeGrowth: 64.75 },
+      ],
+      financialsGrowth: [
+        { metric: 'Cash From Operations', ltm: 158862999552 },
+      ],
+    },
+  };
+}
+
+function sampleBistDividend() {
+  return {
+    assetId: 'id-tuprs',
+    symbol: 'TUPRS.IS',
+    name: 'Tüpraş',
+    market: 'BIST',
+    currency: 'TRY',
+    sector: 'BIST Pay Piyasası',
+    compositeScore: 8.1,
+    latestPrice: 165.0,
+    fundamentalsData: {
+      profile: { sector: 'Energy' },
+      keyData: {
+        roePct: 24.5,
+        debtToEquityRatio: 0.35,
+        revenueGrowthPct: 12.0,
+        earningsGrowthPct: 18.0,
+        forwardPE: 7.5,
+        operatingMarginPct: 14.2,
+        dividendYield: 8.5,
+        freeCashflow: 45000000000,
+        pegRatio: 0.85,
+      },
+      annualFinancials: [
+        { date: '2023-12-31', sales: 500e9, netIncome: 35e9 },
+        { date: '2024-12-31', sales: 600e9, netIncome: 42e9, salesGrowth: 20, netIncomeGrowth: 20 },
+        { date: '2025-12-31', sales: 720e9, netIncome: 52e9, salesGrowth: 20, netIncomeGrowth: 23.8 },
+      ],
+    },
+  };
+}
+
+describe('superinvestorStrategies', () => {
+  it('extracts annual growth, 3Y cumulative growth, OCF fallback, and estimated PEG', () => {
+    const m = extractFundamentalMetrics(sampleNvda().fundamentalsData);
+    assert.equal(m.revGrowth1y, 65.5);
+    assert.equal(m.earnGrowth1y, 64.8);
+    assert.ok(m.revGrowth3y && m.revGrowth3y > 600);
+    assert.equal(m.cashFlowIsOcfFallback, true);
+    assert.equal(m.pegIsEstimated, true);
+    assert.ok(m.pegRatio !== null && m.pegRatio <= 1.0);
+  });
+
+  it('scores NVDA as 7/7 GARP, 7/7 Balanced Risk, and 4/4 Full Throttle', () => {
+    const groups = evaluateSuperinvestorStrategies([sampleNvda()], 'US');
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
+    assert.equal(byId.garp_conviction.rows[0].passedCount, 7);
+    assert.equal(byId.balanced_risk.rows[0].passedCount, 7);
+    assert.equal(byId.full_throttle.rows[0].passedCount, 4);
+  });
+
+  it('supports BIST market filtering, cleans generic BIST sector, and scores Quality Dividend 5/5', () => {
+    const groups = evaluateSuperinvestorStrategies([sampleNvda(), sampleBistDividend()], 'BIST');
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
+    assert.equal(byId.quality_dividend.rows.length, 1);
+    assert.equal(byId.quality_dividend.rows[0].symbol, 'TUPRS');
+    assert.equal(byId.quality_dividend.rows[0].sector, 'Energy');
+    assert.equal(byId.quality_dividend.rows[0].passedCount, 5);
+  });
+});
