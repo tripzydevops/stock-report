@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabaseServer';
+import { getAdminSupabase, getAuthenticatedSupabase, getServerSupabase } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
 import { computeLatestIndicators, type DailyOhlcvBar } from '@/lib/ohlcvIndicators';
 
@@ -292,8 +292,25 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const authSupabase = getAuthenticatedSupabase(request);
+    const { data: { user: authUser } } = await authSupabase.auth.getUser();
+    if (!authUser) {
+      return NextResponse.json(
+        { error: 'Authentication required to add a stock to the catalog.' },
+        { status: 401 }
+      );
+    }
+
+    const adminDb = getAdminSupabase();
+    if (!adminDb) {
+      return NextResponse.json(
+        { error: 'Server write key (SUPABASE_SERVICE_ROLE_KEY) is not configured.' },
+        { status: 503 }
+      );
+    }
+
     const body = await request.json();
-    const userId = getEffectiveUserId(request, body);
+    const userId = authUser.id;
 
     const rawSymbol = body.symbol;
     if (!rawSymbol || typeof rawSymbol !== 'string' || !rawSymbol.trim()) {
@@ -367,7 +384,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
     const resolvedSector = body.sector || (tefasMatched ? tefasMatched.sector : null);
 
     // 1. Check if asset already exists in assets table with matching market
-    let assetQuery = supabase.from('assets').select('*');
+    let assetQuery = adminDb.from('assets').select('*');
     if (cleanMarket) {
       assetQuery = assetQuery.eq('market', cleanMarket);
     }
@@ -380,7 +397,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
 
     if (!asset) {
       // Insert new asset into database
-      const { data: insertedAsset, error: insertError } = await supabase
+      const { data: insertedAsset, error: insertError } = await adminDb
         .from('assets')
         .insert({
           symbol: cleanSymbol,
@@ -402,7 +419,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
       asset = insertedAsset;
     } else if (tefasMatched && asset.market !== 'TEFAS') {
       // Auto-correct existing asset to TEFAS fund
-      const { data: updatedAsset } = await supabase
+      const { data: updatedAsset } = await adminDb
         .from('assets')
         .update({
           name: resolvedName,
@@ -426,7 +443,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
     // and backfill price_history + daily_indicators immediately.
     let needsBackfill = !existingAsset;
     if (!needsBackfill && cleanMarket !== 'TEFAS' && cleanClass !== 'fund') {
-      const { count: existingBarCount } = await supabase
+      const { count: existingBarCount } = await adminDb
         .from('price_history')
         .select('date', { count: 'exact', head: true })
         .eq('asset_id', asset.id);
@@ -499,7 +516,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
         let persistedBars = 0;
         for (let i = 0; i < historyRows.length; i += 150) {
           const chunk = historyRows.slice(i, i + 150);
-          const { error: chunkErr } = await supabase
+          const { error: chunkErr } = await adminDb
             .from('price_history')
             .upsert(chunk, { onConflict: 'asset_id,date' });
           if (chunkErr) {
@@ -517,7 +534,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
           // Compute and persist latest daily_indicators snapshot so EMA200/RSI/Vol Ratio work immediately
           const latestInd = computeLatestIndicators(sortedBars);
           if (latestInd) {
-            const { error: indErr } = await supabase
+            const { error: indErr } = await adminDb
               .from('daily_indicators')
               .upsert({ asset_id: asset.id, ...latestInd }, { onConflict: 'asset_id,date' });
             if (indErr) {
@@ -528,7 +545,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
           priceStatus = 'partial';
         }
       } else {
-        const { error: priceError } = await supabase.from('price_history').upsert({
+        const { error: priceError } = await adminDb.from('price_history').upsert({
           asset_id: asset.id,
           date: quote.sessionDate,
           close: quote.price,
@@ -556,7 +573,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
     const shouldAddToWatchlist = body.addToWatchlist !== false;
 
     if (shouldAddToWatchlist && userId && userId !== 'default_user' && !userId.startsWith('guest_')) {
-      const { data: existingWatchItem } = await supabase
+      const { data: existingWatchItem } = await authSupabase
         .from('watchlist_items')
         .select('id')
         .eq('user_id', userId)
@@ -564,7 +581,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
         .maybeSingle();
 
       if (!existingWatchItem) {
-        const { error: watchError } = await supabase
+        const { error: watchError } = await authSupabase
           .from('watchlist_items')
           .insert({
             user_id: userId,
