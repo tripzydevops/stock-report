@@ -44,7 +44,20 @@ export default function AiAssistantView({ onSelectTicker, compact = false }: AiA
   const { language } = useLanguage();
   const { user, session, isAdmin } = useAuth();
   const isEn = language === 'en';
-  const [copilotV3OptIn, setCopilotV3OptIn] = useState(false);
+  const [copilotV3OptIn, setCopilotV3OptIn] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('marketpulse_copilot_v3_optin') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem('marketpulse_copilot_v3_optin', copilotV3OptIn ? '1' : '0');
+    } catch {}
+  }, [copilotV3OptIn]);
 
   const [guestId, setGuestId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
