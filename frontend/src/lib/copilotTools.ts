@@ -213,7 +213,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
 ];
 
 const KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS = new Set([
-  'O', 'AGNC', 'MAIN', 'STAG', 'ADC', 'EPR', 'GAIN', 'GLAD', 'GOOD', 'LAND',
+  'O', 'AGNC', 'MAIN', 'STAG', 'TRIN', 'ADC', 'EPR', 'GAIN', 'GLAD', 'GOOD', 'LAND',
   'LTC', 'ORC', 'PSEC', 'JEPI', 'JEPQ', 'SPYI', 'QQQI', 'DIVO', 'XYLD',
   'QYLD', 'RYLD', 'BND', 'AGG', 'LQD', 'TLT', 'HYG', 'JNK', 'PFF', 'SGOV', 'BIL',
 ]);

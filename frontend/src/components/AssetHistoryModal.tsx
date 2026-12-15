@@ -1328,10 +1328,14 @@ export default function AssetHistoryModal({
           {/* TAB 3: PRICE TARGET                                                       */}
           {/* ========================================================================= */}
           {activeTab === 'target' && (() => {
-            const targetMean = fundamentals?.analysts?.targetMean ?? null;
-            const targetLow = fundamentals?.analysts?.targetLow ?? null;
-            const targetHigh = fundamentals?.analysts?.targetHigh ?? null;
-            const numOpinions = fundamentals?.analysts?.numberOfOpinions ?? null;
+            const rawMean = fundamentals?.analysts?.targetMean;
+            const rawLow = fundamentals?.analysts?.targetLow;
+            const rawHigh = fundamentals?.analysts?.targetHigh;
+            const rawOps = fundamentals?.analysts?.numberOfOpinions;
+            const targetMean = rawMean != null && Number.isFinite(Number(rawMean)) ? Number(rawMean) : null;
+            const targetLow = rawLow != null && Number.isFinite(Number(rawLow)) ? Number(rawLow) : null;
+            const targetHigh = rawHigh != null && Number.isFinite(Number(rawHigh)) ? Number(rawHigh) : null;
+            const numOpinions = rawOps != null && Number.isFinite(Number(rawOps)) ? Number(rawOps) : null;
             const rawRec = (fundamentals?.analysts?.recommendationKey || '').trim().toLowerCase();
             const hasRec = Boolean(rawRec && rawRec !== 'none');
             const hasConsensus = targetMean !== null && targetMean > 0;
