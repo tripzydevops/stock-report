@@ -130,6 +130,47 @@ def _dedupe_by_key(rows, key_fn):
         deduped[key_fn(row)] = row
     return list(deduped.values())
 
+
+def select_price_rows_for_sync(
+    df_prices: pd.DataFrame,
+    symbol_to_id: dict,
+    existing_bar_counts: dict | None,
+    min_bars_for_incremental: int = 200,
+    incremental_tail: int = 30,
+) -> tuple[pd.DataFrame, list[str]]:
+    """
+    Smart price-history slicer:
+    - Assets that already have >= min_bars_for_incremental rows in Supabase only upload
+      their most recent `incremental_tail` bars to keep daily syncs fast.
+    - Newly added or underfilled assets (< min_bars_for_incremental rows) upload their
+      entire downloaded history (typically ~250 bars / 1 year) so charts & indicators
+      self-heal automatically without manual intervention.
+    If `existing_bar_counts` is None (e.g. RPC unavailable), falls back safely to tail(incremental_tail).
+    """
+    if df_prices.empty:
+        return df_prices.copy(), []
+
+    if existing_bar_counts is None:
+        return df_prices.groupby("Symbol").tail(incremental_tail).copy(), []
+
+    selected_frames = []
+    backfilled_symbols = []
+
+    for sym, grp in df_prices.groupby("Symbol", sort=False):
+        sym_clean = str(sym).strip()
+        asset_id = symbol_to_id.get(sym_clean) or symbol_to_id.get(f"{sym_clean}.IS")
+        bar_count = existing_bar_counts.get(asset_id, 0) if asset_id else min_bars_for_incremental
+        if asset_id and bar_count < min_bars_for_incremental:
+            selected_frames.append(grp)
+            backfilled_symbols.append(sym_clean)
+        else:
+            selected_frames.append(grp.tail(incremental_tail))
+
+    if not selected_frames:
+        return df_prices.iloc[0:0].copy(), []
+
+    return pd.concat(selected_frames, ignore_index=True), backfilled_symbols
+
 def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
     from datetime import timezone
     print("🚀 Connecting to Supabase...")
@@ -205,7 +246,27 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
         except (ValueError, TypeError):
             return None
 
-    recent_prices = df_prices.groupby("Symbol").tail(30).copy()
+    # Smart backfill: existing assets (>= 200 bars) upload only tail(30);
+    # newly added or underfilled assets (< 200 bars) automatically upload full 1-year history.
+    existing_bar_counts = None
+    try:
+        cnt_res = client.rpc("get_asset_bar_counts").execute()
+        if cnt_res.data is not None:
+            existing_bar_counts = {
+                str(r["asset_id"]): int(r.get("bar_count") or 0)
+                for r in cnt_res.data
+                if r.get("asset_id")
+            }
+    except Exception as e:
+        print(f"⚠️ Could not fetch asset bar counts via RPC (falling back to tail(30)): {e}")
+
+    recent_prices, backfilled_syms = select_price_rows_for_sync(
+        df_prices, symbol_to_id, existing_bar_counts, min_bars_for_incremental=200, incremental_tail=30
+    )
+    if backfilled_syms:
+        preview = ", ".join(backfilled_syms[:10])
+        suffix = f" (+{len(backfilled_syms) - 10} more)" if len(backfilled_syms) > 10 else ""
+        print(f"🔄 Smart-backfilling full 1Y history for {len(backfilled_syms)} underfilled asset(s): {preview}{suffix}")
     
     price_rows = []
     for _, row in recent_prices.iterrows():

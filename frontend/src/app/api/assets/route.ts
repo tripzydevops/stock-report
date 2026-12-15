@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
+import { computeLatestIndicators, type DailyOhlcvBar } from '@/lib/ohlcvIndicators';
 
 const supabase = getServerSupabase();
 
@@ -16,6 +17,7 @@ interface QuoteResult {
   high?: number | null;
   low?: number | null;
   volume?: number | null;
+  historyBars?: DailyOhlcvBar[];
 }
 
 function parseTefasDate(rawDate?: any): string | null {
@@ -98,20 +100,20 @@ async function fetchTefasQuote(code: string): Promise<QuoteResult | null> {
   }
 }
 
-async function fetchLiveQuote(symbol: string, market: string): Promise<QuoteResult | null> {
+async function fetchLiveQuote(symbol: string, market: string, range: '2d' | '1y' = '2d'): Promise<QuoteResult | null> {
   try {
     let querySymbol = symbol.trim().toUpperCase();
     if (market === 'BIST' && !querySymbol.endsWith('.IS')) {
       querySymbol = `${querySymbol}.IS`;
     }
 
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${querySymbol}?interval=1d&range=2d`;
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${querySymbol}?interval=1d&range=${range}`;
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': '*/*',
       },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(range === '1y' ? 8000 : 6000),
       next: { revalidate: 0 },
     });
 
@@ -132,7 +134,7 @@ async function fetchLiveQuote(symbol: string, market: string): Promise<QuoteResu
       }
     }
 
-    const isBist = symbol.endsWith('.IS') || symbol === 'XU100.IS';
+    const isBist = symbol.endsWith('.IS') || symbol === 'XU100.IS' || market === 'BIST';
     const isSessionFresh = isBist 
       ? (sessionDate ? isValidBistQuoteSession(sessionDate) : false)
       : (sessionDate ? isValidSessionDate(sessionDate, 7) : false);
@@ -140,6 +142,38 @@ async function fetchLiveQuote(symbol: string, market: string): Promise<QuoteResu
     if (!sessionDate || !isSessionFresh) {
       console.warn(`Unrecognized, stale or date-mismatched market timestamp for ${symbol}: ${sessionDate}`);
       return null;
+    }
+
+    // Parse full 1Y daily OHLCV bars when requested for instant new-asset backfill
+    let historyBars: DailyOhlcvBar[] | undefined;
+    if (range === '1y') {
+      const timestamps: unknown[] = Array.isArray(result.timestamp) ? result.timestamp : [];
+      const q = result.indicators?.quote?.[0] || {};
+      const opens: unknown[] = Array.isArray(q.open) ? q.open : [];
+      const highs: unknown[] = Array.isArray(q.high) ? q.high : [];
+      const lows: unknown[] = Array.isArray(q.low) ? q.low : [];
+      const closes: unknown[] = Array.isArray(q.close) ? q.close : [];
+      const volumes: unknown[] = Array.isArray(q.volume) ? q.volume : [];
+
+      const byDate = new Map<string, DailyOhlcvBar>();
+      for (let i = 0; i < timestamps.length; i++) {
+        const ts = timestamps[i];
+        const c = closes[i];
+        if (typeof ts !== 'number' || !Number.isFinite(ts) || typeof c !== 'number' || !Number.isFinite(c) || c <= 0) {
+          continue;
+        }
+        const dt = new Date(ts * 1000);
+        if (isNaN(dt.getTime())) continue;
+        const dateStr = dt.toISOString().slice(0, 10);
+        const o = typeof opens[i] === 'number' && Number.isFinite(opens[i] as number) && (opens[i] as number) > 0 ? (opens[i] as number) : c;
+        const h = typeof highs[i] === 'number' && Number.isFinite(highs[i] as number) && (highs[i] as number) > 0 ? (highs[i] as number) : Math.max(o, c);
+        const l = typeof lows[i] === 'number' && Number.isFinite(lows[i] as number) && (lows[i] as number) > 0 ? (lows[i] as number) : Math.min(o, c);
+        const v = typeof volumes[i] === 'number' && Number.isFinite(volumes[i] as number) && (volumes[i] as number) >= 0 ? Math.round(volumes[i] as number) : 0;
+        byDate.set(dateStr, { date: dateStr, open: o, high: h, low: l, close: c, volume: v });
+      }
+      if (byDate.size > 0) {
+        historyBars = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+      }
     }
 
     return {
@@ -152,6 +186,7 @@ async function fetchLiveQuote(symbol: string, market: string): Promise<QuoteResu
       high: typeof meta?.regularMarketDayHigh === 'number' && Number.isFinite(meta.regularMarketDayHigh) ? meta.regularMarketDayHigh : null,
       low: typeof meta?.regularMarketDayLow === 'number' && Number.isFinite(meta.regularMarketDayLow) ? meta.regularMarketDayLow : null,
       volume: typeof meta?.regularMarketVolume === 'number' && Number.isFinite(meta.regularMarketVolume) ? meta.regularMarketVolume : null,
+      historyBars,
     };
   } catch (e) {
     console.warn(`Live quote fetch failed for ${symbol}:`, e);
@@ -386,12 +421,25 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
     }
 
     // 2. Fetch live price quote from verified sources (TEFAS API for funds, Yahoo for equities/ETFs)
-    // Never fall back from TEFAS to unverified Yahoo symbols
+    // Never fall back from TEFAS to unverified Yahoo symbols.
+    // For newly added or underfilled equities/ETFs (< 200 bars), fetch 1Y history in the same request
+    // and backfill price_history + daily_indicators immediately.
+    let needsBackfill = !existingAsset;
+    if (!needsBackfill && cleanMarket !== 'TEFAS' && cleanClass !== 'fund') {
+      const { count: existingBarCount } = await supabase
+        .from('price_history')
+        .select('date', { count: 'exact', head: true })
+        .eq('asset_id', asset.id);
+      if ((existingBarCount ?? 0) < 200) {
+        needsBackfill = true;
+      }
+    }
+
     let quote: QuoteResult | null = null;
     if (cleanMarket === 'TEFAS' || cleanClass === 'fund') {
       quote = await fetchTefasQuote(cleanSymbol);
     } else {
-      quote = await fetchLiveQuote(cleanSymbol, cleanMarket);
+      quote = await fetchLiveQuote(cleanSymbol, cleanMarket, needsBackfill ? '1y' : '2d');
       if (!quote && cleanMarket === 'BIST') {
         try {
           const tvQuote = await fetchTradingViewBistQuote(cleanSymbol);
@@ -415,25 +463,86 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
     }
 
     let priceStatus: 'live' | 'unavailable' = 'unavailable';
+    let backfilledBars = 0;
 
     if (quote && typeof quote.price === 'number' && Number.isFinite(quote.price) && quote.price > 0 && quote.sessionDate) {
-      const { error: priceError } = await supabase.from('price_history').upsert({
-        asset_id: asset.id,
-        date: quote.sessionDate,
-        close: quote.price,
-        open: quote.open ?? null,
-        high: quote.high ?? null,
-        low: quote.low ?? null,
-        volume: quote.volume ?? null,
-        source: quote.source,
-        observed_at: quote.observedAt,
-      }, { onConflict: 'asset_id,date' });
+      if (needsBackfill && quote.historyBars && quote.historyBars.length > 1) {
+        // Ensure latest quote session bar is included / up-to-date
+        const barMap = new Map<string, DailyOhlcvBar>();
+        for (const bar of quote.historyBars) {
+          barMap.set(bar.date, bar);
+        }
+        barMap.set(quote.sessionDate, {
+          date: quote.sessionDate,
+          open: quote.open ?? quote.price,
+          high: quote.high ?? quote.price,
+          low: quote.low ?? quote.price,
+          close: quote.price,
+          volume: quote.volume ?? 0,
+        });
+        const sortedBars = Array.from(barMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
-      if (priceError) {
-        console.error(`Failed to persist price_history for asset ${asset.symbol}:`, priceError);
-        priceStatus = 'unavailable';
+        const historyRows = sortedBars.map((b) => ({
+          asset_id: asset.id,
+          date: b.date,
+          open: b.open,
+          high: b.high,
+          low: b.low,
+          close: b.close,
+          adj_close: b.close,
+          volume: b.volume,
+          source: quote!.source,
+          observed_at: quote!.observedAt,
+        }));
+
+        let hadBackfillError = false;
+        for (let i = 0; i < historyRows.length; i += 150) {
+          const chunk = historyRows.slice(i, i + 150);
+          const { error: chunkErr } = await supabase
+            .from('price_history')
+            .upsert(chunk, { onConflict: 'asset_id,date' });
+          if (chunkErr) {
+            console.error(`Failed to backfill price_history chunk for ${asset.symbol}:`, chunkErr);
+            hadBackfillError = true;
+            break;
+          }
+        }
+
+        if (!hadBackfillError) {
+          priceStatus = 'live';
+          backfilledBars = historyRows.length;
+
+          // Compute and persist latest daily_indicators snapshot so EMA200/RSI/Vol Ratio work immediately
+          const latestInd = computeLatestIndicators(sortedBars);
+          if (latestInd) {
+            const { error: indErr } = await supabase
+              .from('daily_indicators')
+              .upsert({ asset_id: asset.id, ...latestInd }, { onConflict: 'asset_id,date' });
+            if (indErr) {
+              console.warn(`Could not persist daily_indicators backfill for ${asset.symbol}:`, indErr.message);
+            }
+          }
+        }
       } else {
-        priceStatus = 'live';
+        const { error: priceError } = await supabase.from('price_history').upsert({
+          asset_id: asset.id,
+          date: quote.sessionDate,
+          close: quote.price,
+          open: quote.open ?? null,
+          high: quote.high ?? null,
+          low: quote.low ?? null,
+          volume: quote.volume ?? null,
+          source: quote.source,
+          observed_at: quote.observedAt,
+        }, { onConflict: 'asset_id,date' });
+
+        if (priceError) {
+          console.error(`Failed to persist price_history for asset ${asset.symbol}:`, priceError);
+          priceStatus = 'unavailable';
+        } else {
+          priceStatus = 'live';
+          backfilledBars = 1;
+        }
       }
     }
     // Strict Data Integrity: If quote is unavailable, NEVER fabricate fake prices in price_history.
@@ -476,6 +585,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
       success: true,
       asset,
       price_status: priceStatus,
+      backfilled_bars: backfilledBars,
       quote: quote ? {
         price: quote.price,
         change: quote.prevClose ? ((quote.price - quote.prevClose) / quote.prevClose) * 100 : 0,
