@@ -3,6 +3,8 @@ import { getAdminSupabase, getAuthenticatedSupabase, getServerSupabase } from '@
 import { handleUserEntitlementsRequest } from '@/lib/saasControls';
 import {
   evaluateSuperinvestorStrategies,
+  resolveSuperinvestorAccess,
+  applyStrategyTierGate,
   type RawFundamentalAsset,
 } from '@/lib/superinvestorStrategies';
 
@@ -17,7 +19,7 @@ export async function GET(request: NextRequest) {
     const marketFilter: 'ALL' | 'US' | 'BIST' =
       rawMarket === 'US' ? 'US' : rawMarket === 'BIST' ? 'BIST' : 'ALL';
 
-    // 1. Resolve user tier & admin status via canonical SaaS entitlements
+    // 1. Resolve user tier & admin status via canonical SaaS entitlements (`body.plan.tier` & `body.plan.isAdmin`)
     let planTier = 'FREE';
     let isProUnlocked = false;
     try {
@@ -26,13 +28,11 @@ export async function GET(request: NextRequest) {
         adminSupabase: getAdminSupabase(),
       });
       if (ent.status === 200 && ent.body) {
-        const body = ent.body as Record<string, any>;
-        planTier = String(body.planTier || 'FREE').toUpperCase();
-        const isAdmin = Boolean(body.isAdmin);
-        isProUnlocked = isAdmin || planTier === 'PRO' || planTier === 'PRO_PLUS';
+        const access = resolveSuperinvestorAccess(ent.body as Record<string, any>);
+        planTier = access.planTier;
+        isProUnlocked = access.isProUnlocked;
       }
-    } catch (e) {
-      // Unauthenticated or fallback -> treat as FREE
+    } catch {
       planTier = 'FREE';
       isProUnlocked = false;
     }
@@ -95,25 +95,7 @@ export async function GET(request: NextRequest) {
     const evaluated = evaluateSuperinvestorStrategies(rawAssets, marketFilter);
 
     // 3. Apply server-side tier gating so FREE users never receive unlocked Pro scores or hidden rows
-    const gatedStrategies = evaluated.map((group) => {
-      if (isProUnlocked) {
-        return {
-          ...group,
-          scoreLocked: false,
-          lockedRowCount: 0,
-        };
-      }
-      const visibleRows = group.rows.slice(0, FREE_VISIBLE_ROWS).map((r) => ({
-        ...r,
-        compositeScore: null,
-      }));
-      return {
-        ...group,
-        rows: visibleRows,
-        scoreLocked: true,
-        lockedRowCount: Math.max(0, group.totalCount - visibleRows.length),
-      };
-    });
+    const gatedStrategies = applyStrategyTierGate(evaluated, isProUnlocked, FREE_VISIBLE_ROWS);
 
     return NextResponse.json({
       market: marketFilter,

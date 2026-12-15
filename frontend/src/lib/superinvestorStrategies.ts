@@ -197,10 +197,10 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
   const revGrowth1y = num(newestAnnual?.salesGrowth) ?? num(keyData.revenueGrowthPct);
   const earnGrowth1y = num(newestAnnual?.netIncomeGrowth) ?? num(keyData.earningsGrowthPct);
 
-  // 3Y Cumulative Growth from oldest -> newest annual statement (requires positive base)
+  // 3Y Cumulative Growth requires at least 4 annual statements (e.g. 2022 -> 2025 = 3-year span)
   let revGrowth3y: number | null = null;
   let earnGrowth3y: number | null = null;
-  if (oldestAnnual && newestAnnual && sortedAnnuals.length >= 3) {
+  if (oldestAnnual && newestAnnual && sortedAnnuals.length >= 4) {
     const oldSales = num(oldestAnnual.sales);
     const newSales = num(newestAnnual.sales);
     if (oldSales !== null && newSales !== null && oldSales > 0) {
@@ -238,8 +238,8 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
     const pe = num(keyData.forwardPE) ?? num(keyData.trailingPE);
     // Estimate annualized growth rate (%) for PEG denominator
     let annualGrowthPct: number | null = null;
-    if (earnGrowth3y !== null && earnGrowth3y > 0 && sortedAnnuals.length >= 3) {
-      const years = Math.max(2, sortedAnnuals.length - 1);
+    if (earnGrowth3y !== null && earnGrowth3y > 0 && sortedAnnuals.length >= 4) {
+      const years = Math.max(3, sortedAnnuals.length - 1);
       const ratio = 1 + earnGrowth3y / 100;
       if (ratio > 0) {
         annualGrowthPct = (Math.pow(ratio, 1 / years) - 1) * 100;
@@ -288,12 +288,64 @@ function checkCriterion(value: number | null, spec: StrategyCriterionSpec): bool
   return value > spec.threshold;
 }
 
+const GENERIC_SECTORS = new Set(['bist pay piyasası', 'bist pay piyasasi', 'bist 100']);
+
 function cleanSector(sector: string | null, data: Record<string, any> | null): string {
   const fromFund = typeof data?.profile?.sector === 'string' ? data.profile.sector.trim() : '';
-  if (fromFund && fromFund !== 'BIST Pay Piyasası' && fromFund !== 'BIST 100') return fromFund;
+  if (fromFund && !GENERIC_SECTORS.has(fromFund.toLowerCase())) return fromFund;
   const s = (sector || '').trim();
-  if (s && s !== 'BIST Pay Piyasası' && s !== 'BIST 100') return s;
+  if (s && !GENERIC_SECTORS.has(s.toLowerCase())) return s;
   return 'Other';
+}
+
+export interface GatedStrategyGroup extends EvaluatedStrategyGroup {
+  scoreLocked: boolean;
+  lockedRowCount: number;
+}
+
+/**
+ * Resolves Superinvestor Pro access from the canonical `/api/me/entitlements` response shape
+ * (`body.plan.tier` and `body.plan.isAdmin`).
+ */
+export function resolveSuperinvestorAccess(entitlementsBody: Record<string, any> | null | undefined): {
+  planTier: string;
+  isProUnlocked: boolean;
+} {
+  const plan = entitlementsBody?.plan as { tier?: string; isAdmin?: boolean } | undefined;
+  const planTier = String(plan?.tier || 'FREE').trim().toUpperCase();
+  const isProUnlocked =
+    Boolean(plan?.isAdmin) || planTier === 'PRO' || planTier === 'PRO_PLUS';
+  return { planTier, isProUnlocked };
+}
+
+/**
+ * Applies server-side tier gating: FREE users receive top `freeVisibleLimit` rows with
+ * `compositeScore: null` and `scoreLocked: true`; PRO / PRO_PLUS / Admin receive full rows & scores.
+ */
+export function applyStrategyTierGate(
+  groups: EvaluatedStrategyGroup[],
+  isProUnlocked: boolean,
+  freeVisibleLimit: number = 5
+): GatedStrategyGroup[] {
+  return groups.map((group) => {
+    if (isProUnlocked) {
+      return {
+        ...group,
+        scoreLocked: false,
+        lockedRowCount: 0,
+      };
+    }
+    const visibleRows = group.rows.slice(0, freeVisibleLimit).map((r) => ({
+      ...r,
+      compositeScore: null,
+    }));
+    return {
+      ...group,
+      rows: visibleRows,
+      scoreLocked: true,
+      lockedRowCount: Math.max(0, group.totalCount - visibleRows.length),
+    };
+  });
 }
 
 export function evaluateSuperinvestorStrategies(

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   extractFundamentalMetrics,
   evaluateSuperinvestorStrategies,
+  resolveSuperinvestorAccess,
+  applyStrategyTierGate,
 } from '../src/lib/superinvestorStrategies.ts';
 
 function sampleNvda() {
@@ -96,5 +98,51 @@ describe('superinvestorStrategies', () => {
     assert.equal(byId.quality_dividend.rows[0].symbol, 'TUPRS');
     assert.equal(byId.quality_dividend.rows[0].sector, 'Energy');
     assert.equal(byId.quality_dividend.rows[0].passedCount, 5);
+  });
+
+  it('requires 4 annual statements for 3-year growth (3 annuals produce null, 4 produce value)', () => {
+    const threeAnnuals = sampleBistDividend().fundamentalsData;
+    const m3 = extractFundamentalMetrics(threeAnnuals);
+    assert.equal(m3.revGrowth3y, null);
+    assert.equal(m3.earnGrowth3y, null);
+
+    const fourAnnuals = sampleNvda().fundamentalsData;
+    const m4 = extractFundamentalMetrics(fourAnnuals);
+    assert.ok(m4.revGrowth3y !== null && m4.revGrowth3y > 600);
+    assert.ok(m4.earnGrowth3y !== null && m4.earnGrowth3y > 2000);
+  });
+
+  it('resolves Pro/Admin access from body.plan.tier & body.plan.isAdmin and gates FREE vs PRO cleanly', () => {
+    // 7 passing assets so FREE slices to 5 and PRO keeps all 7
+    const assets = Array.from({ length: 7 }, (_, i) => ({
+      ...sampleNvda(),
+      assetId: `id-${i}`,
+      symbol: `NV${i}`,
+    }));
+    const groups = evaluateSuperinvestorStrategies(assets, 'US');
+
+    // FREE -> locked, 5 rows, null scores
+    const freeAccess = resolveSuperinvestorAccess({ plan: { tier: 'FREE', isAdmin: false } });
+    assert.equal(freeAccess.isProUnlocked, false);
+    const freeGated = applyStrategyTierGate(groups, freeAccess.isProUnlocked, 5);
+    assert.equal(freeGated[0].scoreLocked, true);
+    assert.equal(freeGated[0].rows.length, 5);
+    assert.equal(freeGated[0].lockedRowCount, 2);
+    assert.equal(freeGated[0].rows[0].compositeScore, null);
+
+    // PRO -> unlocked, all 7 rows, scores preserved
+    const proAccess = resolveSuperinvestorAccess({ plan: { tier: 'PRO', isAdmin: false } });
+    assert.equal(proAccess.isProUnlocked, true);
+    const proGated = applyStrategyTierGate(groups, proAccess.isProUnlocked, 5);
+    assert.equal(proGated[0].scoreLocked, false);
+    assert.equal(proGated[0].rows.length, 7);
+    assert.equal(proGated[0].lockedRowCount, 0);
+    assert.equal(proGated[0].rows[0].compositeScore, 9.2);
+
+    // PRO_PLUS -> unlocked
+    assert.equal(resolveSuperinvestorAccess({ plan: { tier: 'PRO_PLUS', isAdmin: false } }).isProUnlocked, true);
+
+    // Admin with FREE tier -> unlocked
+    assert.equal(resolveSuperinvestorAccess({ plan: { tier: 'FREE', isAdmin: true } }).isProUnlocked, true);
   });
 });
