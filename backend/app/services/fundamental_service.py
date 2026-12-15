@@ -59,20 +59,24 @@ def normalize_expense_ratio(info: Dict[str, Any]) -> Optional[float]:
 def normalize_dividend_yield(info: Dict[str, Any]) -> Optional[float]:
     """
     Return dividend/distribution yield as a percentage (e.g. 0.72 for 0.72%, 3.48 for 3.48%).
-    Prefers trailingAnnualDividendYield (consistently a decimal fraction in yfinance),
-    falling back to dividendYield / yield.
+    Prefers positive trailingAnnualDividendYield (decimal fraction in yfinance),
+    falling back to positive dividendYield or ETF `yield` (Yahoo often returns 0.0 for
+    trailingAnnualDividendYield on covered-call/income ETFs like JEPI, JEPQ, SCHD).
     """
     trailing = _safe_float(info.get('trailingAnnualDividendYield'))
-    if trailing is not None and trailing >= 0:
+    if trailing is not None and trailing > 0:
         return round(trailing * 100.0, 2)
 
     raw_yield = _safe_float(info.get('dividendYield'))
-    if raw_yield is not None and raw_yield >= 0:
+    if raw_yield is not None and raw_yield > 0:
         return round(raw_yield, 2)
 
     etf_yield = _safe_float(info.get('yield'))
-    if etf_yield is not None and etf_yield >= 0:
+    if etf_yield is not None and etf_yield > 0:
         return round(etf_yield * 100.0, 2) if etf_yield < 0.25 else round(etf_yield, 2)
+
+    if trailing == 0 or raw_yield == 0 or etf_yield == 0:
+        return 0.0
 
     return None
 

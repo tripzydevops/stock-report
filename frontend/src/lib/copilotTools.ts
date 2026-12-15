@@ -215,7 +215,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
 const KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS = new Set([
   'O', 'AGNC', 'MAIN', 'STAG', 'ADC', 'EPR', 'GAIN', 'GLAD', 'GOOD', 'LAND',
   'LTC', 'ORC', 'PSEC', 'JEPI', 'JEPQ', 'SPYI', 'QQQI', 'DIVO', 'XYLD',
-  'QYLD', 'RYLD', 'BND', 'AGG', 'TLT', 'HYG', 'JNK', 'PFF', 'SGOV', 'BIL',
+  'QYLD', 'RYLD', 'BND', 'AGG', 'LQD', 'TLT', 'HYG', 'JNK', 'PFF', 'SGOV', 'BIL',
 ]);
 
 const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
@@ -1085,7 +1085,7 @@ async function runScreenAssets(
   if (args.market !== 'ALL') {
     query = query.eq('market', args.market);
   }
-  if (args.asset_class !== 'ALL') {
+  if (args.asset_class !== 'ALL' && !args.monthly_dividends_only) {
     query = query.eq('asset_class', args.asset_class);
   }
   if (args.monthly_dividends_only) {

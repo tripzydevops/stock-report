@@ -1327,59 +1327,81 @@ export default function AssetHistoryModal({
           {/* ========================================================================= */}
           {/* TAB 3: PRICE TARGET                                                       */}
           {/* ========================================================================= */}
-          {activeTab === 'target' && (
-            <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-black text-slate-900 dark:text-white">Analyst Price Target & Consensus</h3>
-                    <p className="text-xs text-slate-500">Kurumsal analist konsensüs hedef fiyatları ve potansiyel getiri</p>
-                  </div>
-                  <span className="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-black text-xs border border-emerald-500/20 uppercase">
-                    {fundamentals?.analysts?.recommendationKey?.replace('_', ' ') || 'Strong Buy'}
-                  </span>
-                </div>
+          {activeTab === 'target' && (() => {
+            const targetMean = fundamentals?.analysts?.targetMean ?? null;
+            const targetLow = fundamentals?.analysts?.targetLow ?? null;
+            const targetHigh = fundamentals?.analysts?.targetHigh ?? null;
+            const numOpinions = fundamentals?.analysts?.numberOfOpinions ?? null;
+            const rawRec = (fundamentals?.analysts?.recommendationKey || '').trim().toLowerCase();
+            const hasRec = Boolean(rawRec && rawRec !== 'none');
+            const hasConsensus = targetMean !== null && targetMean > 0;
+            const upsideNum = analystUpsidePct !== null ? Number(analystUpsidePct) : null;
 
-                {/* Mean Target Big Display */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-500/10 via-emerald-500/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Konsensüs Ortalama Hedef</span>
-                    <div className="flex items-baseline gap-2 mt-0.5">
-                      <span className="text-3xl font-black font-mono text-slate-900 dark:text-white">
-                        {fundamentals?.analysts?.targetMean ? formatMoney(fundamentals.analysts.targetMean) : formatMoney(9.01)}
-                      </span>
-                      {analystUpsidePct !== null && (
-                        <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                          (+%{analystUpsidePct} Potansiyel)
-                        </span>
-                      )}
+            return (
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-black text-slate-900 dark:text-white">Analyst Price Target & Consensus</h3>
+                      <p className="text-xs text-slate-500">Kurumsal analist konsensüs hedef fiyatları ve potansiyel getiri</p>
                     </div>
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    <span className="font-bold text-slate-900 dark:text-white font-mono">
-                      {fundamentals?.analysts?.numberOfOpinions || 7}
-                    </span> Analist Görüşü
-                  </div>
-                </div>
-
-                {/* Target Range Slider / Visual Bar */}
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs font-mono">
-                    <span className="text-slate-400">
-                      En Düşük: {fundamentals?.analysts?.targetLow ? formatMoney(fundamentals.analysts.targetLow) : formatMoney(6.55)}
-                    </span>
-                    <span className="text-blue-500 font-bold">
-                      Mevcut: {formatMoney(effectivePrice)}
-                    </span>
-                    <span className="text-emerald-500 font-bold">
-                      En Yüksek: {fundamentals?.analysts?.targetHigh ? formatMoney(fundamentals.analysts.targetHigh) : formatMoney(11.22)}
-                    </span>
+                    {hasRec && (
+                      <span className="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-black text-xs border border-emerald-500/20 uppercase shrink-0">
+                        {rawRec.replace(/_/g, ' ')}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex relative">
-                    <div className="h-full bg-emerald-500/70 rounded-full w-full" />
-                  </div>
-                </div>
+                  {hasConsensus ? (
+                    <>
+                      {/* Mean Target Big Display */}
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-500/10 via-emerald-500/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div>
+                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Konsensüs Ortalama Hedef</span>
+                          <div className="flex items-baseline gap-2 mt-0.5">
+                            <span className="text-3xl font-black font-mono text-slate-900 dark:text-white">
+                              {formatMoney(targetMean)}
+                            </span>
+                            {upsideNum !== null && Number.isFinite(upsideNum) && (
+                              <span className={`text-sm font-black font-mono ${upsideNum >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                                ({upsideNum >= 0 ? `+%${upsideNum.toFixed(1)}` : `-%${Math.abs(upsideNum).toFixed(1)}`} Potansiyel)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {numOpinions !== null && numOpinions > 0 && (
+                          <div className="text-xs text-slate-500">
+                            <span className="font-bold text-slate-900 dark:text-white font-mono">
+                              {numOpinions}
+                            </span> Analist Görüşü
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Target Range Slider / Visual Bar */}
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span className="text-slate-400">
+                            En Düşük: {targetLow !== null && targetLow > 0 ? formatMoney(targetLow) : '—'}
+                          </span>
+                          <span className="text-blue-500 font-bold">
+                            Mevcut: {formatMoney(effectivePrice)}
+                          </span>
+                          <span className="text-emerald-500 font-bold">
+                            En Yüksek: {targetHigh !== null && targetHigh > 0 ? formatMoney(targetHigh) : '—'}
+                          </span>
+                        </div>
+
+                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex relative">
+                          <div className="h-full bg-emerald-500/70 rounded-full w-full" />
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-500 dark:text-slate-400">
+                      Bu hisse için kurumsal analist hedef fiyat konsensüsü bulunmamaktadır. (Mevcut fiyat: <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(effectivePrice)}</span>)
+                    </div>
+                  )}
 
                 {/* Algorithmic Strategy Target Context */}
                 {activeSignal && (
@@ -1395,7 +1417,8 @@ export default function AssetHistoryModal({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ========================================================================= */}
           {/* TAB 4: GRAPHS (Full-Screen Interactive Candlestick Canvas)                 */}
