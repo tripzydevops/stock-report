@@ -110,6 +110,21 @@ describe('superinvestorStrategies', () => {
     const m4 = extractFundamentalMetrics(fourAnnuals);
     assert.ok(m4.revGrowth3y !== null && m4.revGrowth3y > 600);
     assert.ok(m4.earnGrowth3y !== null && m4.earnGrowth3y > 2000);
+
+    // 5 annuals: must compare newest (2025) against 3-year base (2022), NOT oldest (2021)
+    const fiveAnnuals = {
+      keyData: {},
+      annualFinancials: [
+        { date: '2021-12-31', sales: 10, netIncome: 1 },
+        { date: '2022-12-31', sales: 100, netIncome: 20 },
+        { date: '2023-12-31', sales: 120, netIncome: 25 },
+        { date: '2024-12-31', sales: 140, netIncome: 30 },
+        { date: '2025-12-31', sales: 150, netIncome: 40 },
+      ],
+    };
+    const m5 = extractFundamentalMetrics(fiveAnnuals);
+    assert.equal(m5.revGrowth3y, 50); // (150 - 100) / 100 * 100
+    assert.equal(m5.earnGrowth3y, 100); // (40 - 20) / 20 * 100
   });
 
   it('resolves Pro/Admin access from body.plan.tier & body.plan.isAdmin and gates FREE vs PRO cleanly', () => {

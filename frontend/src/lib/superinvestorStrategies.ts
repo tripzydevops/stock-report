@@ -191,23 +191,23 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
     String(a?.date || a?.period || '').localeCompare(String(b?.date || b?.period || ''))
   );
   const newestAnnual = sortedAnnuals.length > 0 ? sortedAnnuals[sortedAnnuals.length - 1] : null;
-  const oldestAnnual = sortedAnnuals.length >= 2 ? sortedAnnuals[0] : null;
+  const baseAnnual3y = sortedAnnuals.length >= 4 ? sortedAnnuals[sortedAnnuals.length - 4] : null;
 
   // 1Y Growth: prefer latest annual YoY, fallback to keyData
   const revGrowth1y = num(newestAnnual?.salesGrowth) ?? num(keyData.revenueGrowthPct);
   const earnGrowth1y = num(newestAnnual?.netIncomeGrowth) ?? num(keyData.earningsGrowthPct);
 
-  // 3Y Cumulative Growth requires at least 4 annual statements (e.g. 2022 -> 2025 = 3-year span)
+  // 3Y Cumulative Growth: always compare newest annual against the exact 3-years-prior annual (length - 4)
   let revGrowth3y: number | null = null;
   let earnGrowth3y: number | null = null;
-  if (oldestAnnual && newestAnnual && sortedAnnuals.length >= 4) {
-    const oldSales = num(oldestAnnual.sales);
+  if (baseAnnual3y && newestAnnual) {
+    const oldSales = num(baseAnnual3y.sales);
     const newSales = num(newestAnnual.sales);
     if (oldSales !== null && newSales !== null && oldSales > 0) {
       revGrowth3y = round(((newSales - oldSales) / oldSales) * 100, 1);
     }
 
-    const oldNi = num(oldestAnnual.netIncome);
+    const oldNi = num(baseAnnual3y.netIncome);
     const newNi = num(newestAnnual.netIncome);
     if (oldNi !== null && newNi !== null && oldNi > 0) {
       earnGrowth3y = round(((newNi - oldNi) / oldNi) * 100, 1);
@@ -238,11 +238,10 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
     const pe = num(keyData.forwardPE) ?? num(keyData.trailingPE);
     // Estimate annualized growth rate (%) for PEG denominator
     let annualGrowthPct: number | null = null;
-    if (earnGrowth3y !== null && earnGrowth3y > 0 && sortedAnnuals.length >= 4) {
-      const years = Math.max(3, sortedAnnuals.length - 1);
+    if (earnGrowth3y !== null && earnGrowth3y > 0) {
       const ratio = 1 + earnGrowth3y / 100;
       if (ratio > 0) {
-        annualGrowthPct = (Math.pow(ratio, 1 / years) - 1) * 100;
+        annualGrowthPct = (Math.pow(ratio, 1 / 3) - 1) * 100;
       }
     }
     if (annualGrowthPct === null && earnGrowth1y !== null && earnGrowth1y > 0) {
