@@ -85,7 +85,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
   {
     name: 'get_market_regime_benchmarks',
     description:
-      'Fetch current US and BIST market regime (bullish/neutral/bearish) and latest benchmark index closes (SPY, XU100, ZBJ).',
+      'Fetch current US and BIST market regime (bullish/neutral/bearish) and latest index closes from the market_regime table.',
   },
 ];
 
@@ -212,6 +212,7 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
   }
 
   const riskInputs: RiskPositionInput[] = [];
+  const priceUnavailableSymbols: string[] = [];
   const compactPositions = positions.map((p: any) => {
     const rawSym = String(p.assets?.symbol || '?');
     const cleanSym = rawSym.replace(/\.IS$/i, '');
@@ -219,24 +220,31 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
     const market = String(p.assets?.market || 'BIST').toUpperCase();
     const currency = String(p.assets?.currency || (market === 'US' ? 'USD' : 'TRY')).toUpperCase();
     const m = metricsMap.get(String(p.asset_id));
-    const latest = m?.latest_price != null ? Number(m.latest_price) : null;
+    const latest = m?.latest_price != null && Number.isFinite(Number(m.latest_price)) && Number(m.latest_price) > 0
+      ? Number(m.latest_price)
+      : null;
     const ema200 = m?.ema_200 != null ? Number(m.ema_200) : null;
     const avg = Number(p.avg_entry_price) || 0;
     const qty = Number(p.quantity) || 0;
     const stop = p.stop_loss != null && Number(p.stop_loss) > 0 ? Number(p.stop_loss) : null;
-    const pnlPct = latest && avg > 0 ? Number((((latest - avg) / avg) * 100).toFixed(1)) : null;
+    const pnlPct = latest !== null && avg > 0 ? Number((((latest - avg) / avg) * 100).toFixed(1)) : null;
 
-    riskInputs.push({
-      symbol: rawSym,
-      market,
-      currency,
-      shares: qty,
-      entryPrice: avg,
-      currentPrice: latest ?? avg,
-      stopLoss: stop,
-      bucket: p.bucket || 'swing',
-      assetSector: p.assets?.sector || null,
-    });
+    // Strict risk integrity: NEVER substitute entry price for missing live price
+    if (latest !== null) {
+      riskInputs.push({
+        symbol: rawSym,
+        market,
+        currency,
+        shares: qty,
+        entryPrice: avg,
+        currentPrice: latest,
+        stopLoss: stop,
+        bucket: p.bucket || 'swing',
+        assetSector: p.assets?.sector || null,
+      });
+    } else {
+      priceUnavailableSymbols.push(cleanSym);
+    }
 
     return {
       symbol: cleanSym,
@@ -246,6 +254,7 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
       qty,
       avgEntry: avg,
       livePrice: latest,
+      priceUnavailable: latest === null,
       pnlPct,
       trend: latest !== null && ema200 !== null ? (latest >= ema200 ? 'ABOVE_EMA200' : 'BELOW_EMA200') : 'EMA200_NA',
       costAction: latest !== null && avg > 0 ? (latest < avg ? 'DCA_DOWN' : 'AVG_UP_IN_PROFIT') : 'NA',
@@ -254,7 +263,7 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
       score: m?.composite_score != null ? Number(m.composite_score) : null,
       stopLoss: stop,
       breakevenGainNeededPct:
-        p.bucket === 'recovery' && latest && avg > latest
+        p.bucket === 'recovery' && latest !== null && avg > latest
           ? Number((((avg - latest) / latest) * 100).toFixed(1))
           : null,
     };
@@ -296,6 +305,8 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
         })),
         unprotectedSwingCount: riskSummary.unprotectedSwingCount,
         recoveryNoStopCount: riskSummary.recoveryNoStopCount,
+        priceUnavailableCount: priceUnavailableSymbols.length,
+        priceUnavailableSymbols,
         warnings: riskSummary.warnings.map((w) => `${w.kind}: ${w.label} (${w.pct.toFixed(1)}% > ${w.threshold}%)`),
       },
       openPositionCount: compactPositions.length,

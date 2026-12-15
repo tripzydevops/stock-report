@@ -310,4 +310,42 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
     assert.ok(res.data.error.includes('Data temporarily unavailable'));
     assert.ok(res.data.error.includes('Do not guess'));
   });
+
+  it('9. never substitutes entry price when live price is missing in Risk Desk summary', async () => {
+    const userDb = makeMockSupabase({
+      portfolio_positions: {
+        data: [
+          {
+            asset_id: 'a-noprice',
+            quantity: 10,
+            avg_entry_price: 200,
+            entry_date: '2026-10-01',
+            stop_loss: 185,
+            target_price: 230,
+            bucket: 'swing',
+            assets: { symbol: 'NOPX.IS', market: 'BIST', currency: 'TRY', sector: 'Industrials' },
+          },
+        ],
+        error: null,
+      },
+      portfolio_transfers: { data: [], error: null },
+      portfolio_orders: { data: [], error: null },
+    });
+    const publicDb = makeMockSupabase({
+      v_asset_screener: { data: [], error: null },
+    });
+
+    const res = await executeCopilotTool('get_portfolio_risk_summary', {}, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      usdTryRate: 35,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.data.positions[0].livePrice, null);
+    assert.equal(res.data.positions[0].priceUnavailable, true);
+    assert.equal(res.data.riskDesk.priceUnavailableCount, 1);
+    assert.deepEqual(res.data.riskDesk.priceUnavailableSymbols, ['NOPX']);
+    assert.equal(res.data.riskDesk.totalRiskAtStopsTry, 0);
+  });
 });

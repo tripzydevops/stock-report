@@ -26,6 +26,9 @@ export interface V3RunParams {
   toolCtx: CopilotToolContext;
   signal?: AbortSignal;
   maxToolRounds?: number;
+  maxCallsPerRound?: number;
+  maxTotalToolCalls?: number;
+  perCallTimeoutMs?: number;
   maxLoopBudgetMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -71,6 +74,9 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
     toolCtx,
     signal,
     maxToolRounds = 3,
+    maxCallsPerRound = 3,
+    maxTotalToolCalls = 6,
+    perCallTimeoutMs = 10000,
     maxLoopBudgetMs = 25000,
     fetchImpl = fetch,
   } = params;
@@ -87,10 +93,21 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
   const sourcesMap = new Map<string, V3SourceCitation>();
   const verifiedTickers: Record<string, string> = {};
   let roundsUsed = 0;
+  let totalToolCallsUsed = 0;
+
+  const buildCallSignal = (timeoutMs: number): AbortSignal => {
+    const timerSig = AbortSignal.timeout(Math.max(1500, timeoutMs));
+    if (signal && typeof (AbortSignal as any).any === 'function') {
+      return (AbortSignal as any).any([signal, timerSig]);
+    }
+    return signal || timerSig;
+  };
 
   const callModel = async (includeTools: boolean) => {
     let lastErr = '';
     for (const model of models) {
+      const remainingMs = Math.max(2000, maxLoopBudgetMs - (Date.now() - startMs));
+      const callTimeout = Math.min(perCallTimeoutMs, remainingMs);
       const payload: Record<string, any> = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents,
@@ -105,7 +122,7 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          signal,
+          signal: buildCallSignal(callTimeout),
         }
       );
       if (res.ok) {
@@ -119,18 +136,21 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
 
   for (let round = 0; round <= maxToolRounds; round++) {
     const withinBudget = Date.now() - startMs < maxLoopBudgetMs;
-    const allowTools = round < maxToolRounds && withinBudget;
+    const withinCallCap = totalToolCallsUsed < maxTotalToolCalls;
+    const allowTools = round < maxToolRounds && withinBudget && withinCallCap;
 
     const json = await callModel(allowTools);
     const candidate = json?.candidates?.[0];
     const parts: any[] = candidate?.content?.parts || [];
 
-    const functionCalls = parts.filter((p) => p?.functionCall && typeof p.functionCall.name === 'string');
+    const rawFunctionCalls = parts.filter((p) => p?.functionCall && typeof p.functionCall.name === 'string');
     const textParts = parts
       .filter((p) => typeof p?.text === 'string' && p.text.trim().length > 0)
       .map((p) => p.text);
 
-    if (functionCalls.length === 0 || !allowTools) {
+    // Budget check right after model await
+    const stillWithinBudget = Date.now() - startMs < maxLoopBudgetMs;
+    if (rawFunctionCalls.length === 0 || !allowTools || !stillWithinBudget) {
       return {
         text: textParts.join('\n').trim() || (isEn ? 'I could not generate a response from the available data.' : 'Mevcut verilerden yanıt oluşturulamadı.'),
         toolsExecuted,
@@ -140,6 +160,11 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
       };
     }
 
+    const remainingToolSlots = Math.max(0, maxTotalToolCalls - totalToolCallsUsed);
+    const allowedCallsThisRound = Math.min(maxCallsPerRound, remainingToolSlots);
+    const functionCalls = rawFunctionCalls.slice(0, allowedCallsThisRound);
+    totalToolCallsUsed += functionCalls.length;
+
     roundsUsed += 1;
     // Preserve full model parts (including Gemini 3.x thoughtSignature) on functionCall turns
     contents.push({
@@ -147,7 +172,7 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
       parts,
     });
 
-    // Execute all requested tool calls in parallel with per-tool timeouts
+    // Execute capped tool calls in parallel with per-tool timeouts
     const results = await Promise.all(
       functionCalls.map((fc) =>
         executeCopilotTool(fc.functionCall.name, fc.functionCall.args, toolCtx)
@@ -172,10 +197,41 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
       };
     });
 
+    // For any excess tool calls beyond the cap, return an explicit capped notice so Gemini's functionResponse count matches
+    for (let i = functionCalls.length; i < rawFunctionCalls.length; i++) {
+      responseParts.push({
+        functionResponse: {
+          name: rawFunctionCalls[i].functionCall.name,
+          response: {
+            ok: false,
+            untrustedData: { error: 'Tool call skipped due to per-round safety cap.' },
+          },
+        },
+      });
+    }
+
     contents.push({
       role: 'user',
       parts: responseParts,
     });
+
+    // Budget check right after tool execution await
+    if (Date.now() - startMs >= maxLoopBudgetMs) {
+      const finalJson = await callModel(false);
+      const finalParts: any[] = finalJson?.candidates?.[0]?.content?.parts || [];
+      const finalText = finalParts
+        .filter((p) => typeof p?.text === 'string' && p.text.trim().length > 0)
+        .map((p) => p.text)
+        .join('\n')
+        .trim();
+      return {
+        text: finalText || (isEn ? 'I could not complete all checks within the time limit.' : 'Süre limiti içinde tüm kontroller tamamlanamadı.'),
+        toolsExecuted,
+        sourcesUsed: Array.from(sourcesMap.values()),
+        verifiedTickers,
+        roundsUsed,
+      };
+    }
   }
 
   return {
