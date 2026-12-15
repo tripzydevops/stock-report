@@ -579,11 +579,12 @@ export default function PortfolioView({
   const roiDenominator = consolidatedNetDepositedTRY > 0 ? consolidatedNetDepositedTRY : consolidatedTotalDepositedTRY;
   const trueRoiPercent = roiDenominator > 0 ? (trueRoiAmountTRY / roiDenominator) * 100 : 0;
 
+  const totalCashTRY = cashValTRY + (cashValUSD * usdTryRate);
   const totalValDisplay = currencyMode === 'USD' ? (totalValTRY / usdTryRate) : totalValTRY;
   const totalStockDisplay = currencyMode === 'USD' ? (totalStockValTRY / usdTryRate) : totalStockValTRY;
   const totalCostDisplay = currencyMode === 'USD' ? (totalCostTRY / usdTryRate) : totalCostTRY;
   const totalRealizedDisplay = currencyMode === 'USD' ? (totalRealizedPnlTRY / usdTryRate) : totalRealizedPnlTRY;
-  const cashDisplay = currencyMode === 'USD' ? (cashValTRY / usdTryRate) : cashValTRY;
+  const cashDisplay = currencyMode === 'USD' ? (totalCashTRY / usdTryRate) : totalCashTRY;
   const totalDepositedDisplay = currencyMode === 'USD' ? (consolidatedTotalDepositedTRY / usdTryRate) : consolidatedTotalDepositedTRY;
   const totalWithdrawnDisplay = currencyMode === 'USD' ? (consolidatedTotalWithdrawalsTRY / usdTryRate) : consolidatedTotalWithdrawalsTRY;
   const netDepositedDisplay = currencyMode === 'USD' ? (consolidatedNetDepositedTRY / usdTryRate) : consolidatedNetDepositedTRY;
@@ -875,7 +876,9 @@ export default function PortfolioView({
           (pendingBuys?.length || 0) +
           (pendingSells?.length || 0) +
           (pendingDeletes?.length || 0);
-        const mobileCash = currencyMode === 'USD' ? cashBalanceUSD : cashBalanceTRY;
+        const mobilePrimaryCash = currencyMode === 'USD' ? cashValUSD : cashValTRY;
+        const mobileSecondaryCash = currencyMode === 'USD' ? cashValTRY : cashValUSD;
+        const mobileSecondaryCurr = currencyMode === 'USD' ? 'TRY' : 'USD';
         return (
           <div
             data-testid="mobile-portfolio-summary"
@@ -886,8 +889,13 @@ export default function PortfolioView({
                 {language === 'tr' ? 'Kullanılabilir Nakit' : 'Spendable Cash'} · {portfolio.length}{' '}
                 {language === 'tr' ? 'Varlık' : 'Holdings'}
               </div>
-              <div className="text-sm font-black font-mono text-gray-900 dark:text-white truncate">
-                {formatCurr(mobileCash)}
+              <div className="text-sm font-black font-mono text-gray-900 dark:text-white truncate flex items-center gap-1.5">
+                <span>{formatCurr(mobilePrimaryCash, currencyMode === 'USD' ? 'USD' : 'TRY')}</span>
+                {mobileSecondaryCash > 0.005 && (
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    + {formatCurr(mobileSecondaryCash, mobileSecondaryCurr)}
+                  </span>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1643,7 +1651,7 @@ export default function PortfolioView({
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-3 flex justify-between items-center font-mono num-tabular">
             <span>
-              {totalValTRY > 0 ? ((cashValTRY / totalValTRY) * 100).toFixed(0) : 0}% {language === 'tr' ? 'likit' : 'liquid'}
+              {totalValTRY > 0 ? ((totalCashTRY / totalValTRY) * 100).toFixed(0) : 0}% {language === 'tr' ? 'likit' : 'liquid'}
             </span>
             {!ledgerCash.hasRecordHistory && !ledgerCash.isLedgerEmpty && (
               <span className="text-[10px] text-amber-400 font-sans inline-flex items-center gap-1">
