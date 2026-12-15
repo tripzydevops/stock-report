@@ -180,10 +180,12 @@ export async function POST(req: NextRequest) {
     );
     if (Object.keys(estimatedCashByCcy).length > 0) {
       const cashLines = Object.entries(estimatedCashByCcy).map(([ccy, val]) => {
+        if (val < 0) {
+          const gap = Math.round(Math.abs(val)).toLocaleString('en-US');
+          return `- ${ccy}: 0 spendable (estimated; ~${gap} ${ccy} in unlogged historical deposits — NOT margin debt or leverage)`;
+        }
         const rounded = Math.round(val).toLocaleString('en-US');
-        return val < 0
-          ? `- ${ccy}: ${rounded} (estimated — negative balance indicates unlogged deposits or FX transfers)`
-          : `- ${ccy}: ${rounded} (estimated from transfers & filled orders)`;
+        return `- ${ccy}: ${rounded} spendable (estimated from transfers & filled orders)`;
       });
       if (cashLines.length > 0) {
         toolsExecuted.push('live_cash_balance');
