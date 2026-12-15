@@ -72,14 +72,16 @@ export async function POST(req: NextRequest) {
     const userSupabase = getAuthenticatedSupabase(req);
     const publicSupabase = getServerSupabase();
 
-    // Feature-flagged Copilot v3 native tool-calling branch:
-    // Enabled globally via COPILOT_V3_ENABLED=true, OR opt-in for SUPER_ADMIN via body.copilotV3=true / x-copilot-v3: 1
+    // Copilot v3 native tool-calling branch (ON by default for all users).
+    // Instant rollback switch: set COPILOT_V3_ENABLED=false in Vercel env to fall back to v2.
+    // SUPER_ADMIN can also toggle v3 on/off per request via body.copilotV3 (true/false).
     let v3IsProUnlocked = false;
     let v3IsAdmin = false;
-    const v3EnvFlag = process.env.COPILOT_V3_ENABLED === 'true';
-    const v3Requested = Boolean(body.copilotV3 === true) || req.headers.get('x-copilot-v3') === '1';
+    const v3DisabledByEnv = process.env.COPILOT_V3_ENABLED === 'false';
+    const v3RequestedOn = body.copilotV3 === true || req.headers.get('x-copilot-v3') === '1';
+    const v3RequestedOff = body.copilotV3 === false || req.headers.get('x-copilot-v3') === '0';
 
-    if (v3EnvFlag || v3Requested) {
+    if (!v3DisabledByEnv || v3RequestedOn) {
       try {
         const ent = await handleUserEntitlementsRequest({
           authClient: userSupabase,
@@ -96,7 +98,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const useCopilotV3 = v3EnvFlag || (v3Requested && v3IsAdmin);
+    const useCopilotV3 = v3DisabledByEnv
+      ? (v3RequestedOn && v3IsAdmin)
+      : !(v3RequestedOff && v3IsAdmin);
 
     if (useCopilotV3) {
       const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];

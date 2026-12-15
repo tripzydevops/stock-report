@@ -45,11 +45,12 @@ export default function AiAssistantView({ onSelectTicker, compact = false }: AiA
   const { user, session, isAdmin } = useAuth();
   const isEn = language === 'en';
   const [copilotV3OptIn, setCopilotV3OptIn] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined') return true;
     try {
-      return localStorage.getItem('marketpulse_copilot_v3_optin') === '1';
+      const saved = localStorage.getItem('marketpulse_copilot_v3_optin');
+      return saved === null ? true : saved === '1';
     } catch {
-      return false;
+      return true;
     }
   });
   useEffect(() => {
@@ -576,7 +577,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             })),
             language,
             stream: true,
-            copilotV3: isAdmin && copilotV3OptIn,
+            ...(isAdmin ? { copilotV3: copilotV3OptIn } : {}),
           }),
         });
       } catch (fetchErr: any) {
