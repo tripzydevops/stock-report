@@ -1,0 +1,99 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  shouldFetchActiveSignals,
+  computeEstimatedCashByCurrency,
+  formatActiveSignalsContext,
+} from '../src/lib/copilotSignalsContext.ts';
+
+describe('copilotSignalsContext', () => {
+  it('detects US capital deployment query and filters to US market', () => {
+    const res = shouldFetchActiveSignals('What should I do with my US capital?');
+    assert.equal(res.shouldFetch, true);
+    assert.equal(res.marketFilter, 'US');
+  });
+
+  it('computes estimated cash per currency using transfer_type and filled orders', () => {
+    const cash = computeEstimatedCashByCurrency(
+      [
+        { transfer_type: 'DEPOSIT', amount: 124, currency: 'USD' },
+        { transfer_type: 'DEPOSIT', amount: 10000, currency: 'TRY' },
+        { transfer_type: 'WITHDRAWAL', amount: 2000, currency: 'TRY' },
+        { transfer_type: 'FEE', amount: 50, currency: 'TRY' },
+      ],
+      [
+        { side: 'BUY', status: 'Filled', total_amount: 5000, currency: 'TRY' },
+        { side: 'BUY', status: 'Canceled', total_amount: 9999, currency: 'USD' },
+      ]
+    );
+    assert.equal(cash.USD, 124);
+    assert.equal(cash.TRY, 2950);
+  });
+
+  it('includes open US signals with pre-computed whole and fractional share counts for Pro users', () => {
+    const signals = [
+      {
+        asset_id: 'a-us-1',
+        strategy: 'Momentum Breakout',
+        signal_date: '2026-12-14',
+        entry_price: 25.0,
+        stop_loss: 22.5,
+        target_1: 30.0,
+        confidence: 88,
+        assets: { symbol: 'SOFI', market: 'US', currency: 'USD' },
+      },
+      {
+        asset_id: 'a-bist-1',
+        strategy: 'Trend Pullback',
+        signal_date: '2026-12-14',
+        entry_price: 300.0,
+        stop_loss: 280.0,
+        target_1: 340.0,
+        confidence: 90,
+        assets: { symbol: 'THYAO.IS', market: 'BIST', currency: 'TRY' },
+      },
+    ];
+    const metrics = new Map([
+      ['a-us-1', { asset_id: 'a-us-1', latest_price: 24.8, rsi_14: 58.2, volume_ratio: 1.45, composite_score: 7.8 }],
+    ]);
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: metrics,
+      estimatedCashByCcy: { USD: 124 },
+      marketFilter: 'US',
+      isProUnlocked: true,
+    });
+
+    assert.ok(block);
+    assert.ok(block.includes('SOFI (US, Momentum Breakout'));
+    assert.ok(!block.includes('THYAO'));
+    assert.ok(block.includes('wholeShares=5')); // floor(124 / 24.8) = 5
+    assert.ok(block.includes('fractional=5.00'));
+  });
+
+  it('does not leak Pro trade signals to FREE users', () => {
+    const signals = [
+      {
+        asset_id: 'a-us-1',
+        strategy: 'Momentum Breakout',
+        signal_date: '2026-12-14',
+        entry_price: 25.0,
+        stop_loss: 22.5,
+        target_1: 30.0,
+        confidence: 88,
+        assets: { symbol: 'SOFI', market: 'US', currency: 'USD' },
+      },
+    ];
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: new Map(),
+      estimatedCashByCcy: { USD: 124 },
+      marketFilter: 'US',
+      isProUnlocked: false,
+    });
+
+    assert.ok(block);
+    assert.ok(!block.includes('SOFI'));
+    assert.ok(block.includes('Pro feature'));
+  });
+});
