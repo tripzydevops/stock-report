@@ -307,6 +307,11 @@ async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<Copilot
         recoveryNoStopCount: riskSummary.recoveryNoStopCount,
         priceUnavailableCount: priceUnavailableSymbols.length,
         priceUnavailableSymbols,
+        riskCoverage: {
+          pricedPositions: riskInputs.length,
+          unpricedPositions: priceUnavailableSymbols.length,
+          isPartial: priceUnavailableSymbols.length > 0,
+        },
         warnings: riskSummary.warnings.map((w) => `${w.kind}: ${w.label} (${w.pct.toFixed(1)}% > ${w.threshold}%)`),
       },
       openPositionCount: compactPositions.length,

@@ -346,6 +346,37 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
     assert.equal(res.data.positions[0].priceUnavailable, true);
     assert.equal(res.data.riskDesk.priceUnavailableCount, 1);
     assert.deepEqual(res.data.riskDesk.priceUnavailableSymbols, ['NOPX']);
+    assert.deepEqual(res.data.riskDesk.riskCoverage, {
+      pricedPositions: 0,
+      unpricedPositions: 1,
+      isPartial: true,
+    });
     assert.equal(res.data.riskDesk.totalRiskAtStopsTry, 0);
+  });
+
+  it('10. falls back to second model when first model fetch times out/throws', async () => {
+    let attempts = 0;
+    const mockFetch = async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('simulated timeout');
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: 'Fallback model succeeded.' }] } }],
+        }),
+      };
+    };
+
+    const out = await runCopilotV3Loop({
+      apiKey: 'test-key',
+      models: ['gemini-3.1-flash-lite', 'gemini-3.5-flash'],
+      messages: [{ role: 'user', content: 'Explain RSI' }],
+      isEn: true,
+      toolCtx: { userSupabase: makeMockSupabase({}), publicSupabase: makeMockSupabase({}), isProUnlocked: false },
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(attempts, 2);
+    assert.equal(out.text, 'Fallback model succeeded.');
   });
 });
