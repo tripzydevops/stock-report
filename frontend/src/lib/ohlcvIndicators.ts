@@ -133,11 +133,11 @@ export function computeLatestIndicators(bars: DailyOhlcvBar[]): LatestDailyIndic
   const kcUpper = ema20Val !== null && atr14 !== null ? ema20Val + 1.5 * atr14 : null;
   const kcLower = ema20Val !== null && atr14 !== null ? ema20Val - 1.5 * atr14 : null;
 
-  // Volume Ratio vs 20-day average
+  // Volume Ratio vs 20-day average (require full 20-bar window)
   let volumeRatio: number | null = null;
-  if (sorted.length >= 5) {
+  if (sorted.length >= 20) {
     const volSlice = sorted.slice(-20).map((b) => b.volume).filter((v) => v > 0);
-    if (volSlice.length > 0 && lastBar.volume > 0) {
+    if (volSlice.length >= 20 && lastBar.volume > 0) {
       const avgVol = volSlice.reduce((s, v) => s + v, 0) / volSlice.length;
       if (avgVol > 0) volumeRatio = lastBar.volume / avgVol;
     }
@@ -156,7 +156,7 @@ export function computeLatestIndicators(bars: DailyOhlcvBar[]): LatestDailyIndic
     date: lastBar.date,
     ema_20: round(ema20Val, 4),
     ema_50: round(sorted.length >= 50 ? ema50[lastIdx] : null, 4),
-    ema_200: round(sorted.length >= 50 ? ema200[lastIdx] : null, 4),
+    ema_200: round(sorted.length >= 200 ? ema200[lastIdx] : null, 4),
     rsi_14: round(rsi14, 2),
     atr_14: round(atr14, 4),
     macd: round(macdVal, 4),

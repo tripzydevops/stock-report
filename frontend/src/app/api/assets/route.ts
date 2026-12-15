@@ -462,7 +462,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
       }
     }
 
-    let priceStatus: 'live' | 'unavailable' = 'unavailable';
+    let priceStatus: 'live' | 'partial' | 'unavailable' = 'unavailable';
     let backfilledBars = 0;
 
     if (quote && typeof quote.price === 'number' && Number.isFinite(quote.price) && quote.price > 0 && quote.sessionDate) {
@@ -496,6 +496,7 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
         }));
 
         let hadBackfillError = false;
+        let persistedBars = 0;
         for (let i = 0; i < historyRows.length; i += 150) {
           const chunk = historyRows.slice(i, i + 150);
           const { error: chunkErr } = await supabase
@@ -506,11 +507,12 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
             hadBackfillError = true;
             break;
           }
+          persistedBars += chunk.length;
         }
 
+        backfilledBars = persistedBars;
         if (!hadBackfillError) {
           priceStatus = 'live';
-          backfilledBars = historyRows.length;
 
           // Compute and persist latest daily_indicators snapshot so EMA200/RSI/Vol Ratio work immediately
           const latestInd = computeLatestIndicators(sortedBars);
@@ -522,6 +524,8 @@ const KNOWN_TEFAS_FUNDS: Record<string, { name: string; sector: string; defaultP
               console.warn(`Could not persist daily_indicators backfill for ${asset.symbol}:`, indErr.message);
             }
           }
+        } else if (persistedBars > 0) {
+          priceStatus = 'partial';
         }
       } else {
         const { error: priceError } = await supabase.from('price_history').upsert({
