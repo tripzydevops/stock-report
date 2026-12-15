@@ -27,6 +27,7 @@ interface Message {
 
 interface AiAssistantViewProps {
   onSelectTicker?: (symbol: string) => void;
+  compact?: boolean;
 }
 
 const TICKER_PATTERN = /^[A-Z]{2,5}(\.IS)?$/;
@@ -38,7 +39,7 @@ const NON_TICKER_ACRONYMS = new Set([
   'YTD', 'TTM', 'YOY', 'QOQ', 'SEC', 'AI', 'US', 'TR', 'UK', 'EU', 'FX', 'PNL',
 ]);
 
-export default function AiAssistantView({ onSelectTicker }: AiAssistantViewProps = {}) {
+export default function AiAssistantView({ onSelectTicker, compact = false }: AiAssistantViewProps = {}) {
   const { language } = useLanguage();
   const { user, session } = useAuth();
   const isEn = language === 'en';
@@ -789,8 +790,61 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-130px)] md:h-[calc(100vh-140px)] max-w-5xl mx-auto w-full px-2 sm:px-4">
-      {/* Top Banner / System Status */}
+    <div
+      className={
+        compact
+          ? 'flex flex-col h-full min-h-0 w-full'
+          : 'flex flex-col h-[calc(100dvh-130px)] md:h-[calc(100vh-140px)] max-w-5xl mx-auto w-full px-2 sm:px-4'
+      }
+    >
+      {/* Top Banner / System Status (Ultra-compact single bar when inside mobile/side drawer) */}
+      {compact ? (
+        <div className="flex items-center justify-between gap-2 px-2 py-1.5 mb-1.5 rounded-xl bg-slate-900/70 border border-slate-800 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {signedInUserId && (
+              <button
+                type="button"
+                onClick={() => setShowThreadsBar((v) => !v)}
+                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 border border-slate-700 shrink-0 cursor-pointer"
+                title={isEn ? 'Toggle chat threads' : 'Sohbet geçmişi'}
+              >
+                💬 {threads.length}
+              </button>
+            )}
+            <span className="text-[10px] text-emerald-400 font-semibold truncate">
+              💾 {signedInUserId ? (isEn ? 'Cloud' : 'Bulut') : (isEn ? 'Local' : 'Yerel')}
+            </span>
+            {aiQuota && (
+              <span
+                data-testid="ai-quota-pill"
+                className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                  aiQuota.remaining <= 0
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    : 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+                }`}
+              >
+                {aiQuota.remaining}/{aiQuota.limit}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (signedInUserId) {
+                setActiveThreadId(null);
+                setMessages([defaultWelcomeMessage]);
+                setShowThreadsBar(false);
+              } else {
+                handleClearHistory();
+              }
+            }}
+            className="text-[11px] px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold shrink-0 cursor-pointer"
+            title={isEn ? 'Start a fresh chat' : 'Yeni sohbet başlat'}
+          >
+            ✨ {isEn ? 'New' : 'Yeni'}
+          </button>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-4 mb-2 rounded-2xl bg-gradient-to-r from-blue-900/30 via-purple-900/20 to-gray-900/40 border border-gray-200 dark:border-gray-800 shadow-sm backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {signedInUserId && (
@@ -863,6 +917,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
           <span className="hidden sm:inline">{isEn ? 'New Chat' : 'Yeni Sohbet'}</span>
         </button>
       </div>
+      )}
 
       {signedInUserId && showThreadsBar && (
         <div className="mb-2 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1155,9 +1210,15 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Clean Unconstrained Input Bar - Sticky on Mobile above bottom navigation */}
-      <div className="sticky bottom-[58px] md:static bg-white/95 dark:bg-[#070b13]/95 backdrop-blur-md pt-2 pb-1 z-20">
-        <form onSubmit={handleSendMessage} className="relative flex items-end gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg">
+      {/* Clean Unconstrained Input Bar */}
+      <div
+        className={
+          compact
+            ? 'shrink-0 bg-[#070b13]/95 pt-1.5 pb-0.5'
+            : 'sticky bottom-[58px] md:static bg-white/95 dark:bg-[#070b13]/95 backdrop-blur-md pt-2 pb-1 z-20'
+        }
+      >
+        <form onSubmit={handleSendMessage} className="relative flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg">
           <textarea
             ref={textareaRef}
             rows={1}
@@ -1165,18 +1226,22 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
-              isEn
-                ? 'Ask freely about any stock (e.g. TURSG, THYAO), January dividends, morning session ORB...'
-                : 'Serbestçe sorun (Örn: Ocak temettüleri, TURSG 6 aylık analiz, sabah seansı neden pozitif...)'
+              compact
+                ? isEn
+                  ? 'Ask about any stock or your portfolio...'
+                  : 'Hisse veya portföyünüzü sorun...'
+                : isEn
+                  ? 'Ask freely about any stock (e.g. TURSG, THYAO), dividends, ORB...'
+                  : 'Serbestçe sorun (Örn: TURSG, THYAO, portföy, temettü...)'
             }
-            className="flex-1 max-h-32 min-h-[40px] py-2 px-2.5 sm:px-3 rounded-xl resize-none text-xs sm:text-sm bg-transparent text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+            className="flex-1 max-h-28 min-h-[36px] py-1.5 px-2.5 sm:px-3 rounded-xl resize-none text-xs sm:text-sm bg-transparent text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none leading-5"
           />
 
           {isLoading ? (
             <button
               type="button"
               onClick={handleStopStreaming}
-              className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <span>{isEn ? 'Stop' : 'Durdur'}</span>
             </button>
@@ -1184,14 +1249,22 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             <button
               type="submit"
               disabled={!inputQuery.trim()}
-              className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <span>{isEn ? 'Send' : 'Gönder'}</span>
               <span>🚀</span>
             </button>
           )}
         </form>
-        <RegulatoryDisclaimer variant="compact" context="ai" className="mt-2 pt-2" />
+        {compact ? (
+          <p className="text-[9px] text-slate-500 text-center mt-1 truncate">
+            {isEn
+              ? 'Educational AI decision-support only — not personalized financial advice (SEC/FCA/SPK).'
+              : 'Yasal Uyarı (SPK): AI yanıtları karar destek amaçlıdır, yatırım tavsiyesi değildir.'}
+          </p>
+        ) : (
+          <RegulatoryDisclaimer variant="compact" context="ai" className="mt-2 pt-2" />
+        )}
       </div>
     </div>
   );

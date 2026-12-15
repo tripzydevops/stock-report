@@ -5938,8 +5938,8 @@ export default function Home() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-              <AiAssistantView onSelectTicker={handleSelectTicker} />
+            <div className="flex-1 min-h-0 overflow-hidden p-2 sm:p-3">
+              <AiAssistantView compact onSelectTicker={handleSelectTicker} />
             </div>
           </aside>
         </div>
