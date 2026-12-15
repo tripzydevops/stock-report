@@ -76,8 +76,8 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
     maxToolRounds = 3,
     maxCallsPerRound = 3,
     maxTotalToolCalls = 6,
-    perCallTimeoutMs = 10000,
-    maxLoopBudgetMs = 25000,
+    perCallTimeoutMs = 18000,
+    maxLoopBudgetMs = 45000,
     fetchImpl = fetch,
   } = params;
 
