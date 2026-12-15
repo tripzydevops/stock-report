@@ -64,6 +64,7 @@ jobs:
 
       - name: Sync US Dividend Schedules (Yahoo Finance -> Supabase)
         id: us_dividends
+        timeout-minutes: 10
         working-directory: frontend
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

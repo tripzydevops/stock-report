@@ -103,5 +103,12 @@ describe('sync_us_dividends.mjs', () => {
     assert.equal(summary.upserted, 1);
     assert.equal(summary.errors, 0);
     assert.equal(upsertedBatches[0].opts.onConflict, 'asset_id,ex_date');
+
+    // Also verify --dry-run skips all DB upserts
+    const drySummary = await runUsDividendSync({ supabase: mockSupabase, fetchImpl: mockFetch, dryRun: true });
+    assert.equal(drySummary.dryRun, true);
+    assert.equal(drySummary.rowsCollected, 1);
+    assert.equal(drySummary.upserted, 0);
+    assert.equal(upsertedBatches.length, 1);
   });
 });

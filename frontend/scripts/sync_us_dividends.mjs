@@ -4,8 +4,9 @@
  * chart API into Supabase `asset_dividends` (idempotent upsert on asset_id,ex_date).
  *
  * Usage:
- *   node scripts/sync_us_dividends.mjs              # sync all active US assets
- *   node scripts/sync_us_dividends.mjs --symbols TRIN,JEPI,JEPQ
+ *   node scripts/sync_us_dividends.mjs                         # sync all active US assets
+ *   node scripts/sync_us_dividends.mjs --symbols=TRIN,JEPI     # sync specific symbols
+ *   node scripts/sync_us_dividends.mjs --dry-run --limit=20    # preview without writing
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -59,30 +60,45 @@ export function parseYahooDividendEvents(symbol, assetId, chartJson) {
   return rows;
 }
 
-async function fetchYahooChartDivs(symbol, fetchImpl = fetch) {
+async function fetchYahooChartDivs(symbol, fetchImpl = fetch, maxRetries = 2) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     symbol
   )}?range=1y&interval=1d&events=div`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetchImpl(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MarketPulseBot/1.0)' },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetchImpl(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MarketPulseBot/1.0)' },
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        continue;
+      }
+      return null;
+    } catch {
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 export async function runUsDividendSync({
   supabase,
   symbolsFilter = null,
-  concurrency = 8,
+  limit = null,
+  dryRun = false,
+  concurrency = 6,
   fetchImpl = fetch,
 } = {}) {
   let query = supabase
@@ -94,6 +110,9 @@ export async function runUsDividendSync({
 
   if (symbolsFilter && symbolsFilter.length > 0) {
     query = query.in('symbol', symbolsFilter);
+  }
+  if (limit && Number.isFinite(limit) && limit > 0) {
+    query = query.limit(Math.round(limit));
   }
 
   const { data: assets, error } = await query;
@@ -128,21 +147,24 @@ export async function runUsDividendSync({
 
   let upserted = 0;
   let errors = 0;
-  const chunkSize = 100;
-  for (let i = 0; i < allRows.length; i += chunkSize) {
-    const chunk = allRows.slice(i, i + chunkSize);
-    const { error: upErr } = await supabase
-      .from('asset_dividends')
-      .upsert(chunk, { onConflict: 'asset_id,ex_date' });
-    if (upErr) {
-      errors++;
-      console.error(`[sync_us_dividends] Upsert chunk ${i} failed:`, upErr.message);
-    } else {
-      upserted += chunk.length;
+  if (!dryRun) {
+    const chunkSize = 100;
+    for (let i = 0; i < allRows.length; i += chunkSize) {
+      const chunk = allRows.slice(i, i + chunkSize);
+      const { error: upErr } = await supabase
+        .from('asset_dividends')
+        .upsert(chunk, { onConflict: 'asset_id,ex_date' });
+      if (upErr) {
+        errors++;
+        console.error(`[sync_us_dividends] Upsert chunk ${i} failed:`, upErr.message);
+      } else {
+        upserted += chunk.length;
+      }
     }
   }
 
   return {
+    dryRun,
     totalAssets: list.length,
     fetchedAssets,
     assetsWithDivs,
@@ -150,6 +172,17 @@ export async function runUsDividendSync({
     upserted,
     errors,
   };
+}
+
+function parseCliFlag(argv, name) {
+  const eqPrefix = `--${name}=`;
+  const eqArg = argv.find((a) => a.startsWith(eqPrefix));
+  if (eqArg) return eqArg.slice(eqPrefix.length);
+  const idx = argv.indexOf(`--${name}`);
+  if (idx !== -1 && argv[idx + 1] && !argv[idx + 1].startsWith('--')) {
+    return argv[idx + 1];
+  }
+  return null;
 }
 
 async function main() {
@@ -160,22 +193,24 @@ async function main() {
     process.exit(1);
   }
 
-  const symIdx = process.argv.indexOf('--symbols');
-  const symbolsFilter =
-    symIdx !== -1 && process.argv[symIdx + 1]
-      ? process.argv[symIdx + 1]
-          .split(',')
-          .map((s) => s.trim().toUpperCase())
-          .filter(Boolean)
-      : null;
+  const rawSymbols = parseCliFlag(process.argv, 'symbols');
+  const symbolsFilter = rawSymbols
+    ? rawSymbols
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean)
+    : null;
+  const rawLimit = parseCliFlag(process.argv, 'limit');
+  const limit = rawLimit ? Number(rawLimit) : null;
+  const dryRun = process.argv.includes('--dry-run');
 
   const supabase = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const summary = await runUsDividendSync({ supabase, symbolsFilter });
+  const summary = await runUsDividendSync({ supabase, symbolsFilter, limit, dryRun });
   console.log('[sync_us_dividends] Complete:', JSON.stringify(summary));
-  if (summary.errors > 0 && summary.upserted === 0) {
+  if (!dryRun && summary.errors > 0 && summary.upserted === 0) {
     process.exit(1);
   }
 }
