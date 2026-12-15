@@ -39,7 +39,7 @@ describe('copilotSignalsContext', () => {
         entry_price: 25.0,
         stop_loss: 22.5,
         target_1: 30.0,
-        confidence: 88,
+        confidence_score: 88,
         assets: { symbol: 'SOFI', market: 'US', currency: 'USD' },
       },
       {
@@ -49,7 +49,7 @@ describe('copilotSignalsContext', () => {
         entry_price: 300.0,
         stop_loss: 280.0,
         target_1: 340.0,
-        confidence: 90,
+        confidence_score: 90,
         assets: { symbol: 'THYAO.IS', market: 'BIST', currency: 'TRY' },
       },
     ];
@@ -80,7 +80,7 @@ describe('copilotSignalsContext', () => {
         entry_price: 25.0,
         stop_loss: 22.5,
         target_1: 30.0,
-        confidence: 88,
+        confidence_score: 88,
         assets: { symbol: 'SOFI', market: 'US', currency: 'USD' },
       },
     ];

@@ -25,7 +25,7 @@ export interface OpenSignalRow {
   entry_price?: number | string | null;
   stop_loss?: number | string | null;
   target_1?: number | string | null;
-  confidence?: number | string | null;
+  confidence_score?: number | string | null;
   assets?: { symbol?: string; market?: string; currency?: string } | { symbol?: string; market?: string; currency?: string }[] | null;
 }
 
@@ -148,7 +148,7 @@ export function formatActiveSignalsContext(params: {
     const entry = raw.entry_price != null ? Number(raw.entry_price).toFixed(2) : 'N/A';
     const stop = raw.stop_loss != null ? Number(raw.stop_loss).toFixed(2) : 'N/A';
     const target = raw.target_1 != null ? Number(raw.target_1).toFixed(2) : 'N/A';
-    const conf = raw.confidence != null ? `${Math.round(Number(raw.confidence))}%` : 'N/A';
+    const conf = raw.confidence_score != null ? `${Math.round(Number(raw.confidence_score))}%` : 'N/A';
     const rsi = m?.rsi_14 != null ? Number(m.rsi_14).toFixed(1) : 'N/A';
     const vol = m?.volume_ratio != null ? `${Number(m.volume_ratio).toFixed(2)}x` : 'N/A';
     const score = m?.composite_score != null ? `${Number(m.composite_score).toFixed(1)}/10` : 'N/A';
