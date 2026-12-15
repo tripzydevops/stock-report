@@ -1,0 +1,313 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateToolArgs, executeCopilotTool } from '../src/lib/copilotTools.ts';
+import { runCopilotV3Loop } from '../src/lib/copilotV3Runner.ts';
+
+function makeMockSupabase(tableResponses) {
+  return {
+    from(table) {
+      const resp = tableResponses[table] || { data: [], error: null };
+      const chain = {
+        select() { return chain; },
+        eq() { return chain; },
+        gt() { return chain; },
+        gte() { return chain; },
+        lte() { return chain; },
+        in() { return chain; },
+        or() { return chain; },
+        order() { return chain; },
+        limit() {
+          if (resp instanceof Error) return Promise.reject(resp);
+          return Promise.resolve(resp);
+        },
+        then(resolve, reject) {
+          if (resp instanceof Error) return Promise.reject(resp).then(resolve, reject);
+          return Promise.resolve(resp).then(resolve, reject);
+        },
+      };
+      return chain;
+    },
+  };
+}
+
+describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
+  it('1. validates tool arguments strictly (rejects unknown fields, >5 symbols, bad enums/ranges)', () => {
+    assert.equal(validateToolArgs('unknown_tool', {}).ok, false);
+    assert.equal(validateToolArgs('get_portfolio_risk_summary', { injected: true }).ok, false);
+    assert.equal(validateToolArgs('get_active_trade_signals', { market: 'CRYPTO' }).ok, false);
+    assert.equal(validateToolArgs('get_active_trade_signals', { market: 'US', max_age_days: 99 }).ok, false);
+    assert.equal(validateToolArgs('get_ticker_deep_dive', { symbols: ['A', 'B', 'C', 'D', 'E', 'F'] }).ok, false);
+
+    const ok = validateToolArgs('get_ticker_deep_dive', { symbols: ['abbv', 'thyao.is'] });
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.deepEqual(ok.args.symbols, ['ABBV', 'THYAO']);
+    }
+  });
+
+  it('2. gates get_active_trade_signals inside executor (FREE gets count only, PRO gets full budgetFit & verifiedTickers)', async () => {
+    const publicDb = makeMockSupabase({
+      trade_signals: {
+        data: [
+          {
+            asset_id: 'a-mdlz',
+            strategy: 'connors_rsi-2_rebound',
+            signal_date: '2026-12-14',
+            entry_price: 64.0,
+            stop_loss: 62.78,
+            target_1: 68.0,
+            confidence_score: 82,
+            assets: { symbol: 'MDLZ', market: 'US', currency: 'USD' },
+          },
+        ],
+        error: null,
+      },
+      v_asset_screener: {
+        data: [
+          { asset_id: 'a-mdlz', latest_price: 63.2, rsi_14: 36.6, ema_200: 61.0, volume_ratio: 1.35, composite_score: 5.8 },
+        ],
+        error: null,
+      },
+    });
+    const userDb = makeMockSupabase({
+      portfolio_transfers: { data: [{ transfer_type: 'DEPOSIT', amount: 124, currency: 'USD' }], error: null },
+      portfolio_orders: { data: [], error: null },
+    });
+
+    // FREE user: zero leakage
+    const freeRes = await executeCopilotTool('get_active_trade_signals', { market: 'US' }, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: false,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+    assert.equal(freeRes.ok, true);
+    assert.equal(freeRes.data.proLocked, true);
+    assert.equal(freeRes.data.openSignalCount, 1);
+    assert.equal(freeRes.data.signals, undefined);
+    assert.deepEqual(freeRes.verifiedTickers, {});
+
+    // PRO user: full data + exact share math
+    const proRes = await executeCopilotTool('get_active_trade_signals', { market: 'US' }, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+    assert.equal(proRes.ok, true);
+    assert.equal(proRes.data.signals.length, 1);
+    assert.equal(proRes.data.signals[0].symbol, 'MDLZ');
+    assert.equal(proRes.data.signals[0].trend, 'ABOVE_EMA200');
+    assert.equal(proRes.data.signals[0].volRatio, 1.35);
+    assert.equal(proRes.data.signals[0].budgetFit.wholeShares, 1);
+    assert.equal(proRes.data.signals[0].budgetFit.fractionalShares, 1.96);
+    assert.equal(proRes.verifiedTickers.MDLZ, 'MDLZ');
+  });
+
+  it('3. computes Portfolio Risk Desk breached stops, buckets, and estimated cash via RLS userSupabase', async () => {
+    const userDb = makeMockSupabase({
+      portfolio_positions: {
+        data: [
+          {
+            asset_id: 'a-kchol',
+            quantity: 10,
+            avg_entry_price: 200,
+            entry_date: '2026-10-01',
+            stop_loss: 185,
+            target_price: 230,
+            bucket: 'recovery',
+            assets: { symbol: 'KCHOL.IS', market: 'BIST', currency: 'TRY', sector: 'Conglomerates' },
+          },
+        ],
+        error: null,
+      },
+      portfolio_transfers: { data: [{ transfer_type: 'DEPOSIT', amount: 124, currency: 'USD' }], error: null },
+      portfolio_orders: { data: [], error: null },
+    });
+    const publicDb = makeMockSupabase({
+      v_asset_screener: {
+        data: [{ asset_id: 'a-kchol', latest_price: 175, rsi_14: 38, ema_200: 195, volume_ratio: 0.9, composite_score: 6.2 }],
+        error: null,
+      },
+    });
+
+    const res = await executeCopilotTool('get_portfolio_risk_summary', {}, {
+      userSupabase: userDb,
+      publicSupabase: publicDb,
+      isProUnlocked: true,
+      usdTryRate: 35,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.data.estimatedSpendableCash.USD, 124);
+    assert.equal(res.data.riskDesk.breachedStopsCount, 1);
+    assert.equal(res.data.positions[0].trend, 'BELOW_EMA200');
+    assert.equal(res.verifiedTickers.KCHOL, 'KCHOL');
+  });
+
+  it('4. fetches ticker deep dive with VolRatio, EMA200, KAP catalysts, and Pro-gated signal', async () => {
+    const publicDb = makeMockSupabase({
+      v_asset_screener: {
+        data: [
+          {
+            asset_id: 'a-asels',
+            symbol: 'ASELS.IS',
+            market: 'BIST',
+            asset_class: 'stock',
+            currency: 'TRY',
+            latest_price: 358.5,
+            rsi_14: 61.2,
+            ema_200: 290,
+            volume_ratio: 1.55,
+            pe_ratio: 22.1,
+            rev_growth_pct: 35.1,
+            operating_margin_pct: 22.8,
+            debt_to_equity_ratio: 0.25,
+            dividend_yield_pct: 0.12,
+            composite_score: 8.4,
+            value_band: 'Fair',
+            active_signal_strategy: 'momentum_breakout',
+          },
+        ],
+        error: null,
+      },
+      market_catalysts: {
+        data: [
+          {
+            symbol: 'ASELS.IS',
+            category: 'KAP',
+            title: 'Yeni savunma sanayi sipariş sözleşmesi',
+            ai_verdict: 'Bullish',
+            impact_score: 8.5,
+            published_at: '2026-12-14T10:00:00Z',
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const freeRes = await executeCopilotTool('get_ticker_deep_dive', { symbols: ['ASELS'] }, {
+      userSupabase: makeMockSupabase({}),
+      publicSupabase: publicDb,
+      isProUnlocked: false,
+    });
+    assert.equal(freeRes.ok, true);
+    assert.equal(freeRes.data.tickers[0].volRatio, 1.55);
+    assert.equal(freeRes.data.tickers[0].recentCatalysts.length, 1);
+    assert.equal(freeRes.data.tickers[0].activeSignal, 'PRO_LOCKED');
+    assert.equal(freeRes.verifiedTickers.ASELS, 'ASELS');
+  });
+
+  it('5. returns market regimes cleanly from get_market_regime_benchmarks', async () => {
+    const publicDb = makeMockSupabase({
+      market_regime: {
+        data: [
+          { market: 'US', date: '2026-12-15', regime: 'bearish', index_close: 585.2 },
+          { market: 'BIST', date: '2026-12-15', regime: 'bearish', index_close: 9850 },
+        ],
+        error: null,
+      },
+    });
+    const res = await executeCopilotTool('get_market_regime_benchmarks', {}, {
+      userSupabase: makeMockSupabase({}),
+      publicSupabase: publicDb,
+      isProUnlocked: false,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.data.regimes.length, 2);
+  });
+
+  it('6. runs multi-turn tool loop (signal call -> final grounded response with verifiedTickers)', async () => {
+    let callCount = 0;
+    const mockFetch = async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [{ functionCall: { name: 'get_ticker_deep_dive', args: { symbols: ['ABBV'] } } }],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '**ABBV** has VolRatio 1.42x and is ABOVE_EMA200.' }],
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const publicDb = makeMockSupabase({
+      v_asset_screener: {
+        data: [{ asset_id: 'a-abbv', symbol: 'ABBV', market: 'US', currency: 'USD', latest_price: 282, ema_200: 260, volume_ratio: 1.42, composite_score: 6.8 }],
+        error: null,
+      },
+      market_catalysts: { data: [], error: null },
+    });
+
+    const out = await runCopilotV3Loop({
+      apiKey: 'test-key',
+      models: ['gemini-3.1-flash-lite'],
+      messages: [
+        { role: 'user', content: 'What should I do with my $124 US capital?' },
+        { role: 'assistant', content: 'Top signal: ABBV.' },
+        { role: 'user', content: 'What about ABBV volume and EMA200?' },
+      ],
+      isEn: true,
+      toolCtx: { userSupabase: makeMockSupabase({}), publicSupabase: publicDb, isProUnlocked: true },
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(out.roundsUsed, 1);
+    assert.deepEqual(out.toolsExecuted, ['get_ticker_deep_dive']);
+    assert.equal(out.verifiedTickers.ABBV, 'ABBV');
+    assert.ok(out.text.includes('1.42x'));
+  });
+
+  it('7. handles tool-free follow-up answer cleanly with zero tool rounds', async () => {
+    const mockFetch = async () => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'EMA200 is the 200-day exponential moving average.' }] } }],
+      }),
+    });
+
+    const out = await runCopilotV3Loop({
+      apiKey: 'test-key',
+      models: ['gemini-3.1-flash-lite'],
+      messages: [{ role: 'user', content: 'What does EMA200 mean?' }],
+      isEn: true,
+      toolCtx: { userSupabase: makeMockSupabase({}), publicSupabase: makeMockSupabase({}), isProUnlocked: false },
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(out.roundsUsed, 0);
+    assert.deepEqual(out.toolsExecuted, []);
+    assert.ok(out.text.includes('200-day'));
+  });
+
+  it('8. handles tool database error gracefully without crashing (instructs model not to guess)', async () => {
+    const failingDb = makeMockSupabase({
+      market_regime: { data: null, error: { message: 'connection reset' } },
+    });
+    const res = await executeCopilotTool('get_market_regime_benchmarks', {}, {
+      userSupabase: makeMockSupabase({}),
+      publicSupabase: failingDb,
+      isProUnlocked: false,
+    });
+    assert.equal(res.ok, false);
+    assert.ok(res.data.error.includes('Data temporarily unavailable'));
+    assert.ok(res.data.error.includes('Do not guess'));
+  });
+});

@@ -1,0 +1,614 @@
+/**
+ * AI Copilot v3 — Native Gemini Function-Calling Tool Declarations & Executors.
+ *
+ * Security & correctness invariants:
+ * - User-scoped tools ALWAYS use `userSupabase` (RLS-enforced), never admin client.
+ * - Pro/Admin tier gates are enforced inside tool executors (never left to prompt instructions).
+ * - Strict argument validation: unknown fields rejected, symbols capped at 5, enums checked.
+ * - Per-tool timeout guard (8s default) + compact JSON responses.
+ * - Collects `verifiedTickers` (`displaySymbol -> canonicalSymbol`) so the UI only links real assets.
+ */
+
+import { computeEstimatedCashByCurrency } from './copilotSignalsContext';
+import { calculatePortfolioRisk, type RiskPositionInput } from './portfolioRisk';
+
+export type CopilotToolName =
+  | 'get_portfolio_risk_summary'
+  | 'get_active_trade_signals'
+  | 'get_ticker_deep_dive'
+  | 'get_market_regime_benchmarks';
+
+export interface CopilotToolContext {
+  userSupabase: any;
+  publicSupabase: any;
+  isProUnlocked: boolean;
+  usdTryRate?: number;
+  now?: Date;
+  toolTimeoutMs?: number;
+}
+
+export interface CopilotToolExecutionResult {
+  tool: CopilotToolName;
+  ok: boolean;
+  data: Record<string, any>;
+  sourceLabel: string;
+  verifiedTickers: Record<string, string>;
+  error?: string;
+}
+
+export const COPILOT_V3_TOOL_DECLARATIONS = [
+  {
+    name: 'get_portfolio_risk_summary',
+    description:
+      'Fetch the signed-in user open portfolio positions (with live prices, EMA200 trend, RSI, VolRatio, Screener score, 4 buckets), Portfolio Risk Desk metrics (total risk at stops, breached stops with signed P&L, unprotected swings, sector concentration), and estimated TRY/USD spendable cash.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'get_active_trade_signals',
+    description:
+      'Fetch fresh open algorithmic trade signals ranked by freshness-weighted confidence, enriched with live price, EMA200 trend, RSI, VolRatio, Screener score, and pre-computed whole/fractional share budget fit against the user estimated cash.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        market: {
+          type: 'STRING',
+          enum: ['US', 'BIST', 'ALL'],
+          description: 'Market filter: US, BIST, or ALL.',
+        },
+        max_age_days: {
+          type: 'INTEGER',
+          description: 'Maximum signal age in days (1 to 30, default 14).',
+        },
+        limit: {
+          type: 'INTEGER',
+          description: 'Maximum unique tickers to return (1 to 15, default 10).',
+        },
+      },
+      required: ['market'],
+    },
+  },
+  {
+    name: 'get_ticker_deep_dive',
+    description:
+      'Fetch detailed live technicals (price, EMA200 trend, RSI, VolRatio), Screener fundamentals (score, P/E, rev growth, margin, D/E, div yield), open signal status, and recent KAP/news catalysts for up to 5 specific ticker symbols.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        symbols: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+          description: 'List of 1 to 5 ticker symbols (e.g. ["ABBV", "THYAO"]).',
+        },
+      },
+      required: ['symbols'],
+    },
+  },
+  {
+    name: 'get_market_regime_benchmarks',
+    description:
+      'Fetch current US and BIST market regime (bullish/neutral/bearish) and latest benchmark index closes (SPY, XU100, ZBJ).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {},
+      required: [],
+    },
+  },
+];
+
+const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
+  get_portfolio_risk_summary: new Set([]),
+  get_active_trade_signals: new Set(['market', 'max_age_days', 'limit']),
+  get_ticker_deep_dive: new Set(['symbols']),
+  get_market_regime_benchmarks: new Set([]),
+};
+
+export function validateToolArgs(
+  name: string,
+  rawArgs: unknown
+): { ok: true; tool: CopilotToolName; args: Record<string, any> } | { ok: false; error: string } {
+  if (!(name in ALLOWED_TOOL_KEYS)) {
+    return { ok: false, error: `Unknown tool: ${name}` };
+  }
+  const tool = name as CopilotToolName;
+  const obj = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? (rawArgs as Record<string, any>) : {};
+
+  // Reject unknown fields strictly
+  const allowed = ALLOWED_TOOL_KEYS[tool];
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      return { ok: false, error: `Unknown argument '${key}' for tool '${tool}'` };
+    }
+  }
+
+  if (tool === 'get_active_trade_signals') {
+    const market = String(obj.market || 'ALL').trim().toUpperCase();
+    if (!['US', 'BIST', 'ALL'].includes(market)) {
+      return { ok: false, error: `Invalid market '${market}'. Expected US, BIST, or ALL.` };
+    }
+    const rawAge = obj.max_age_days != null ? Number(obj.max_age_days) : 14;
+    if (!Number.isFinite(rawAge) || rawAge < 1 || rawAge > 30) {
+      return { ok: false, error: 'max_age_days must be between 1 and 30.' };
+    }
+    const rawLimit = obj.limit != null ? Number(obj.limit) : 10;
+    if (!Number.isFinite(rawLimit) || rawLimit < 1 || rawLimit > 15) {
+      return { ok: false, error: 'limit must be between 1 and 15.' };
+    }
+    return {
+      ok: true,
+      tool,
+      args: { market, max_age_days: Math.round(rawAge), limit: Math.round(rawLimit) },
+    };
+  }
+
+  if (tool === 'get_ticker_deep_dive') {
+    if (!Array.isArray(obj.symbols) || obj.symbols.length === 0) {
+      return { ok: false, error: 'symbols must be a non-empty array of 1 to 5 tickers.' };
+    }
+    if (obj.symbols.length > 5) {
+      return { ok: false, error: 'symbols array cannot exceed 5 tickers.' };
+    }
+    const cleaned: string[] = [];
+    for (const s of obj.symbols) {
+      const clean = String(s || '').trim().toUpperCase().replace(/\.IS$/i, '');
+      if (!/^[A-Z0-9.-]{1,12}$/.test(clean)) {
+        return { ok: false, error: `Invalid ticker symbol '${s}'.` };
+      }
+      if (!cleaned.includes(clean)) cleaned.push(clean);
+    }
+    return { ok: true, tool, args: { symbols: cleaned } };
+  }
+
+  return { ok: true, tool, args: {} };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise
+      .then((val) => {
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
+async function runPortfolioRiskSummary(ctx: CopilotToolContext): Promise<CopilotToolExecutionResult> {
+  const verifiedTickers: Record<string, string> = {};
+  const [posRes, ordersRes, transfersRes] = await Promise.all([
+    ctx.userSupabase
+      .from('portfolio_positions')
+      .select('asset_id, quantity, avg_entry_price, entry_date, stop_loss, target_price, bucket, assets(symbol, market, currency, sector)')
+      .eq('is_open', true)
+      .gt('quantity', 0)
+      .order('updated_at', { ascending: false })
+      .limit(50),
+    ctx.userSupabase
+      .from('portfolio_orders')
+      .select('side, status, quantity, price, total_amount, currency')
+      .order('executed_at', { ascending: false })
+      .limit(500),
+    ctx.userSupabase
+      .from('portfolio_transfers')
+      .select('transfer_type, amount, currency')
+      .limit(200),
+  ]);
+
+  if (posRes.error) {
+    throw new Error(`Portfolio query failed: ${posRes.error.message}`);
+  }
+
+  const positions = Array.isArray(posRes.data) ? posRes.data : [];
+  const estimatedCashByCcy = computeEstimatedCashByCurrency(
+    transfersRes.data || [],
+    ordersRes.data || []
+  );
+
+  const posAssetIds = positions.map((p: any) => p.asset_id).filter(Boolean);
+  const metricsMap = new Map<string, any>();
+  if (posAssetIds.length > 0) {
+    const { data: liveMetrics } = await ctx.publicSupabase
+      .from('v_asset_screener')
+      .select('asset_id, latest_price, rsi_14, ema_200, volume_ratio, composite_score, value_band, active_signal_strategy')
+      .in('asset_id', posAssetIds);
+    (liveMetrics || []).forEach((m: any) => metricsMap.set(String(m.asset_id), m));
+  }
+
+  const riskInputs: RiskPositionInput[] = [];
+  const compactPositions = positions.map((p: any) => {
+    const rawSym = String(p.assets?.symbol || '?');
+    const cleanSym = rawSym.replace(/\.IS$/i, '');
+    verifiedTickers[cleanSym] = cleanSym;
+    const market = String(p.assets?.market || 'BIST').toUpperCase();
+    const currency = String(p.assets?.currency || (market === 'US' ? 'USD' : 'TRY')).toUpperCase();
+    const m = metricsMap.get(String(p.asset_id));
+    const latest = m?.latest_price != null ? Number(m.latest_price) : null;
+    const ema200 = m?.ema_200 != null ? Number(m.ema_200) : null;
+    const avg = Number(p.avg_entry_price) || 0;
+    const qty = Number(p.quantity) || 0;
+    const stop = p.stop_loss != null && Number(p.stop_loss) > 0 ? Number(p.stop_loss) : null;
+    const pnlPct = latest && avg > 0 ? Number((((latest - avg) / avg) * 100).toFixed(1)) : null;
+
+    riskInputs.push({
+      symbol: rawSym,
+      market,
+      currency,
+      shares: qty,
+      entryPrice: avg,
+      currentPrice: latest ?? avg,
+      stopLoss: stop,
+      bucket: p.bucket || 'swing',
+      assetSector: p.assets?.sector || null,
+    });
+
+    return {
+      symbol: cleanSym,
+      market,
+      currency,
+      bucket: p.bucket || 'swing',
+      qty,
+      avgEntry: avg,
+      livePrice: latest,
+      pnlPct,
+      trend: latest !== null && ema200 !== null ? (latest >= ema200 ? 'ABOVE_EMA200' : 'BELOW_EMA200') : 'EMA200_NA',
+      costAction: latest !== null && avg > 0 ? (latest < avg ? 'DCA_DOWN' : 'AVG_UP_IN_PROFIT') : 'NA',
+      rsi: m?.rsi_14 != null ? Number(Number(m.rsi_14).toFixed(1)) : null,
+      volRatio: m?.volume_ratio != null ? Number(Number(m.volume_ratio).toFixed(2)) : null,
+      score: m?.composite_score != null ? Number(m.composite_score) : null,
+      stopLoss: stop,
+      breakevenGainNeededPct:
+        p.bucket === 'recovery' && latest && avg > latest
+          ? Number((((avg - latest) / latest) * 100).toFixed(1))
+          : null,
+    };
+  });
+
+  const usdTryRate = ctx.usdTryRate && ctx.usdTryRate > 0 ? ctx.usdTryRate : 35.0;
+  const spendableTry = Math.max(0, estimatedCashByCcy.TRY || 0);
+  const spendableUsd = Math.max(0, estimatedCashByCcy.USD || 0);
+
+  const riskSummary = calculatePortfolioRisk({
+    positions: riskInputs,
+    cashTry: spendableTry,
+    cashUsd: spendableUsd,
+    usdTryRate,
+  });
+
+  return {
+    tool: 'get_portfolio_risk_summary',
+    ok: true,
+    sourceLabel: 'User Portfolio & Risk Desk (RLS)',
+    verifiedTickers,
+    data: {
+      estimatedCashNote: 'Estimated from confirmed transfers & filled orders (negative raw deltas indicate unlogged historical deposits, NOT margin debt).',
+      estimatedSpendableCash: {
+        TRY: Number(spendableTry.toFixed(2)),
+        USD: Number(spendableUsd.toFixed(2)),
+      },
+      riskDesk: {
+        totalEquityTry: Math.round(riskSummary.totalEquityTry),
+        totalRiskAtStopsTry: Math.round(riskSummary.totalStopRiskTry),
+        totalRiskPct: Number(riskSummary.totalStopRiskPct.toFixed(2)),
+        breachedStopsCount: riskSummary.breachedStops.length,
+        breachedStops: riskSummary.breachedStops.map((b) => ({
+          symbol: b.symbol,
+          market: b.market,
+          currentPrice: b.currentPrice,
+          stopLoss: b.stopLoss,
+          pnlFromEntryTry: Math.round(b.pnlFromEntryTry),
+        })),
+        unprotectedSwingCount: riskSummary.unprotectedSwingCount,
+        recoveryNoStopCount: riskSummary.recoveryNoStopCount,
+        warnings: riskSummary.warnings.map((w) => `${w.kind}: ${w.label} (${w.pct.toFixed(1)}% > ${w.threshold}%)`),
+      },
+      openPositionCount: compactPositions.length,
+      positions: compactPositions,
+    },
+  };
+}
+
+async function runActiveTradeSignals(
+  args: { market: 'US' | 'BIST' | 'ALL'; max_age_days: number; limit: number },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const verifiedTickers: Record<string, string> = {};
+  const now = ctx.now || new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const cutoffIso = new Date(now.getTime() - args.max_age_days * 86400000).toISOString().slice(0, 10);
+
+  let q = ctx.publicSupabase
+    .from('trade_signals')
+    .select('asset_id, strategy, signal_date, entry_price, stop_loss, target_1, confidence_score, assets!inner(symbol, market, currency)')
+    .eq('status', 'open')
+    .gte('signal_date', cutoffIso)
+    .lte('signal_date', todayIso);
+
+  if (args.market === 'US' || args.market === 'BIST') {
+    q = q.eq('assets.market', args.market);
+  }
+
+  const { data: openSignals, error } = await q
+    .order('signal_date', { ascending: false })
+    .order('confidence_score', { ascending: false })
+    .limit(300);
+
+  if (error) {
+    throw new Error(`Trade signals query failed: ${error.message}`);
+  }
+
+  const rows = Array.isArray(openSignals) ? openSignals : [];
+
+  // Enforce Pro/Admin gate inside tool executor (never leak symbols/levels to Free)
+  if (!ctx.isProUnlocked) {
+    return {
+      tool: 'get_active_trade_signals',
+      ok: true,
+      sourceLabel: `Open ${args.market} Trade Signals (Pro-Gated)`,
+      verifiedTickers,
+      data: {
+        proLocked: true,
+        market: args.market,
+        openSignalCount: rows.length,
+        message: 'Live trade signals (symbols, entries, stops, targets) require a Pro or Pro+ subscription.',
+      },
+    };
+  }
+
+  // Fetch user estimated cash (RLS-scoped) for deterministic budget fit
+  const [transfersRes, ordersRes] = await Promise.all([
+    ctx.userSupabase.from('portfolio_transfers').select('transfer_type, amount, currency').limit(200),
+    ctx.userSupabase.from('portfolio_orders').select('side, status, quantity, price, total_amount, currency').limit(500),
+  ]);
+  const estimatedCashByCcy = computeEstimatedCashByCurrency(transfersRes.data || [], ordersRes.data || []);
+
+  // Dedupe by market:symbol and rank by freshness-weighted confidence
+  const nowMs = now.getTime();
+  const bestByKey = new Map<string, any>();
+  for (const r of rows) {
+    const a = Array.isArray(r.assets) ? r.assets[0] : r.assets;
+    const market = String(a?.market || '').toUpperCase();
+    const symbol = String(a?.symbol || '').replace(/\.IS$/i, '');
+    const currency = String(a?.currency || (market === 'BIST' ? 'TRY' : 'USD')).toUpperCase();
+    if (!symbol) continue;
+    const sigDateStr = String(r.signal_date || '').slice(0, 10);
+    const sigMs = /^\d{4}-\d{2}-\d{2}$/.test(sigDateStr) ? new Date(`${sigDateStr}T00:00:00Z`).getTime() : NaN;
+    const ageDays = Number.isFinite(sigMs) ? Math.max(0, Math.floor((nowMs - sigMs) / 86400000)) : null;
+    const conf = r.confidence_score != null && Number.isFinite(Number(r.confidence_score)) ? Number(r.confidence_score) : 0;
+    const rankScore = conf - (ageDays ?? args.max_age_days) * 2;
+    const key = `${market}:${symbol}`;
+    const existing = bestByKey.get(key);
+    if (!existing || rankScore > existing.rankScore) {
+      bestByKey.set(key, { raw: r, symbol, market, currency, sigDateStr, ageDays, conf, rankScore });
+    }
+  }
+
+  const top = Array.from(bestByKey.values())
+    .sort((a, b) => (b.rankScore !== a.rankScore ? b.rankScore - a.rankScore : b.sigDateStr.localeCompare(a.sigDateStr)))
+    .slice(0, args.limit);
+
+  const assetIds = top.map((t) => t.raw.asset_id).filter(Boolean);
+  const metricsMap = new Map<string, any>();
+  if (assetIds.length > 0) {
+    const { data: metrics } = await ctx.publicSupabase
+      .from('v_asset_screener')
+      .select('asset_id, latest_price, rsi_14, ema_200, volume_ratio, composite_score')
+      .in('asset_id', assetIds);
+    (metrics || []).forEach((m: any) => metricsMap.set(String(m.asset_id), m));
+  }
+
+  const formatted = top.map((item) => {
+    verifiedTickers[item.symbol] = item.symbol;
+    const m = metricsMap.get(String(item.raw.asset_id));
+    const livePrice = m?.latest_price != null && Number(m.latest_price) > 0 ? Number(m.latest_price) : null;
+    const ema200 = m?.ema_200 != null && Number(m.ema_200) > 0 ? Number(m.ema_200) : null;
+    const estCash = Math.max(0, estimatedCashByCcy[item.currency] || 0);
+
+    return {
+      symbol: item.symbol,
+      market: item.market,
+      currency: item.currency,
+      strategy: item.raw.strategy || 'Signal',
+      signalDate: item.sigDateStr,
+      ageDays: item.ageDays,
+      confidence: item.conf,
+      livePrice,
+      entryPrice: item.raw.entry_price != null ? Number(item.raw.entry_price) : null,
+      stopLoss: item.raw.stop_loss != null ? Number(item.raw.stop_loss) : null,
+      target1: item.raw.target_1 != null ? Number(item.raw.target_1) : null,
+      trend: livePrice !== null && ema200 !== null ? (livePrice >= ema200 ? 'ABOVE_EMA200' : 'BELOW_EMA200') : 'EMA200_NA',
+      ema200,
+      rsi: m?.rsi_14 != null ? Number(Number(m.rsi_14).toFixed(1)) : null,
+      volRatio: m?.volume_ratio != null ? Number(Number(m.volume_ratio).toFixed(2)) : null,
+      score: m?.composite_score != null ? Number(m.composite_score) : null,
+      budgetFit:
+        livePrice !== null && estCash > 0
+          ? {
+              estimatedCash: Number(estCash.toFixed(2)),
+              currency: item.currency,
+              wholeShares: Math.floor(estCash / livePrice),
+              fractionalShares: Number((estCash / livePrice).toFixed(2)),
+            }
+          : null,
+    };
+  });
+
+  return {
+    tool: 'get_active_trade_signals',
+    ok: true,
+    sourceLabel: `Open ${args.market} Trade Signals`,
+    verifiedTickers,
+    data: {
+      market: args.market,
+      maxAgeDays: args.max_age_days,
+      uniqueMatchingTickers: bestByKey.size,
+      signals: formatted,
+    },
+  };
+}
+
+async function runTickerDeepDive(
+  args: { symbols: string[] },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const verifiedTickers: Record<string, string> = {};
+  const orFilter = args.symbols.flatMap((s) => [`symbol.eq.${s}`, `symbol.eq.${s}.IS`]).join(',');
+
+  const [screenerRes, catalystsRes] = await Promise.all([
+    ctx.publicSupabase
+      .from('v_asset_screener')
+      .select(
+        'asset_id, symbol, market, asset_class, currency, latest_price, rsi_14, ema_200, volume_ratio, pe_ratio, rev_growth_pct, operating_margin_pct, debt_to_equity_ratio, dividend_yield_pct, composite_score, value_band, active_signal_strategy'
+      )
+      .or(orFilter)
+      .limit(5),
+    ctx.publicSupabase
+      .from('market_catalysts')
+      .select('symbol, category, title, ai_verdict, ai_takeaway, impact_score, published_at')
+      .or(orFilter)
+      .order('published_at', { ascending: false })
+      .limit(10),
+  ]);
+
+  const rows = Array.isArray(screenerRes.data) ? screenerRes.data : [];
+  const catalysts = Array.isArray(catalystsRes.data) ? catalystsRes.data : [];
+
+  const tickers = rows.map((r: any) => {
+    const cleanSym = String(r.symbol || '').replace(/\.IS$/i, '');
+    verifiedTickers[cleanSym] = cleanSym;
+    const live = r.latest_price != null ? Number(r.latest_price) : null;
+    const ema200 = r.ema_200 != null ? Number(r.ema_200) : null;
+    const symCatalysts = catalysts
+      .filter((c: any) => String(c.symbol || '').replace(/\.IS$/i, '') === cleanSym)
+      .slice(0, 3)
+      .map((c: any) => ({
+        date: String(c.published_at || '').slice(0, 10),
+        category: c.category,
+        title: String(c.title || '').slice(0, 140),
+        verdict: c.ai_verdict,
+        impact: c.impact_score,
+      }));
+
+    return {
+      symbol: cleanSym,
+      market: r.market,
+      currency: r.currency,
+      livePrice: live,
+      trend: live !== null && ema200 !== null ? (live >= ema200 ? 'ABOVE_EMA200' : 'BELOW_EMA200') : 'EMA200_NA',
+      ema200,
+      rsi: r.rsi_14 != null ? Number(Number(r.rsi_14).toFixed(1)) : null,
+      volRatio: r.volume_ratio != null ? Number(Number(r.volume_ratio).toFixed(2)) : null,
+      pe: r.pe_ratio != null ? Number(r.pe_ratio) : null,
+      revGrowthPct: r.rev_growth_pct != null ? Number(r.rev_growth_pct) : null,
+      opMarginPct: r.operating_margin_pct != null ? Number(r.operating_margin_pct) : null,
+      debtToEquity: r.debt_to_equity_ratio != null ? Number(r.debt_to_equity_ratio) : null,
+      dividendYieldPct: r.dividend_yield_pct != null ? Number(r.dividend_yield_pct) : null,
+      score: r.composite_score != null ? Number(r.composite_score) : null,
+      valueBand: r.value_band || null,
+      activeSignal: ctx.isProUnlocked ? r.active_signal_strategy || null : r.active_signal_strategy ? 'PRO_LOCKED' : null,
+      recentCatalysts: symCatalysts,
+    };
+  });
+
+  return {
+    tool: 'get_ticker_deep_dive',
+    ok: true,
+    sourceLabel: 'Live Asset Screener & KAP/News Catalysts',
+    verifiedTickers,
+    data: {
+      requested: args.symbols,
+      foundCount: tickers.length,
+      tickers,
+    },
+  };
+}
+
+async function runMarketRegimeBenchmarks(ctx: CopilotToolContext): Promise<CopilotToolExecutionResult> {
+  const { data: regimes, error } = await ctx.publicSupabase
+    .from('market_regime')
+    .select('market, date, regime, index_close')
+    .order('date', { ascending: false })
+    .limit(6);
+
+  if (error) {
+    throw new Error(`Market regime query failed: ${error.message}`);
+  }
+
+  const latestByMarket: Record<string, any> = {};
+  for (const r of regimes || []) {
+    if (!latestByMarket[r.market]) {
+      latestByMarket[r.market] = {
+        market: r.market,
+        date: r.date,
+        regime: r.regime,
+        indexClose: r.index_close != null ? Number(r.index_close) : null,
+      };
+    }
+  }
+
+  return {
+    tool: 'get_market_regime_benchmarks',
+    ok: true,
+    sourceLabel: 'Dual-Market Regime Engine',
+    verifiedTickers: {},
+    data: {
+      regimes: Object.values(latestByMarket),
+    },
+  };
+}
+
+export async function executeCopilotTool(
+  rawName: string,
+  rawArgs: unknown,
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const validated = validateToolArgs(rawName, rawArgs);
+  if (!validated.ok) {
+    return {
+      tool: (rawName as CopilotToolName) || 'get_market_regime_benchmarks',
+      ok: false,
+      sourceLabel: rawName,
+      verifiedTickers: {},
+      data: { error: validated.error },
+      error: validated.error,
+    };
+  }
+
+  const timeoutMs = ctx.toolTimeoutMs ?? 8000;
+  try {
+    if (validated.tool === 'get_portfolio_risk_summary') {
+      return await withTimeout(runPortfolioRiskSummary(ctx), timeoutMs, validated.tool);
+    }
+    if (validated.tool === 'get_active_trade_signals') {
+      return await withTimeout(
+        runActiveTradeSignals(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    if (validated.tool === 'get_ticker_deep_dive') {
+      return await withTimeout(
+        runTickerDeepDive(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    return await withTimeout(runMarketRegimeBenchmarks(ctx), timeoutMs, validated.tool);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Tool execution error';
+    return {
+      tool: validated.tool,
+      ok: false,
+      sourceLabel: validated.tool,
+      verifiedTickers: {},
+      data: { error: `Data temporarily unavailable (${msg}). Do not guess or fabricate values.` },
+      error: msg,
+    };
+  }
+}

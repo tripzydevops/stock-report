@@ -9,6 +9,7 @@ import {
   formatActiveSignalsContext,
   type ScreenerMetricRow,
 } from '@/lib/copilotSignalsContext';
+import { runCopilotV3Loop } from '@/lib/copilotV3Runner';
 
 export const maxDuration = 60;
 
@@ -70,6 +71,98 @@ export async function POST(req: NextRequest) {
 
     const userSupabase = getAuthenticatedSupabase(req);
     const publicSupabase = getServerSupabase();
+
+    // Feature-flagged Copilot v3 native tool-calling branch:
+    // Enabled globally via COPILOT_V3_ENABLED=true, OR opt-in for SUPER_ADMIN via body.copilotV3=true / x-copilot-v3: 1
+    let v3IsProUnlocked = false;
+    let v3IsAdmin = false;
+    const v3EnvFlag = process.env.COPILOT_V3_ENABLED === 'true';
+    const v3Requested = Boolean(body.copilotV3 === true) || req.headers.get('x-copilot-v3') === '1';
+
+    if (v3EnvFlag || v3Requested) {
+      try {
+        const ent = await handleUserEntitlementsRequest({
+          authClient: userSupabase,
+          adminSupabase: getAdminSupabase(),
+        });
+        if (ent.status === 200 && ent.body) {
+          const plan = (ent.body as Record<string, any>)?.plan;
+          v3IsAdmin = Boolean(plan?.isAdmin);
+          v3IsProUnlocked = resolveSuperinvestorAccess(ent.body as Record<string, any>).isProUnlocked;
+        }
+      } catch {
+        v3IsProUnlocked = false;
+        v3IsAdmin = false;
+      }
+    }
+
+    const useCopilotV3 = v3EnvFlag || (v3Requested && v3IsAdmin);
+
+    if (useCopilotV3) {
+      const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+      try {
+        const v3Result = await runCopilotV3Loop({
+          apiKey,
+          models,
+          messages,
+          isEn,
+          toolCtx: {
+            userSupabase,
+            publicSupabase,
+            isProUnlocked: v3IsProUnlocked,
+          },
+          signal: req.signal,
+        });
+
+        await quota.commitSuccess();
+
+        if (!stream) {
+          return NextResponse.json({
+            content: v3Result.text,
+            toolsExecuted: v3Result.toolsExecuted,
+            sourcesUsed: v3Result.sourcesUsed,
+            verifiedTickers: v3Result.verifiedTickers,
+            copilotVersion: 'v3',
+          });
+        }
+
+        const encoder = new TextEncoder();
+        const sseStream = new ReadableStream({
+          start(controller) {
+            const sendEvent = (event: string, data: unknown) => {
+              controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            };
+            sendEvent('meta', {
+              toolsExecuted: v3Result.toolsExecuted,
+              sourcesUsed: v3Result.sourcesUsed,
+              verifiedTickers: v3Result.verifiedTickers,
+              copilotVersion: 'v3',
+            });
+            // Emit final answer in smooth token events matching AiAssistantView's SSE parser
+            const fullText = v3Result.text;
+            for (let i = 0; i < fullText.length; i += 80) {
+              sendEvent('token', { text: fullText.slice(i, i + 80) });
+            }
+            sendEvent('done', { ok: true });
+            controller.close();
+          },
+        });
+
+        return new Response(sseStream, {
+          headers: {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+          },
+        });
+      } catch (v3Err) {
+        console.error('[assistant/chat] Copilot v3 error:', v3Err);
+        return NextResponse.json(
+          { error: 'AI Copilot v3 temporarily unavailable. Please try again shortly.' },
+          { status: 502 }
+        );
+      }
+    }
 
     const toolsExecuted: string[] = [];
     const sourcesUsed: SourceCitation[] = [];

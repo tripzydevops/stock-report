@@ -23,6 +23,7 @@ interface Message {
   timestamp: string;
   toolsExecuted?: string[];
   sources?: SourceCitation[];
+  verifiedTickers?: Record<string, string>;
 }
 
 interface AiAssistantViewProps {
@@ -41,8 +42,9 @@ const NON_TICKER_ACRONYMS = new Set([
 
 export default function AiAssistantView({ onSelectTicker, compact = false }: AiAssistantViewProps = {}) {
   const { language } = useLanguage();
-  const { user, session } = useAuth();
+  const { user, session, isAdmin } = useAuth();
   const isEn = language === 'en';
+  const [copilotV3OptIn, setCopilotV3OptIn] = useState(false);
 
   const [guestId, setGuestId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -561,6 +563,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             })),
             language,
             stream: true,
+            copilotV3: isAdmin && copilotV3OptIn,
           }),
         });
       } catch (fetchErr: any) {
@@ -650,10 +653,19 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                   if (currentEvent === 'meta') {
                     capturedTools = parsed.toolsExecuted || [];
                     capturedSources = parsed.sourcesUsed || [];
+                    const capturedTickers =
+                      parsed.verifiedTickers && typeof parsed.verifiedTickers === 'object'
+                        ? (parsed.verifiedTickers as Record<string, string>)
+                        : undefined;
                     setMessages((prev) =>
                       prev.map((m) =>
                         m.id === assistantId
-                          ? { ...m, toolsExecuted: capturedTools, sources: capturedSources }
+                          ? {
+                              ...m,
+                              toolsExecuted: capturedTools,
+                              sources: capturedSources,
+                              verifiedTickers: capturedTickers,
+                            }
                           : m
                       )
                     );
@@ -766,6 +778,14 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
 
   const getToolDisplayName = (toolKey: string) => {
     switch (toolKey) {
+      case 'get_portfolio_risk_summary':
+        return isEn ? '🛡️ Portfolio & Risk Desk' : '🛡️ Portföy & Risk Masası';
+      case 'get_active_trade_signals':
+        return isEn ? '🎯 Active Trade Signals' : '🎯 Aktif Al-Sat Sinyalleri';
+      case 'get_ticker_deep_dive':
+        return isEn ? '🔎 Ticker Deep Dive & KAP' : '🔎 Hisse Detayı & KAP Katalizörleri';
+      case 'get_market_regime_benchmarks':
+        return isEn ? '🌐 Market Regime' : '🌐 Piyasa Rejimi';
       case 'tool_query_dividends':
         return isEn ? '📊 Supabase Dividend Database' : '📊 Supabase Temettü Veritabanı (44 Varlık)';
       case 'tool_analyze_morning_orb_session':
@@ -894,6 +914,23 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                   >
                     {aiQuota.remaining}/{aiQuota.limit} left
                   </span>
+                </>
+              )}
+              {isAdmin && (
+                <>
+                  <span className="text-[10px] text-gray-400">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setCopilotV3OptIn((v) => !v)}
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border transition-colors cursor-pointer ${
+                      copilotV3OptIn
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                    title="Admin feature flag: toggle Copilot v3 native tool calling"
+                  >
+                    ⚡ v3 {copilotV3OptIn ? 'ON' : 'OFF'}
+                  </button>
                 </>
               )}
             </div>
@@ -1090,11 +1127,19 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
                           strong: ({ node: _n, children, ...props }) => {
                             const text = typeof children === 'string' ? children.trim() : '';
                             const cleanSym = text.replace(/\.IS$/, '');
-                            if (onSelectTicker && TICKER_PATTERN.test(text) && !NON_TICKER_ACRONYMS.has(cleanSym)) {
+                            const hasVerifiedMap =
+                              msg.verifiedTickers !== undefined && msg.verifiedTickers !== null;
+                            const verifiedTarget = hasVerifiedMap
+                              ? msg.verifiedTickers?.[cleanSym] || msg.verifiedTickers?.[text]
+                              : undefined;
+                            const canLink = hasVerifiedMap
+                              ? Boolean(onSelectTicker && verifiedTarget)
+                              : Boolean(onSelectTicker && TICKER_PATTERN.test(text) && !NON_TICKER_ACRONYMS.has(cleanSym));
+                            if (canLink && onSelectTicker) {
                               return (
                                 <button
                                   type="button"
-                                  onClick={() => onSelectTicker(text.replace('.IS', ''))}
+                                  onClick={() => onSelectTicker(verifiedTarget || cleanSym)}
                                   className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 font-bold text-xs border border-indigo-500/30 transition-colors cursor-pointer"
                                   title={`Inspect ${text}`}
                                 >
