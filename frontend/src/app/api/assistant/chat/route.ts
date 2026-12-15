@@ -223,7 +223,7 @@ export async function POST(req: NextRequest) {
       const { data: openSignals } = await sigQuery
         .order('signal_date', { ascending: false })
         .order('confidence_score', { ascending: false })
-        .limit(40);
+        .limit(300);
 
       if (Array.isArray(openSignals)) {
         const sigAssetIds = Array.from(new Set(openSignals.map((s: any) => s.asset_id).filter(Boolean)));

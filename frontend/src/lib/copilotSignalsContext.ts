@@ -158,11 +158,12 @@ export function formatActiveSignalsContext(params: {
     }
     const confNum = item.raw.confidence_score != null && Number.isFinite(Number(item.raw.confidence_score))
       ? Number(item.raw.confidence_score)
-      : 50;
+      : 0;
     const rankScore = confNum - (ageDays ?? 14) * 2;
-    const existing = bestBySymbol.get(item.symbol);
+    const dedupeKey = `${item.market}:${item.symbol}`;
+    const existing = bestBySymbol.get(dedupeKey);
     if (!existing || rankScore > existing.rankScore) {
-      bestBySymbol.set(item.symbol, { ...item, sigDateStr, ageDays, rankScore });
+      bestBySymbol.set(dedupeKey, { ...item, sigDateStr, ageDays, rankScore });
     }
   }
 

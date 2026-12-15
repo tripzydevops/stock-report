@@ -183,4 +183,42 @@ describe('copilotSignalsContext', () => {
     assert.ok(block.indexOf('FRSH') < block.indexOf('OLD1'));
     assert.equal(block.match(/FRSH/g)?.length, 1);
   });
+
+  it('scopes dedupe key by market:symbol and ranks missing confidence below real scores', () => {
+    const signals = [
+      {
+        asset_id: 'a-us-same',
+        strategy: 'momentum_breakout',
+        signal_date: '2026-12-14',
+        entry_price: 50,
+        stop_loss: 45,
+        target_1: 60,
+        confidence_score: 45,
+        assets: { symbol: 'TEST', market: 'US', currency: 'USD' },
+      },
+      {
+        asset_id: 'a-bist-same',
+        strategy: 'momentum_breakout',
+        signal_date: '2026-12-14',
+        entry_price: 50,
+        stop_loss: 45,
+        target_1: 60,
+        confidence_score: null,
+        assets: { symbol: 'TEST.IS', market: 'BIST', currency: 'TRY' },
+      },
+    ];
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: new Map(),
+      estimatedCashByCcy: { USD: 124, TRY: 1000 },
+      marketFilter: 'ALL',
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.ok(block);
+    assert.ok(block.includes('TEST (US,'));
+    assert.ok(block.includes('TEST (BIST,'));
+    assert.ok(block.indexOf('TEST (US,') < block.indexOf('TEST (BIST,'));
+  });
 });
