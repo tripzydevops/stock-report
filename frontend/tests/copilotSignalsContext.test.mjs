@@ -125,4 +125,62 @@ describe('copilotSignalsContext', () => {
     assert.ok(block.includes('Budget fit: N/A (live price unavailable)'));
     assert.ok(!block.includes('wholeShares='));
   });
+
+  it('blends confidence and freshness and deduplicates repeated tickers', () => {
+    const signals = [
+      {
+        asset_id: 'a-old-hi',
+        strategy: 'connors_rsi-2_rebound',
+        signal_date: '2026-12-02', // 13d old -> 82 - 26 = 56
+        entry_price: 50,
+        stop_loss: 45,
+        target_1: 60,
+        confidence_score: 82,
+        assets: { symbol: 'OLD1', market: 'US', currency: 'USD' },
+      },
+      {
+        asset_id: 'a-fresh-mid',
+        strategy: 'momentum_breakout',
+        signal_date: '2026-12-13', // 2d old -> 68 - 4 = 64 (beats OLD1)
+        entry_price: 100,
+        stop_loss: 95,
+        target_1: 112,
+        confidence_score: 68,
+        assets: { symbol: 'FRSH', market: 'US', currency: 'USD' },
+      },
+      {
+        asset_id: 'a-fresh-mid',
+        strategy: 'volatility_squeeze',
+        signal_date: '2026-12-13', // duplicate ticker, lower confidence -> deduped
+        entry_price: 100,
+        stop_loss: 94,
+        target_1: 115,
+        confidence_score: 60,
+        assets: { symbol: 'FRSH', market: 'US', currency: 'USD' },
+      },
+      {
+        asset_id: 'a-fresh-hi',
+        strategy: 'connors_rsi-2_rebound',
+        signal_date: '2026-12-14', // 1d old -> 82 - 2 = 80 (ranks #1)
+        entry_price: 80,
+        stop_loss: 75,
+        target_1: 90,
+        confidence_score: 82,
+        assets: { symbol: 'BEST', market: 'US', currency: 'USD' },
+      },
+    ];
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: new Map(),
+      estimatedCashByCcy: { USD: 124 },
+      marketFilter: 'US',
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.ok(block);
+    assert.ok(block.indexOf('BEST') < block.indexOf('FRSH'));
+    assert.ok(block.indexOf('FRSH') < block.indexOf('OLD1'));
+    assert.equal(block.match(/FRSH/g)?.length, 1);
+  });
 });

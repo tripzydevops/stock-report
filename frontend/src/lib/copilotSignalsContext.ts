@@ -139,8 +139,40 @@ export function formatActiveSignalsContext(params: {
   }
 
   const nowMs = now.getTime();
-  const top = filtered.slice(0, maxSignals);
-  const lines = top.map(({ raw, symbol, market, currency }) => {
+
+  // Compute ageDays + freshness-weighted confidence rank (`confidence_score - ageDays * 2`)
+  // and deduplicate by symbol so one ticker doesn't consume multiple slots.
+  const bestBySymbol = new Map<
+    string,
+    { raw: OpenSignalRow; symbol: string; market: string; currency: string; sigDateStr: string; ageDays: number | null; rankScore: number }
+  >();
+
+  for (const item of filtered) {
+    const sigDateStr = String(item.raw.signal_date || '').slice(0, 10);
+    let ageDays: number | null = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(sigDateStr)) {
+      const sigMs = new Date(`${sigDateStr}T00:00:00Z`).getTime();
+      if (Number.isFinite(sigMs)) {
+        ageDays = Math.max(0, Math.floor((nowMs - sigMs) / 86400000));
+      }
+    }
+    const confNum = item.raw.confidence_score != null && Number.isFinite(Number(item.raw.confidence_score))
+      ? Number(item.raw.confidence_score)
+      : 50;
+    const rankScore = confNum - (ageDays ?? 14) * 2;
+    const existing = bestBySymbol.get(item.symbol);
+    if (!existing || rankScore > existing.rankScore) {
+      bestBySymbol.set(item.symbol, { ...item, sigDateStr, ageDays, rankScore });
+    }
+  }
+
+  const ranked = Array.from(bestBySymbol.values()).sort((a, b) => {
+    if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
+    return b.sigDateStr.localeCompare(a.sigDateStr);
+  });
+
+  const top = ranked.slice(0, maxSignals);
+  const lines = top.map(({ raw, symbol, market, currency, sigDateStr, ageDays }) => {
     const m = screenerByAssetId.get(String(raw.asset_id));
     // Strict live-price check: NEVER substitute stale entry_price as live price
     const livePrice =
@@ -148,14 +180,7 @@ export function formatActiveSignalsContext(params: {
         ? Number(m.latest_price)
         : null;
 
-    const sigDateStr = String(raw.signal_date || '').slice(0, 10);
-    let ageDaysStr = 'N/A';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(sigDateStr)) {
-      const sigMs = new Date(`${sigDateStr}T00:00:00Z`).getTime();
-      if (Number.isFinite(sigMs)) {
-        ageDaysStr = `${Math.max(0, Math.floor((nowMs - sigMs) / 86400000))}d`;
-      }
-    }
+    const ageDaysStr = ageDays !== null ? `${ageDays}d` : 'N/A';
 
     const entry = raw.entry_price != null ? Number(raw.entry_price).toFixed(2) : 'N/A';
     const stop = raw.stop_loss != null ? Number(raw.stop_loss).toFixed(2) : 'N/A';
@@ -179,5 +204,5 @@ export function formatActiveSignalsContext(params: {
     return `- ${symbol} (${market}, ${raw.strategy || 'Signal'}, date=${sigDateStr}, age=${ageDaysStr}): live=${livePrice != null ? livePrice.toFixed(2) : 'N/A'} ${currency}, entry=${entry}, stop=${stop}, target1=${target}, conf=${conf}, RSI=${rsi}, Vol=${vol}, Score=${score} | ${budgetFit}`;
   });
 
-  return `[ACTIVE_TRADE_SIGNALS (${marketFilter}, top ${lines.length} of ${filtered.length})]\n${lines.join('\n')}`;
+  return `[ACTIVE_TRADE_SIGNALS (${marketFilter}, top ${lines.length} of ${ranked.length} unique tickers, ranked by confidence + freshness)]\n${lines.join('\n')}`;
 }

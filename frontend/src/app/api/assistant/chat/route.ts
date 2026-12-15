@@ -210,20 +210,20 @@ export async function POST(req: NextRequest) {
       }
 
       const todayIso = new Date().toISOString().slice(0, 10);
-      const cutoff30dIso = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      const cutoff14dIso = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
       let sigQuery = publicSupabase
         .from('trade_signals')
         .select('asset_id, strategy, signal_date, entry_price, stop_loss, target_1, confidence_score, assets!inner(symbol, market, currency)')
         .eq('status', 'open')
-        .gte('signal_date', cutoff30dIso)
+        .gte('signal_date', cutoff14dIso)
         .lte('signal_date', todayIso);
       if (signalIntent.marketFilter === 'US' || signalIntent.marketFilter === 'BIST') {
         sigQuery = sigQuery.eq('assets.market', signalIntent.marketFilter);
       }
       const { data: openSignals } = await sigQuery
-        .order('confidence_score', { ascending: false })
         .order('signal_date', { ascending: false })
-        .limit(20);
+        .order('confidence_score', { ascending: false })
+        .limit(40);
 
       if (Array.isArray(openSignals)) {
         const sigAssetIds = Array.from(new Set(openSignals.map((s: any) => s.asset_id).filter(Boolean)));
