@@ -1312,6 +1312,19 @@ export default function Home() {
   const [isCalcModalOpen, setIsCalcModalOpen] = useState<boolean>(false);
   const [coPilotAsset, setCoPilotAsset] = useState<CoPilotAssetContext | null>(null);
   const [isCoPilotDrawerOpen, setIsCoPilotDrawerOpen] = useState<boolean>(false);
+
+  // Lock background page scroll on mobile/desktop while CoPilot drawer is open so touch gestures scroll the chat, not the page behind it
+  useEffect(() => {
+    if (!isCoPilotDrawerOpen || typeof document === 'undefined') return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isCoPilotDrawerOpen]);
   const coPilotDrawerRef = useRef<HTMLElement | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -5898,7 +5911,7 @@ export default function Home() {
           />
           <aside
             ref={coPilotDrawerRef}
-            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] h-[88dvh] sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
+            className="relative z-10 w-full sm:w-[480px] lg:w-[540px] h-[88dvh] sm:h-full overflow-hidden rounded-t-3xl sm:rounded-none bg-white dark:bg-[#0F1624] border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-[#1E293B] shadow-2xl flex flex-col animate-in slide-in-from-bottom sm:slide-in-from-right duration-200"
           >
             <div className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600/80 mx-auto mt-2.5 shrink-0" />
             <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E293B] flex items-center justify-between bg-indigo-500/8 dark:bg-[#162238]/60 shrink-0">

@@ -1032,7 +1032,11 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
       </div>
 
       {/* Main Chat Thread */}
-      <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-1 sm:px-2 py-3 space-y-4">
+      <div
+        ref={chatScrollRef}
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-1 sm:px-2 py-3 space-y-4"
+      >
         {messages.map((msg, msgIdx) => {
           const isUser = msg.role === 'user';
           return (
