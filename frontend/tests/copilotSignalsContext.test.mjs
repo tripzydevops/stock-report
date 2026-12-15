@@ -221,4 +221,42 @@ describe('copilotSignalsContext', () => {
     assert.ok(block.includes('TEST (BIST,'));
     assert.ok(block.indexOf('TEST (US,') < block.indexOf('TEST (BIST,'));
   });
+
+  it('re-triggers active signals on follow-up volume/EMA questions and includes VolRatio + EMA200 trend', () => {
+    const prior = [
+      { role: 'user', content: 'What should I do with my $124 US capital?' },
+      { role: 'assistant', content: 'Here is the evaluation of your active trade signals: ABBV, RMD, MDLZ.' },
+    ];
+    const intent = shouldFetchActiveSignals('What about their volume?', prior);
+    assert.equal(intent.shouldFetch, true);
+    assert.equal(intent.marketFilter, 'US');
+
+    const signals = [
+      {
+        asset_id: 'a-abbv',
+        strategy: 'trend_pullback',
+        signal_date: '2026-12-14',
+        entry_price: 280,
+        stop_loss: 274.81,
+        target_1: 300,
+        confidence_score: 75,
+        assets: { symbol: 'ABBV', market: 'US', currency: 'USD' },
+      },
+    ];
+    const metrics = new Map([
+      ['a-abbv', { asset_id: 'a-abbv', latest_price: 282, rsi_14: 43.5, ema_200: 260, volume_ratio: 1.42, composite_score: 6.8 }],
+    ]);
+    const block = formatActiveSignalsContext({
+      signals,
+      screenerByAssetId: metrics,
+      estimatedCashByCcy: { USD: 124 },
+      marketFilter: 'US',
+      isProUnlocked: true,
+      now: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    assert.ok(block);
+    assert.ok(block.includes('trend=ABOVE_EMA200'));
+    assert.ok(block.includes('VolRatio=1.42x'));
+  });
 });

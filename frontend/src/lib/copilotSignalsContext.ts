@@ -33,11 +33,15 @@ export interface ScreenerMetricRow {
   asset_id: string;
   latest_price?: number | string | null;
   rsi_14?: number | string | null;
+  ema_200?: number | string | null;
   volume_ratio?: number | string | null;
   composite_score?: number | string | null;
 }
 
-export function shouldFetchActiveSignals(query: string): {
+export function shouldFetchActiveSignals(
+  query: string,
+  priorMessages?: Array<{ role?: string; content?: string }>
+): {
   shouldFetch: boolean;
   marketFilter: 'US' | 'BIST' | 'ALL';
 } {
@@ -47,12 +51,29 @@ export function shouldFetchActiveSignals(query: string): {
       q
     );
 
-  if (!asksOpportunities) {
+  // Follow-up question referencing previously shown signals (e.g. "what about their volume?", "are they above EMA200?")
+  const asksFollowUpMetric =
+    /\b(volume|vol|hacim|ema|ema200|rsi|stop|target|hedef|entry|giriş|giris|confidence|güven|guven|score|skor|those|them|these|bunlar|onlar|their)\b/i.test(
+      q
+    );
+
+  const priorText = (priorMessages || [])
+    .slice(-3)
+    .map((m) => String(m?.content || ''))
+    .join(' ');
+  const priorHadSignals =
+    priorText.length > 0 &&
+    /\b(active trade signals|budget fit|whole shares|connors|momentum breakout|trend pullback|volatility squeeze|us capital|sinyal)\b/i.test(
+      priorText
+    );
+
+  if (!asksOpportunities && !(asksFollowUpMetric && priorHadSignals)) {
     return { shouldFetch: false, marketFilter: 'ALL' };
   }
 
-  const mentionsUs = /\b(us|u\.s\.|usa|america|american|usd|dollar|dolar|nasdaq|nyse|abd|amerikan)\b/i.test(q);
-  const mentionsBist = /\b(bist|xu100|borsa istanbul|try|tl|türk|turk)\b/i.test(q);
+  const contextText = asksOpportunities ? q : `${q} ${priorText.toLowerCase()}`;
+  const mentionsUs = /\b(us|u\.s\.|usa|america|american|usd|dollar|dolar|nasdaq|nyse|abd|amerikan)\b/i.test(contextText);
+  const mentionsBist = /\b(bist|xu100|borsa istanbul|try|tl|türk|turk)\b/i.test(contextText);
 
   if (mentionsUs && !mentionsBist) return { shouldFetch: true, marketFilter: 'US' };
   if (mentionsBist && !mentionsUs) return { shouldFetch: true, marketFilter: 'BIST' };
@@ -188,6 +209,13 @@ export function formatActiveSignalsContext(params: {
     const target = raw.target_1 != null ? Number(raw.target_1).toFixed(2) : 'N/A';
     const conf = raw.confidence_score != null ? `${Math.round(Number(raw.confidence_score))}%` : 'N/A';
     const rsi = m?.rsi_14 != null ? Number(m.rsi_14).toFixed(1) : 'N/A';
+    const ema200 = m?.ema_200 != null && Number.isFinite(Number(m.ema_200)) ? Number(m.ema_200) : null;
+    const trendTag =
+      livePrice !== null && ema200 !== null
+        ? livePrice >= ema200
+          ? 'ABOVE_EMA200'
+          : 'BELOW_EMA200'
+        : 'EMA200_NA';
     const vol = m?.volume_ratio != null ? `${Number(m.volume_ratio).toFixed(2)}x` : 'N/A';
     const score = m?.composite_score != null ? `${Number(m.composite_score).toFixed(1)}/10` : 'N/A';
 
@@ -202,7 +230,7 @@ export function formatActiveSignalsContext(params: {
           : `Budget fit: livePrice=${livePrice.toFixed(2)} ${currency}, estCash=${estCash.toFixed(2)} ${currency}, wholeShares=0 (fractional only: ${fracShares} shares)`;
     }
 
-    return `- ${symbol} (${market}, ${raw.strategy || 'Signal'}, date=${sigDateStr}, age=${ageDaysStr}): live=${livePrice != null ? livePrice.toFixed(2) : 'N/A'} ${currency}, entry=${entry}, stop=${stop}, target1=${target}, conf=${conf}, RSI=${rsi}, Vol=${vol}, Score=${score} | ${budgetFit}`;
+    return `- ${symbol} (${market}, ${raw.strategy || 'Signal'}, date=${sigDateStr}, age=${ageDaysStr}): live=${livePrice != null ? livePrice.toFixed(2) : 'N/A'} ${currency}, entry=${entry}, stop=${stop}, target1=${target}, conf=${conf}, trend=${trendTag}, EMA200=${ema200 != null ? ema200.toFixed(2) : 'N/A'}, RSI=${rsi}, VolRatio=${vol}, Score=${score} | ${budgetFit}`;
   });
 
   return `[ACTIVE_TRADE_SIGNALS (${marketFilter}, top ${lines.length} of ${ranked.length} unique tickers, ranked by confidence + freshness)]\n${lines.join('\n')}`;
