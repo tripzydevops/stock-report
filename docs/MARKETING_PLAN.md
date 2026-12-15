@@ -64,3 +64,18 @@
 - **Week 2:** Enable automated morning posts in the free Telegram channel; post 1 MarketPulse visual chart/day on X.
 - **Week 3:** Publish *"BIST mi, ZBJ mi, ABD Hisseleri mi? 781 İşlemin Gerçek Sonuçları"* using verified live ledger numbers.
 - **Week 4:** Measure which 2 Shorts/tweets drove the highest free signups, double down on those formats, and pitch the first 10 finance creators.
+
+---
+
+## 6. Saved Video & Short Ideas (Ready to Film)
+
+### Short #1 — "Volume Explained in 45 Seconds (Using Live THYAO Chart)"
+- **Hook (0–5s):** *"See this `Vol: 4.42M` at the bottom of the chart? Most retail traders ignore it — and that's why they get trapped in fakeouts."*
+- **Visual:** Screen-record the mobile interactive candlestick chart (`THYAO` with Entry / Stop / Target lines + volume bars at the bottom).
+- **4-Rule Framework (5–35s):**
+  1. **Price UP + Tall Green Bar** → Big money buying (real fuel).
+  2. **Price DOWN + Short Red Bar** → Normal breather / light profit-taking (no panic).
+  3. **Price DOWN + Tall Red Bar** → Institutions dumping (respect your stop!).
+  4. **Price UP + Short Green Bar** → Weak bounce / fakeout.
+- **CTA (35–45s):** *"Want to check volume confirmation (`Vol Ratio ≥ 1.3x`) and exact Entry/Stop/Target lines on any BIST or US stock? Free link in bio — educational research, not financial advice."*
+
