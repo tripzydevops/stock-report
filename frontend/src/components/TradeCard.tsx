@@ -59,6 +59,7 @@ export interface TradeSignal {
   recoveryTracking?: RecoveryTracking;
   currentPrice?: number;
   changePercent?: number;
+  volumeRatio?: number | null;
   isReconfirmed?: boolean;
   lastConfirmedDate?: string;
   daysInZone?: number;

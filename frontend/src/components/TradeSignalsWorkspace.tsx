@@ -480,6 +480,26 @@ export default function TradeSignalsWorkspace({
                         <span className="num-tabular font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-[#162238] text-slate-700 dark:text-slate-300">
                           R:R {sigRR.toFixed(1)}x
                         </span>
+                        {sig.volumeRatio != null && sig.volumeRatio > 0 && (
+                          <span
+                            title={
+                              sig.volumeRatio >= 1.3
+                                ? (isTr ? 'Güçlü kurumsal hacim teyidi (≥1.3x)' : 'Strong institutional volume confirmation (≥1.3x)')
+                                : sig.volumeRatio < 0.7
+                                  ? (isTr ? 'Zayıf / azalan hacim (<0.7x) — dikkatli olun' : 'Low / fading volume (<0.7x) — low conviction')
+                                  : (isTr ? '20 günlük ortalamaya göre normal hacim' : 'Normal volume vs 20-day average')
+                            }
+                            className={`num-tabular font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
+                              sig.volumeRatio >= 1.3
+                                ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border-emerald-500/30'
+                                : sig.volumeRatio < 0.7
+                                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                                  : 'bg-slate-200/70 dark:bg-[#162238] text-slate-600 dark:text-slate-300 border-transparent'
+                            }`}
+                          >
+                            📊 Vol {sig.volumeRatio.toFixed(1)}x
+                          </span>
+                        )}
                         {sig.date && (() => {
                           const t = calculateExitDate(sig.date, sig.strategy, false);
                           return (
@@ -594,6 +614,28 @@ export default function TradeSignalsWorkspace({
                         📅 {isTr ? 'Sinyal:' : 'Placed:'}{' '}
                         <strong className="text-slate-700 dark:text-slate-200">{selectedSignal.date.slice(0, 10)}</strong>
                       </span>
+                      {selectedSignal.volumeRatio != null && selectedSignal.volumeRatio > 0 && (
+                        <>
+                          <span>·</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-bold ${
+                              selectedSignal.volumeRatio >= 1.3
+                                ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400'
+                                : selectedSignal.volumeRatio < 0.7
+                                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                  : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            📊 Vol {selectedSignal.volumeRatio.toFixed(2)}x (
+                            {selectedSignal.volumeRatio >= 1.3
+                              ? (isTr ? 'Güçlü' : 'Strong')
+                              : selectedSignal.volumeRatio < 0.7
+                                ? (isTr ? 'Zayıf' : 'Fading')
+                                : 'Normal'}
+                            )
+                          </span>
+                        </>
+                      )}
                       <span>·</span>
                       <span>
                         ⏳ {isTr ? 'Maks Çıkış:' : 'Max Exit:'}{' '}
