@@ -141,10 +141,10 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
     }
 
     roundsUsed += 1;
-    // Append model turn containing the requested functionCalls
+    // Preserve full model parts (including Gemini 3.x thoughtSignature) on functionCall turns
     contents.push({
       role: 'model',
-      parts: functionCalls.map((fc) => ({ functionCall: fc.functionCall })),
+      parts,
     });
 
     // Execute all requested tool calls in parallel with per-tool timeouts

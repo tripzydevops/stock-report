@@ -156,9 +156,14 @@ export async function POST(req: NextRequest) {
           },
         });
       } catch (v3Err) {
-        console.error('[assistant/chat] Copilot v3 error:', v3Err);
+        const errDetail = v3Err instanceof Error ? v3Err.message.slice(0, 220) : 'unknown error';
+        console.error('[assistant/chat] Copilot v3 error:', errDetail);
         return NextResponse.json(
-          { error: 'AI Copilot v3 temporarily unavailable. Please try again shortly.' },
+          {
+            error: v3IsAdmin
+              ? `AI Copilot v3 error: ${errDetail}`
+              : 'AI Copilot v3 temporarily unavailable. Please try again shortly.',
+          },
           { status: 502 }
         );
       }

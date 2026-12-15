@@ -41,11 +41,6 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
     name: 'get_portfolio_risk_summary',
     description:
       'Fetch the signed-in user open portfolio positions (with live prices, EMA200 trend, RSI, VolRatio, Screener score, 4 buckets), Portfolio Risk Desk metrics (total risk at stops, breached stops with signed P&L, unprotected swings, sector concentration), and estimated TRY/USD spendable cash.',
-    parameters: {
-      type: 'OBJECT',
-      properties: {},
-      required: [],
-    },
   },
   {
     name: 'get_active_trade_signals',
@@ -91,11 +86,6 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
     name: 'get_market_regime_benchmarks',
     description:
       'Fetch current US and BIST market regime (bullish/neutral/bearish) and latest benchmark index closes (SPY, XU100, ZBJ).',
-    parameters: {
-      type: 'OBJECT',
-      properties: {},
-      required: [],
-    },
   },
 ];
 
