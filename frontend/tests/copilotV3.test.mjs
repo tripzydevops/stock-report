@@ -10,6 +10,7 @@ function makeMockSupabase(tableResponses) {
       const chain = {
         select() { return chain; },
         eq() { return chain; },
+        not() { return chain; },
         gt() { return chain; },
         gte() { return chain; },
         lte() { return chain; },
@@ -547,5 +548,39 @@ describe('AI Copilot v3 — Tools & Runner (8 Scenarios)', () => {
     assert.equal(bimas.estimatedProjectedIncome, 12.75);
     assert.equal(est.isConfirmed, false);
     assert.equal(est.confirmationStatus, 'UNCONFIRMED_ESTIMATE');
+  });
+
+  it('14. screens full US universe via Tool #7 (screen_assets) for monthly dividends under $124 and filters bogus ADR yield > 25%', async () => {
+    const publicDb = makeMockSupabase({
+      v_asset_screener: {
+        data: [
+          { symbol: 'HMC', name: 'Honda Motor', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Auto', latest_price: 33.95, ema_200: 30, rsi_14: 50.4, volume_ratio: 1.0, pe_ratio: 9.0, dividend_yield_pct: 204.44, composite_score: 2.3 },
+          { symbol: 'AGNC', name: 'AGNC Investment Corp.', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Real Estate', latest_price: 8.05, ema_200: 9.68, rsi_14: 47.4, volume_ratio: 1.1, pe_ratio: 6.2, dividend_yield_pct: 18.51, composite_score: 3.3 },
+          { symbol: 'O', name: 'Realty Income', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Real Estate', latest_price: 55.0, ema_200: 54.0, rsi_14: 49.0, volume_ratio: 0.95, pe_ratio: 42.0, dividend_yield_pct: 5.75, composite_score: 6.1 },
+          { symbol: 'MAIN', name: 'Main Street Capital', asset_class: 'stock', market: 'US', currency: 'USD', sector: 'Financials', latest_price: 52.0, ema_200: 49.0, rsi_14: 55.0, volume_ratio: 1.2, pe_ratio: 10.5, dividend_yield_pct: 7.4, composite_score: 7.2 },
+        ],
+        error: null,
+      },
+    });
+
+    const res = await executeCopilotTool(
+      'screen_assets',
+      { market: 'US', monthly_dividends_only: true, max_price: 124, sort_by: 'dividend_yield_pct', limit: 10 },
+      {
+        userSupabase: makeMockSupabase({}),
+        publicSupabase: publicDb,
+        isProUnlocked: true,
+      }
+    );
+
+    assert.equal(res.ok, true);
+    assert.equal(res.data.matchCount, 3);
+    assert.equal(res.data.matches.some((m) => m.symbol === 'HMC'), false);
+    const agnc = res.data.matches.find((m) => m.symbol === 'AGNC');
+    assert.equal(agnc.payoutFrequency, 'MONTHLY');
+    assert.equal(agnc.budgetFitAtMaxPrice.wholeShares, 15); // floor(124 / 8.05) = 15
+    assert.equal(res.verifiedTickers.AGNC, 'AGNC');
+    assert.equal(res.verifiedTickers.O, 'O');
+    assert.equal(res.verifiedTickers.MAIN, 'MAIN');
   });
 });

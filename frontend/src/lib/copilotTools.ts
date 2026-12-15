@@ -25,7 +25,8 @@ export type CopilotToolName =
   | 'get_ticker_deep_dive'
   | 'get_market_regime_benchmarks'
   | 'get_superinvestor_picks'
-  | 'get_dividend_calendar';
+  | 'get_dividend_calendar'
+  | 'screen_assets';
 
 export interface CopilotToolContext {
   userSupabase: any;
@@ -145,7 +146,68 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
       required: [],
     },
   },
+  {
+    name: 'screen_assets',
+    description:
+      'Search and filter the full MarketPulse Screener (v_asset_screener) across all US stocks, BIST stocks, ETFs, and TEFAS funds by market, asset class, dividend yield, monthly US dividend payers (e.g. O, AGNC, MAIN, STAG, JEPI, JEPQ, ADC, EPR, GAIN, GLAD, ORC, PSEC), maximum share price (for budget fit), EMA200 trend, RSI, or minimum score. Automatically excludes bogus ADR yield outliers (> 25%) on dividend screens.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        market: {
+          type: 'STRING',
+          enum: ['US', 'BIST', 'ALL'],
+          description: 'Market filter: US, BIST, or ALL.',
+        },
+        asset_class: {
+          type: 'STRING',
+          enum: ['stock', 'etf', 'fund', 'ALL'],
+          description: 'Optional asset class filter (default ALL).',
+        },
+        min_dividend_yield_pct: {
+          type: 'NUMBER',
+          description: 'Optional minimum dividend yield percentage (0 to 25).',
+        },
+        monthly_dividends_only: {
+          type: 'BOOLEAN',
+          description: 'If true, filter to known monthly dividend-paying US stocks, REITs, BDCs, and income ETFs.',
+        },
+        max_price: {
+          type: 'NUMBER',
+          description: 'Optional maximum share price in the asset currency (e.g. 124 to fit a $124 budget for whole shares).',
+        },
+        min_score: {
+          type: 'NUMBER',
+          description: 'Optional minimum Screener composite score (0 to 10).',
+        },
+        max_rsi: {
+          type: 'NUMBER',
+          description: 'Optional maximum RSI(14) (e.g. 40 for oversold setups).',
+        },
+        trend: {
+          type: 'STRING',
+          enum: ['ABOVE_EMA200', 'BELOW_EMA200', 'ALL'],
+          description: 'Optional EMA200 trend filter (default ALL).',
+        },
+        sort_by: {
+          type: 'STRING',
+          enum: ['composite_score', 'dividend_yield_pct', 'rsi_14', 'volume_ratio'],
+          description: 'Sort metric (default composite_score; use dividend_yield_pct for income screens).',
+        },
+        limit: {
+          type: 'INTEGER',
+          description: 'Maximum assets to return (1 to 15, default 10).',
+        },
+      },
+      required: ['market'],
+    },
+  },
 ];
+
+const KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS = new Set([
+  'O', 'AGNC', 'MAIN', 'STAG', 'ADC', 'EPR', 'GAIN', 'GLAD', 'GOOD', 'LAND',
+  'LTC', 'ORC', 'PSEC', 'SLG', 'JEPI', 'JEPQ', 'SPYI', 'QQQI', 'DIVO', 'XYLD',
+  'QYLD', 'RYLD', 'BND', 'AGG', 'TLT', 'HYG', 'JNK', 'PFF', 'SGOV', 'BIL',
+]);
 
 const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
   get_portfolio_risk_summary: new Set([]),
@@ -154,6 +216,18 @@ const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
   get_market_regime_benchmarks: new Set([]),
   get_superinvestor_picks: new Set(['market', 'strategy', 'limit']),
   get_dividend_calendar: new Set(['market', 'days_ahead', 'holdings_only']),
+  screen_assets: new Set([
+    'market',
+    'asset_class',
+    'min_dividend_yield_pct',
+    'monthly_dividends_only',
+    'max_price',
+    'min_score',
+    'max_rsi',
+    'trend',
+    'sort_by',
+    'limit',
+  ]),
 };
 
 export function validateToolArgs(
@@ -239,6 +313,61 @@ export function validateToolArgs(
     }
     const holdingsOnly = Boolean(obj.holdings_only);
     return { ok: true, tool, args: { market, days_ahead: Math.round(rawDays), holdings_only: holdingsOnly } };
+  }
+
+  if (tool === 'screen_assets') {
+    const market = String(obj.market || 'ALL').trim().toUpperCase();
+    if (!['US', 'BIST', 'ALL'].includes(market)) {
+      return { ok: false, error: `Invalid market '${market}'. Expected US, BIST, or ALL.` };
+    }
+    const assetClass = obj.asset_class ? String(obj.asset_class).trim().toLowerCase() : 'all';
+    if (!['stock', 'etf', 'fund', 'all'].includes(assetClass)) {
+      return { ok: false, error: `Invalid asset_class '${obj.asset_class}'.` };
+    }
+    const minYield = obj.min_dividend_yield_pct != null ? Number(obj.min_dividend_yield_pct) : null;
+    if (minYield !== null && (!Number.isFinite(minYield) || minYield < 0 || minYield > 25)) {
+      return { ok: false, error: 'min_dividend_yield_pct must be between 0 and 25.' };
+    }
+    const maxPrice = obj.max_price != null ? Number(obj.max_price) : null;
+    if (maxPrice !== null && (!Number.isFinite(maxPrice) || maxPrice <= 0)) {
+      return { ok: false, error: 'max_price must be a positive number.' };
+    }
+    const minScore = obj.min_score != null ? Number(obj.min_score) : null;
+    if (minScore !== null && (!Number.isFinite(minScore) || minScore < 0 || minScore > 10)) {
+      return { ok: false, error: 'min_score must be between 0 and 10.' };
+    }
+    const maxRsi = obj.max_rsi != null ? Number(obj.max_rsi) : null;
+    if (maxRsi !== null && (!Number.isFinite(maxRsi) || maxRsi < 1 || maxRsi > 100)) {
+      return { ok: false, error: 'max_rsi must be between 1 and 100.' };
+    }
+    const trend = obj.trend ? String(obj.trend).trim().toUpperCase() : 'ALL';
+    if (!['ABOVE_EMA200', 'BELOW_EMA200', 'ALL'].includes(trend)) {
+      return { ok: false, error: `Invalid trend '${trend}'.` };
+    }
+    const sortBy = obj.sort_by ? String(obj.sort_by).trim() : 'composite_score';
+    if (!['composite_score', 'dividend_yield_pct', 'rsi_14', 'volume_ratio'].includes(sortBy)) {
+      return { ok: false, error: `Invalid sort_by '${sortBy}'.` };
+    }
+    const rawLimit = obj.limit != null ? Number(obj.limit) : 10;
+    if (!Number.isFinite(rawLimit) || rawLimit < 1 || rawLimit > 15) {
+      return { ok: false, error: 'limit must be between 1 and 15.' };
+    }
+    return {
+      ok: true,
+      tool,
+      args: {
+        market,
+        asset_class: assetClass === 'all' ? 'ALL' : assetClass,
+        min_dividend_yield_pct: minYield,
+        monthly_dividends_only: Boolean(obj.monthly_dividends_only),
+        max_price: maxPrice,
+        min_score: minScore,
+        max_rsi: maxRsi,
+        trend,
+        sort_by: sortBy,
+        limit: Math.round(rawLimit),
+      },
+    };
   }
 
   return { ok: true, tool, args: {} };
@@ -900,6 +1029,133 @@ async function runDividendCalendar(
   };
 }
 
+async function runScreenAssets(
+  args: {
+    market: string;
+    asset_class: string;
+    min_dividend_yield_pct: number | null;
+    monthly_dividends_only: boolean;
+    max_price: number | null;
+    min_score: number | null;
+    max_rsi: number | null;
+    trend: string;
+    sort_by: string;
+    limit: number;
+  },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  let query = ctx.publicSupabase
+    .from('v_asset_screener')
+    .select(
+      'symbol, name, asset_class, market, currency, sector, latest_price, ema_200, rsi_14, volume_ratio, pe_ratio, dividend_yield_pct, composite_score'
+    )
+    .not('latest_price', 'is', null)
+    .gt('latest_price', 0);
+
+  if (args.market !== 'ALL') {
+    query = query.eq('market', args.market);
+  }
+  if (args.asset_class !== 'ALL') {
+    query = query.eq('asset_class', args.asset_class);
+  }
+  if (args.monthly_dividends_only) {
+    query = query.in('symbol', Array.from(KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS));
+  }
+  if (args.min_dividend_yield_pct !== null) {
+    query = query.gte('dividend_yield_pct', args.min_dividend_yield_pct);
+  }
+  if (args.min_dividend_yield_pct !== null || args.sort_by === 'dividend_yield_pct' || args.monthly_dividends_only) {
+    // Guard against bogus foreign-currency ADR dividend yields (e.g. > 25%)
+    query = query.lte('dividend_yield_pct', 25);
+  }
+  if (args.max_price !== null) {
+    query = query.lte('latest_price', args.max_price);
+  }
+  if (args.min_score !== null) {
+    query = query.gte('composite_score', args.min_score);
+  }
+  if (args.max_rsi !== null) {
+    query = query.lte('rsi_14', args.max_rsi);
+  }
+
+  const ascending = args.sort_by === 'rsi_14';
+  const { data: rows, error } = await query
+    .order(args.sort_by, { ascending, nullsFirst: false })
+    .limit(60);
+
+  if (error) {
+    throw new Error(`Screener query failed: ${error.message}`);
+  }
+
+  const verifiedTickers: Record<string, string> = {};
+  const matches: any[] = [];
+
+  for (const r of rows || []) {
+    const cleanSym = String(r.symbol || '').replace(/\.IS$/i, '').toUpperCase();
+    if (!cleanSym) continue;
+    const price = r.latest_price != null ? Number(r.latest_price) : null;
+    if (price === null || price <= 0) continue;
+
+    const divYield = r.dividend_yield_pct != null ? Number(r.dividend_yield_pct) : null;
+    if (
+      (args.min_dividend_yield_pct !== null || args.sort_by === 'dividend_yield_pct' || args.monthly_dividends_only) &&
+      divYield !== null &&
+      divYield > 25
+    ) {
+      continue;
+    }
+
+    const ema200 = r.ema_200 != null ? Number(r.ema_200) : null;
+    const trendLabel = ema200 !== null ? (price >= ema200 ? 'ABOVE_EMA200' : 'BELOW_EMA200') : 'UNKNOWN';
+    if (args.trend !== 'ALL' && trendLabel !== args.trend) continue;
+
+    const isKnownMonthly = KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS.has(cleanSym);
+    if (args.monthly_dividends_only && !isKnownMonthly) continue;
+
+    const budgetFitAtMaxPrice =
+      args.max_price !== null
+        ? {
+            budget: args.max_price,
+            wholeShares: Math.floor(args.max_price / price),
+            fractionalShares: Number((args.max_price / price).toFixed(2)),
+          }
+        : null;
+
+    verifiedTickers[cleanSym] = cleanSym;
+    matches.push({
+      symbol: cleanSym,
+      name: r.name || cleanSym,
+      assetClass: r.asset_class || 'stock',
+      market: String(r.market || args.market).toUpperCase(),
+      currency: String(r.currency || (r.market === 'US' ? 'USD' : 'TRY')).toUpperCase(),
+      sector: r.sector || null,
+      livePrice: Number(price.toFixed(2)),
+      dividendYieldPct: divYield !== null ? Number(divYield.toFixed(2)) : null,
+      payoutFrequency: isKnownMonthly ? 'MONTHLY' : divYield !== null && divYield > 0 ? 'QUARTERLY_OR_ANNUAL' : 'NONE',
+      compositeScore: r.composite_score != null ? Number(Number(r.composite_score).toFixed(1)) : null,
+      rsi14: r.rsi_14 != null ? Number(Number(r.rsi_14).toFixed(1)) : null,
+      volRatio: r.volume_ratio != null ? Number(Number(r.volume_ratio).toFixed(2)) : null,
+      peRatio: r.pe_ratio != null ? Number(Number(r.pe_ratio).toFixed(1)) : null,
+      trend: trendLabel,
+      budgetFitAtMaxPrice,
+    });
+
+    if (matches.length >= args.limit) break;
+  }
+
+  return {
+    tool: 'screen_assets',
+    ok: true,
+    sourceLabel: `Market Screener (${args.market}${args.monthly_dividends_only ? ' · Monthly Dividends' : ''})`,
+    verifiedTickers,
+    data: {
+      filters: args,
+      matchCount: matches.length,
+      matches,
+    },
+  };
+}
+
 export async function executeCopilotTool(
   rawName: string,
   rawArgs: unknown,
@@ -946,6 +1202,13 @@ export async function executeCopilotTool(
     if (validated.tool === 'get_dividend_calendar') {
       return await withTimeout(
         runDividendCalendar(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    if (validated.tool === 'screen_assets') {
+      return await withTimeout(
+        runScreenAssets(validated.args as any, ctx),
         timeoutMs,
         validated.tool
       );

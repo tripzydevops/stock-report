@@ -804,6 +804,8 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
         return isEn ? '🏆 Superinvestor Strategies' : '🏆 Süperyatırımcı Stratejileri';
       case 'get_dividend_calendar':
         return isEn ? '💰 Dividend Calendar' : '💰 Temettü Takvimi';
+      case 'screen_assets':
+        return isEn ? '🔍 Market Screener' : '🔍 Piyasa Taraması';
       case 'tool_query_dividends':
         return isEn ? '📊 Supabase Dividend Database' : '📊 Supabase Temettü Veritabanı (44 Varlık)';
       case 'tool_analyze_morning_orb_session':
