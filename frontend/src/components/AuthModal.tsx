@@ -11,9 +11,10 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ isOpen, onClose }: AuthModalProps) {
-  const { signInWithEmail, signUpWithEmail, signInAsAdmin, enterDemoMode } = useAuth();
+  const { signInWithEmail, signUpWithEmail, resetPassword, enterDemoMode } = useAuth();
   const { language } = useLanguage();
   const [isSignUp, setIsSignUp] = useState(false);
+  const [isResetMode, setIsResetMode] = useState(false);
   const [signupsEnabled, setSignupsEnabled] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -60,7 +61,18 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     setLoading(true);
 
     try {
-      if (isSignUp) {
+      if (isResetMode) {
+        const { error } = await resetPassword(email.trim());
+        if (error) {
+          setErrorMsg(error.message);
+        } else {
+          setSuccessMsg(
+            language === 'tr'
+              ? 'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu (ve spam klasörünü) kontrol edin.'
+              : 'Password reset link sent! Check your email inbox (and spam folder).'
+          );
+        }
+      } else if (isSignUp) {
         const { error } = await signUpWithEmail(email, password);
         if (error) {
           setErrorMsg(error.message);
@@ -81,24 +93,6 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
       }
     } catch (err: unknown) {
       setErrorMsg((err instanceof Error ? err.message : String(err)) || 'An unexpected error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickAdmin = async () => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setLoading(true);
-    try {
-      const { error } = await signInAsAdmin();
-      if (error) {
-        setErrorMsg(error.message);
-      } else {
-        onClose();
-      }
-    } catch (err: unknown) {
-      setErrorMsg((err instanceof Error ? err.message : String(err)) || 'Quick admin sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -130,9 +124,11 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
             👤
           </div>
           <h3 className="text-xl font-black text-gray-900 dark:text-white">
-            {isSignUp
-              ? (language === 'tr' ? 'Hesap Oluştur' : 'Create an Account')
-              : (language === 'tr' ? 'Giriş Yap' : 'Sign In')}
+            {isResetMode
+              ? (language === 'tr' ? 'Şifremi Sıfırla' : 'Reset Password')
+              : isSignUp
+                ? (language === 'tr' ? 'Hesap Oluştur' : 'Create an Account')
+                : (language === 'tr' ? 'Giriş Yap' : 'Sign In')}
           </h3>
           <p className="text-xs text-gray-500 mt-1">
             {language === 'tr'
@@ -168,10 +164,26 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
             />
           </div>
 
+          {!isResetMode && (
           <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-              {language === 'tr' ? 'Şifre' : 'Password'}
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                {language === 'tr' ? 'Şifre' : 'Password'}
+              </label>
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsResetMode(true);
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {language === 'tr' ? 'Şifremi Unuttum' : 'Forgot password?'}
+                </button>
+              )}
+            </div>
             <input
               type="password"
               required
@@ -182,29 +194,37 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-750 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
             />
           </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
             className="w-full py-3 px-4 rounded-xl font-black text-sm text-white bg-blue-600 hover:bg-blue-700 active:scale-98 transition-all shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-50"
           >
-            {loading ? '...' : isSignUp ? (language === 'tr' ? 'Kayıt Ol' : 'Sign Up') : (language === 'tr' ? 'Giriş Yap' : 'Sign In')}
+            {loading
+              ? '...'
+              : isResetMode
+                ? (language === 'tr' ? 'Sıfırlama Bağlantısı Gönder' : 'Send Reset Link')
+                : isSignUp
+                  ? (language === 'tr' ? 'Kayıt Ol' : 'Sign Up')
+                  : (language === 'tr' ? 'Giriş Yap' : 'Sign In')}
           </button>
         </form>
 
         <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 flex flex-col items-center gap-2.5 text-xs">
-          {/* Quick Trial Admin Login */}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleQuickAdmin}
-            className="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-amber-900 dark:text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            <span>⚡</span>
-            <span>{language === 'tr' ? '1-Tık Yönetici Girişi (successofmentors@gmail.com)' : '1-Click Admin Login (successofmentors@gmail.com)'}</span>
-          </button>
-
-          {signupsEnabled ? (
+          {isResetMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsResetMode(false);
+                setErrorMsg(null);
+                setSuccessMsg(null);
+              }}
+              className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+            >
+              {language === 'tr' ? '← Giriş ekranına dön' : '← Back to Sign In'}
+            </button>
+          ) : signupsEnabled ? (
             <button
               type="button"
               onClick={() => {

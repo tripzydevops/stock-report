@@ -1252,7 +1252,7 @@ function sanitizePortfolioHoldings(holdings: any[]): PortfolioItem[] {
 
 export default function Home() {
   const { language, setLanguage, t } = useLanguage();
-  const { user, session, isLoading: isAuthLoading, isDemoMode, signOut, signInAsAdmin, enterDemoMode } = useAuth();
+  const { user, session, isLoading: isAuthLoading, isDemoMode, signOut, enterDemoMode } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('signals');
   const [geminiApiKey, setGeminiApiKey] = useState('');
@@ -5016,9 +5016,7 @@ export default function Home() {
           bistRegime={String(bistRegime?.status || 'bearish').toLowerCase()}
           usRegime={String(usRegime?.status || 'bearish').toLowerCase()}
           onOpenAuth={() => setIsAuthModalOpen(true)}
-          onOneTapAdminSignIn={async () => {
-            await signInAsAdmin();
-          }}
+          onOneTapAdminSignIn={() => enterDemoMode()}
           onEnterDemo={() => enterDemoMode()}
           onQuickSearch={(sym) => {
             enterDemoMode();
@@ -5692,7 +5690,6 @@ export default function Home() {
             onTriggerSync={() => handleTriggerSync(false)}
             onOpenAuthModal={() => setIsAuthModalOpen(true)}
             onResetToModelPortfolio={handleResetToModelPortfolio}
-            onQuickAdminLogin={signInAsAdmin}
           />
           </div>
         )}
