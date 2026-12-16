@@ -160,4 +160,29 @@ describe('superinvestorStrategies', () => {
     // Admin with FREE tier -> unlocked
     assert.equal(resolveSuperinvestorAccess({ plan: { tier: 'FREE', isAdmin: true } }).isProUnlocked, true);
   });
+
+  it('rejects bogus pegRatio <= 0 (e.g. Yahoo 0.0) so it never falsely passes PEG <= 1.0', () => {
+    const base = sampleNvda();
+    const asset = {
+      ...base,
+      symbol: 'ALNY',
+      fundamentalsData: {
+        ...base.fundamentalsData,
+        keyData: {
+          ...base.fundamentalsData.keyData,
+          pegRatio: 0.0,
+          forwardPE: null,
+          trailingPE: null,
+        },
+      },
+    };
+    const groups = evaluateSuperinvestorStrategies([asset], 'US');
+    const garp = groups.find((g) => g.id === 'garp_conviction');
+    const row = garp.rows.find((r) => r.symbol === 'ALNY');
+    assert.ok(row);
+    const pegEval = row.criteria.find((e) => e.key === 'pegRatio');
+    assert.equal(pegEval.passed, false);
+    assert.equal(pegEval.value, null);
+    assert.equal(row.passedCount, 6);
+  });
 });

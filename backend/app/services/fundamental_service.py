@@ -81,6 +81,15 @@ def normalize_dividend_yield(info: Dict[str, Any]) -> Optional[float]:
     return None
 
 
+def normalize_peg_ratio(info: Dict[str, Any]) -> Optional[float]:
+    """Return strictly positive PEG ratio, or None when Yahoo returns 0 / negative / missing."""
+    for key in ('trailingPegRatio', 'pegRatio'):
+        val = _safe_float(info.get(key))
+        if val is not None and val > 0:
+            return round(val, 2)
+    return None
+
+
 def _calc_cagr(start_val: Optional[float], end_val: Optional[float], years: float = 4.0) -> Optional[float]:
     if start_val and end_val and start_val > 0 and end_val > 0 and years > 0:
         try:
@@ -372,7 +381,7 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'revenueGrowthPct': normalize_fraction_to_pct(info.get('revenueGrowth')),
         'earningsGrowthPct': normalize_fraction_to_pct(info.get('earningsGrowth')),
         'freeCashflow': _safe_float(info.get('freeCashflow')),
-        'pegRatio': _safe_float(info.get('trailingPegRatio') or info.get('pegRatio')),
+        'pegRatio': normalize_peg_ratio(info),
         'expenseRatioPct': normalize_expense_ratio(info),
         'aum': _safe_float(info.get('totalAssets')),
     }
