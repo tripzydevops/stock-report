@@ -44,19 +44,7 @@ export interface DividendSyncResult {
 
 export async function syncServerlessDividends(customSymbols?: string[]): Promise<DividendSyncResult> {
   const startTime = Date.now();
-  if (!hasServiceRoleKey()) {
-    return {
-      success: false,
-      auditedCount: 0,
-      upcomingCount: 0,
-      upsertedCount: 0,
-      upcomingEvents: [],
-      errors: [
-        'Missing SUPABASE_SERVICE_ROLE_KEY/SUPABASE_SERVICE_KEY — refusing to run dividend sync with anon client.'
-      ],
-      durationMs: Date.now() - startTime,
-    };
-  }
+  // Fail closed immediately if SUPABASE_SERVICE_ROLE_KEY/SUPABASE_SERVICE_KEY is missing
   const supabase = requireAdminSupabase('syncServerlessDividends');
   const errors: string[] = [];
 

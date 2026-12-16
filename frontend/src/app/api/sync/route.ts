@@ -307,9 +307,8 @@ async function isAuthorizedSyncRequest(request: Request): Promise<boolean> {
     const { data: { user }, error } = await authClient.auth.getUser();
     if (!error && user) {
       const email = user.email?.toLowerCase();
-      const appRole = user.app_metadata?.role;
-      const userRole = user.user_metadata?.role;
-      const role = appRole || userRole;
+      // Only trust server-managed app_metadata.role (never user-editable user_metadata)
+      const role = user.app_metadata?.role;
 
       const isAllowlistedAdmin = (
         user.id === TEST_ADMIN_USER_ID || 

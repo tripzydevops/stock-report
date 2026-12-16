@@ -20,7 +20,10 @@ type AuthResult =
  * Authenticates the caller strictly via CRON_SECRET or a verified Admin JWT.
  * Never trusts client-spoofable Origin/Host/sec-fetch-site or x-github-workflow headers.
  */
-async function authorizeDividendSyncRequest(request: NextRequest): Promise<AuthResult> {
+async function authorizeDividendSyncRequest(
+  request: NextRequest,
+  method: 'GET' | 'POST'
+): Promise<AuthResult> {
   if (verifyCronAuthorization(request)) {
     const ua = (request.headers.get('user-agent') || '').toLowerCase();
     return {
@@ -29,13 +32,20 @@ async function authorizeDividendSyncRequest(request: NextRequest): Promise<AuthR
     };
   }
 
+  // Prevent GET-based CSRF on cookie-authenticated admin sessions:
+  // Vercel Cron uses GET + CRON_SECRET; manual admin triggers must use POST.
+  if (method !== 'POST') {
+    return { authorized: false, triggerSource: 'unauthorized' };
+  }
+
   try {
     const authClient = getAuthenticatedSupabase(request);
     const { data: { user }, error } = await authClient.auth.getUser();
     if (!error && user) {
       const email = user.email?.toLowerCase();
-      const role = user.app_metadata?.role || user.user_metadata?.role;
-      if (role === 'admin' || email === 'successofmentors@gmail.com') {
+      // Only trust server-managed app_metadata.role (never user-editable user_metadata)
+      const appRole = user.app_metadata?.role;
+      if (appRole === 'admin' || email === 'successofmentors@gmail.com') {
         return { authorized: true, triggerSource: 'admin_manual' };
       }
     }
@@ -52,10 +62,15 @@ async function handleDividendSync(
   method: 'GET' | 'POST'
 ) {
   try {
-    const auth = await authorizeDividendSyncRequest(request);
+    const auth = await authorizeDividendSyncRequest(request, method);
     if (!auth.authorized) {
       return NextResponse.json(
-        { error: 'Unauthorized: valid cron secret or authenticated admin session required' },
+        {
+          error:
+            method === 'GET'
+              ? 'Unauthorized: GET requires a valid cron secret (use POST for admin sessions)'
+              : 'Unauthorized: valid cron secret or authenticated admin session required',
+        },
         { status: 401 }
       );
     }

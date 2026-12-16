@@ -120,8 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user && (
       user.id === ADMIN_USER_ID ||
       user.email === ADMIN_EMAIL ||
-      user.app_metadata?.role === 'admin' ||
-      user.user_metadata?.role === 'admin'
+      user.app_metadata?.role === 'admin'
     )
   );
 
