@@ -16,6 +16,7 @@ latest bar so v_asset_screener indicators stay current intraday.
 import argparse
 import math
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -139,7 +140,15 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="Run even outside regular US market hours")
     parser.add_argument("--period", default="1y", help="yfinance lookback period (default: 1y for EMA200/52w)")
     parser.add_argument("--batch-size", type=int, default=50, help="Symbols per yfinance batch (default: 50)")
+    parser.add_argument(
+        "--min-coverage",
+        type=float,
+        default=0.99,
+        help="Minimum symbol fetch coverage ratio before failing the job (default: 0.99)",
+    )
     args = parser.parse_args()
+
+    started_at = time.monotonic()
 
     in_window, window_label = is_us_market_window()
     if not in_window and not args.force:
@@ -197,7 +206,7 @@ def main() -> int:
             date_str = idx.strftime("%Y-%m-%d") if hasattr(idx, "strftime") else str(idx)[:10]
             adj_close_val = _finite_pos(row.get("adj_close")) or close_val
             raw_vol = row.get("volume")
-            vol_val = int(raw_vol) if raw_vol is not None and raw_vol == raw_vol and raw_vol >= 0 else 0
+            vol_val = int(raw_vol) if raw_vol is not None and raw_vol == raw_vol and raw_vol >= 0 else None
             price_rows.append({
                 "asset_id": asset_id,
                 "date": date_str,
@@ -236,12 +245,24 @@ def main() -> int:
             errors += 1
             print(f"❌ daily_indicators upsert error on chunk {i}: {e}")
 
+    elapsed_sec = round(time.monotonic() - started_at, 1)
+    coverage = len(frames) / len(symbols) if symbols else 0.0
     print(
-        f"✅ US intraday sync finished: {len(frames)}/{len(symbols)} symbols updated "
-        f"({len(price_rows)} price rows, {len(indicator_rows)} indicator rows, {errors} chunk errors)."
+        f"✅ US intraday sync finished in {elapsed_sec}s: {len(frames)}/{len(symbols)} symbols "
+        f"({coverage * 100:.2f}% coverage, {len(price_rows)} price rows, {len(indicator_rows)} indicator rows, {errors} chunk errors)."
     )
     if missing_symbols:
         print(f"⚠️ Failed/missing US symbols ({len(missing_symbols)}): {', '.join(missing_symbols[:30])}")
+
+    if elapsed_sec > 300:
+        print(f"⚠️ Runtime guard warning: sync took {elapsed_sec}s (> 300s threshold). Consider switching to --period 5d + DB history.")
+
+    if coverage < args.min_coverage:
+        print(
+            f"❌ Coverage guard failed: {coverage * 100:.2f}% < {args.min_coverage * 100:.2f}% minimum "
+            f"({len(missing_symbols)} missing symbols)."
+        )
+        return 1
 
     return 1 if errors > 0 else 0
 
