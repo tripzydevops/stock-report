@@ -33,7 +33,7 @@ jobs:
       - name: Install Lightweight Sync Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements-sync.txt yfinance
+          pip install -r backend/requirements-sync.txt
 
       - name: Execute US Intraday 30m Price Sync
         env:
