@@ -62,18 +62,35 @@ def normalize_dividend_yield(info: Dict[str, Any]) -> Optional[float]:
     Prefers positive trailingAnnualDividendYield (decimal fraction in yfinance),
     falling back to positive dividendYield or ETF `yield` (Yahoo often returns 0.0 for
     trailingAnnualDividendYield on covered-call/income ETFs like JEPI, JEPQ, SCHD).
+    Guards against Yahoo ADR currency mismatches (e.g. JPY/DKK dividend divided by USD
+    price producing bogus >25% yields on HMC, TM, VALE, NVO, JD).
     """
+    quote_cur = str(info.get('currency') or '').strip().upper()
+    fin_cur = str(info.get('financialCurrency') or '').strip().upper()
+    is_fx_adr = bool(quote_cur == 'USD' and fin_cur and fin_cur != 'USD')
+
+    def _clean(pct: float) -> Optional[float]:
+        if is_fx_adr and pct > 25.0:
+            return None
+        return round(pct, 2)
+
     trailing = _safe_float(info.get('trailingAnnualDividendYield'))
     if trailing is not None and trailing > 0:
-        return round(trailing * 100.0, 2)
+        cleaned = _clean(trailing * 100.0)
+        if cleaned is not None:
+            return cleaned
 
     raw_yield = _safe_float(info.get('dividendYield'))
     if raw_yield is not None and raw_yield > 0:
-        return round(raw_yield, 2)
+        cleaned = _clean(raw_yield)
+        if cleaned is not None:
+            return cleaned
 
     etf_yield = _safe_float(info.get('yield'))
     if etf_yield is not None and etf_yield > 0:
-        return round(etf_yield * 100.0, 2) if etf_yield < 0.25 else round(etf_yield, 2)
+        cleaned = _clean(etf_yield * 100.0 if etf_yield < 0.25 else etf_yield)
+        if cleaned is not None:
+            return cleaned
 
     if trailing == 0 or raw_yield == 0 or etf_yield == 0:
         return 0.0
