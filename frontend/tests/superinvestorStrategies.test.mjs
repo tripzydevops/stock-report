@@ -231,4 +231,72 @@ describe('superinvestorStrategies', () => {
     assert.equal(byId.ken_fisher_ps.rows[0].passedCount, 3); // 3/3 Ken Fisher via marketCap/sales = 0.80 <= 1.0
     assert.equal(byId.klarman_deep_value.rows[0].passedCount, 3); // 3/3 Klarman
   });
+
+  it('applies empirically calibrated BIST/IAS 29 thresholds (Lynch P/E 4-18, P/B <= 0.70, Financial vs Non-Financial ROE) & BIST dividend fallback', () => {
+    // 1. BIST Non-Financial (IAS 29 real ROE 13.5%, cheap P/E 7.0, Yahoo divYield 0.0 -> DB fallback 4.2%)
+    const bistNonFin = {
+      assetId: 'id-froto',
+      symbol: 'FROTO.IS',
+      name: 'Ford Otosan',
+      market: 'BIST',
+      currency: 'TRY',
+      sector: 'Consumer Cyclical',
+      compositeScore: 7.5,
+      latestPrice: 100,
+      dividendYieldFallbackPct: 4.2,
+      fundamentalsData: {
+        keyData: {
+          roePct: 13.5,
+          debtToEquityRatio: 0.4,
+          revenueGrowthPct: 12,
+          earningsGrowthPct: 15,
+          trailingPE: 7.0,
+          priceToBook: 0.65,
+          pegRatio: 0.8,
+          freeCashflow: 500000000,
+          dividendYield: 0.0,
+          operatingMarginPct: 14.0,
+        },
+        annualFinancials: [
+          { period: '2022', sales: 100, netIncome: 10 },
+          { period: '2023', sales: 120, netIncome: 12 },
+          { period: '2024', sales: 140, netIncome: 14 },
+          { period: '2025', sales: 160, netIncome: 16, salesGrowth: 14.3, netIncomeGrowth: 14.3 },
+        ],
+      },
+    };
+
+    // 2. BIST Financial (IAS 29-exempt nominal ROE 20% -> fails BIST Financial >= 25% ROE bar!)
+    const bistFin = {
+      ...bistNonFin,
+      assetId: 'id-bank',
+      symbol: 'BANK.IS',
+      name: 'Sample Bank',
+      sector: 'Financial Services',
+      fundamentalsData: {
+        ...bistNonFin.fundamentalsData,
+        keyData: { ...bistNonFin.fundamentalsData.keyData, roePct: 20.0, priceToBook: 0.85 },
+      },
+    };
+
+    const groups = evaluateSuperinvestorStrategies([bistNonFin, bistFin], 'BIST');
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
+
+    assert.equal(byId.lynch_garp.calibrationMode, 'BIST_IAS29');
+    // FROTO passes Lynch BIST P/E 4-18 (would have failed US 10-30!)
+    const frotoLynch = byId.lynch_garp.rows.find((r) => r.symbol === 'FROTO');
+    assert.equal(frotoLynch.passedCount, 4);
+    // FROTO passes Quality Dividend 5/5 via DB dividend fallback (4.2%) AND IAS 29 ROE >= 12%
+    const frotoDiv = byId.quality_dividend.rows.find((r) => r.symbol === 'FROTO');
+    assert.equal(frotoDiv.passedCount, 5);
+    // BANK (20% nominal ROE) fails Quality Dividend ROE criterion (requires >= 25% for BIST Financials)
+    const bankDiv = byId.quality_dividend.rows.find((r) => r.symbol === 'BANK');
+    const bankRoeEval = bankDiv.criteria.find((c) => c.key === 'roePct');
+    assert.equal(bankRoeEval.passed, false);
+    // BANK P/B 0.85 fails BIST Klarman P/B <= 0.70 while FROTO P/B 0.65 passes 3/3
+    const frotoKlarman = byId.klarman_deep_value.rows.find((r) => r.symbol === 'FROTO');
+    const bankKlarman = byId.klarman_deep_value.rows.find((r) => r.symbol === 'BANK');
+    assert.equal(frotoKlarman.passedCount, 3);
+    assert.equal(bankKlarman.passedCount, 2);
+  });
 });

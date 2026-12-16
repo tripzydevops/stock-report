@@ -53,11 +53,22 @@ export async function GET(request: NextRequest) {
       return qb;
     };
 
-    const [fPage1, fPage2, sPage1, sPage2] = await Promise.all([
+    const cutoff365dIso = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const [fPage1, fPage2, sPage1, sPage2, bistDivRes] = await Promise.all([
       buildFundQuery().range(0, 999),
       buildFundQuery().range(1000, 1999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(0, 999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(1000, 1999),
+      marketFilter === 'US'
+        ? Promise.resolve({ data: [], error: null })
+        : db
+            .from('asset_dividends')
+            .select('asset_id, amount, net_amount, currency, ex_date')
+            .eq('currency', 'TRY')
+            .gte('ex_date', cutoff365dIso)
+            .lte('ex_date', todayIso)
+            .limit(2000),
     ]);
 
     if (fPage1.error) {
@@ -74,11 +85,27 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // Trailing 12M BIST dividend sum per asset_id (fixes Yahoo 0.00% yield on BIMAS/FROTO/TCELL/KCHOL)
+    const bistTtmDivSum = new Map<string, number>();
+    for (const d of (bistDivRes as any)?.data || []) {
+      if (!d?.asset_id) continue;
+      const amt = d.net_amount != null && Number(d.net_amount) > 0 ? Number(d.net_amount) : Number(d.amount) || 0;
+      if (amt <= 0) continue;
+      const aid = String(d.asset_id);
+      bistTtmDivSum.set(aid, (bistTtmDivSum.get(aid) || 0) + amt);
+    }
+
     const rawAssets: RawFundamentalAsset[] = [];
     for (const row of [...(fPage1.data || []), ...(fPage2.data || [])]) {
       const a = Array.isArray((row as any).assets) ? (row as any).assets[0] : (row as any).assets;
       if (!a || !a.id || !row.data) continue;
       const sc = screenerMap.get(String(a.id));
+      const latestPrice = sc?.latestPrice ?? null;
+      const ttmDiv = bistTtmDivSum.get(String(a.id)) || 0;
+      const fallbackYield =
+        String(a.market || '').toUpperCase() === 'BIST' && ttmDiv > 0 && latestPrice && latestPrice > 0
+          ? Number(((ttmDiv / latestPrice) * 100).toFixed(2))
+          : null;
       rawAssets.push({
         assetId: String(a.id),
         symbol: String(a.symbol || ''),
@@ -87,7 +114,8 @@ export async function GET(request: NextRequest) {
         currency: String(a.currency || (a.market === 'BIST' ? 'TRY' : 'USD')),
         sector: a.sector ? String(a.sector) : null,
         compositeScore: sc?.compositeScore ?? null,
-        latestPrice: sc?.latestPrice ?? null,
+        latestPrice,
+        dividendYieldFallbackPct: fallbackYield && fallbackYield <= 25 ? fallbackYield : null,
         fundamentalsData: row.data as Record<string, any>,
       });
     }

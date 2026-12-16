@@ -21,6 +21,7 @@ import type {
 interface GatedStrategyGroup {
   id: StrategyId;
   category?: 'core' | 'legendary';
+  calibrationMode?: 'US_STANDARD' | 'BIST_IAS29' | 'MARKET_AWARE';
   name: string;
   nameTr: string;
   tagline: string;
@@ -168,6 +169,14 @@ export default function SuperinvestorStrategiesView({
       </div>
 
       {/* Loading / Error */}
+      {market !== 'US' && (
+        <div className="bg-indigo-950/35 border border-indigo-500/25 rounded-xl px-3.5 py-2.5 text-[11px] text-indigo-200 flex flex-wrap items-center gap-2">
+          <span className="font-bold text-indigo-300">🇹🇷 BIST / IAS 29 Calibrated:</span>
+          <span>
+            BIST multiples are calibrated to empirical BIST distributions (P/B ≤ 0.70, P/S ≤ 0.70, Lynch P/E 4–18), and ROE accounts for IAS 29 inflation accounting (Non-Financials real ROE ≥ 12–15% vs. IAS 29-exempt Financials nominal ROE ≥ 25–28%).
+          </span>
+        </div>
+      )}
       {loading && !data && (
         <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">
           Evaluating fundamental checklists across {market === 'ALL' ? 'US & BIST' : market}...

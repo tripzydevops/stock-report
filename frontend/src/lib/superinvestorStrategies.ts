@@ -37,9 +37,13 @@ export interface StrategyCriterionSpec {
   label: string;
   labelTr: string;
   ruleLabel: string;
+  bistRuleLabel?: string;
   op: 'gte' | 'lte' | 'gt' | 'between';
   threshold: number;
   maxThreshold?: number;
+  bistThreshold?: number;
+  bistMaxThreshold?: number;
+  bistFinancialThreshold?: number;
   format: 'pct' | 'ratio' | 'currency_compact';
 }
 
@@ -63,6 +67,7 @@ export interface RawFundamentalAsset {
   sector: string | null;
   compositeScore: number | null;
   latestPrice: number | null;
+  dividendYieldFallbackPct?: number | null;
   fundamentalsData: Record<string, any> | null;
 }
 
@@ -110,6 +115,7 @@ export interface EvaluatedStrategyRow {
 export interface EvaluatedStrategyGroup {
   id: StrategyId;
   category: StrategyCategory;
+  calibrationMode: 'US_STANDARD' | 'BIST_IAS29' | 'MARKET_AWARE';
   name: string;
   nameTr: string;
   tagline: string;
@@ -133,7 +139,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 5%', op: 'gte', threshold: 5, format: 'pct' },
       { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 8%', op: 'gte', threshold: 8, format: 'pct' },
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 30%', op: 'gte', threshold: 30, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
       { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
@@ -151,7 +157,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 5%', op: 'gte', threshold: 5, format: 'pct' },
       { key: 'earnGrowth3y', label: 'Earnings (3Y)', labelTr: 'Kâr Büyümesi (3Y)', ruleLabel: '≥ 25%', op: 'gte', threshold: 25, format: 'pct' },
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 30%', op: 'gte', threshold: 30, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
       { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 2.0', op: 'lte', threshold: 2.0, format: 'ratio' },
@@ -182,7 +188,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     minPassedToInclude: 4,
     criteria: [
       { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
       { key: 'operatingMarginPct', label: 'Op Margin', labelTr: 'Faaliyet Marjı', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
@@ -199,11 +205,11 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     minPassedToInclude: 6,
     criteria: [
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', bistRuleLabel: '≥ 15% (Fin ≥ 28%)', op: 'gte', threshold: 20, bistThreshold: 15, bistFinancialThreshold: 28, format: 'pct' },
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
-      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 25', op: 'lte', threshold: 25, format: 'ratio' },
-      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 5.0', op: 'lte', threshold: 5.0, format: 'ratio' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 25', bistRuleLabel: '≤ 14', op: 'lte', threshold: 25, bistThreshold: 14, format: 'ratio' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 5.0', bistRuleLabel: '≤ 2.5', op: 'lte', threshold: 5.0, bistThreshold: 2.5, format: 'ratio' },
       { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '> 0%', op: 'gt', threshold: 0, format: 'pct' },
     ],
   },
@@ -217,8 +223,8 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     minPassedToInclude: 3,
     criteria: [
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
-      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 10', op: 'lte', threshold: 10, format: 'ratio' },
-      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 10', bistRuleLabel: '≤ 8', op: 'lte', threshold: 10, bistThreshold: 8, format: 'ratio' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', bistRuleLabel: '≤ 0.70', op: 'lte', threshold: 1.0, bistThreshold: 0.7, format: 'ratio' },
       { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
     ],
   },
@@ -234,7 +240,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
       { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
-      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '10–30', op: 'between', threshold: 10, maxThreshold: 30, format: 'ratio' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '10–30', bistRuleLabel: '4–18', op: 'between', threshold: 10, maxThreshold: 30, bistThreshold: 4, bistMaxThreshold: 18, format: 'ratio' },
     ],
   },
   {
@@ -249,7 +255,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
       { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 40%', op: 'gte', threshold: 40, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', bistRuleLabel: '≥ 15% (Fin ≥ 28%)', op: 'gte', threshold: 20, bistThreshold: 15, bistFinancialThreshold: 28, format: 'pct' },
     ],
   },
   {
@@ -261,8 +267,8 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     taglineTr: 'Düşük F/K (≤ 12), yüksek ROE ve ≥ %3 temettü verimiyle gözden düşmüş kârlı şirketler.',
     minPassedToInclude: 2,
     criteria: [
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
-      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 12', op: 'lte', threshold: 12, format: 'ratio' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 12', bistRuleLabel: '≤ 8', op: 'lte', threshold: 12, bistThreshold: 8, format: 'ratio' },
       { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 3.0%', op: 'gte', threshold: 3.0, format: 'pct' },
     ],
   },
@@ -277,7 +283,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     criteria: [
       { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '> 5%', op: 'gt', threshold: 5, format: 'pct' },
       { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 25%', op: 'gte', threshold: 25, format: 'pct' },
-      { key: 'psRatio', label: 'P/S Ratio', labelTr: 'F/S Oranı', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'psRatio', label: 'P/S Ratio', labelTr: 'F/S Oranı', ruleLabel: '≤ 1.0', bistRuleLabel: '≤ 0.70', op: 'lte', threshold: 1.0, bistThreshold: 0.7, format: 'ratio' },
     ],
   },
   {
@@ -291,7 +297,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     criteria: [
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
-      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', bistRuleLabel: '≤ 0.70', op: 'lte', threshold: 1.0, bistThreshold: 0.7, format: 'ratio' },
     ],
   },
 ];
@@ -428,19 +434,44 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
   };
 }
 
-function checkCriterion(value: number | null, spec: StrategyCriterionSpec): boolean {
+function isFinancialSector(sector: string): boolean {
+  const s = sector.toLowerCase();
+  return s.includes('financ') || s.includes('bank') || s.includes('insur');
+}
+
+function checkCriterion(
+  value: number | null,
+  spec: StrategyCriterionSpec,
+  market: string = 'US',
+  sector: string = ''
+): boolean {
   if (value === null || !Number.isFinite(value)) return false;
   if ((spec.key === 'pegRatio' || spec.key === 'peRatio' || spec.key === 'pbRatio' || spec.key === 'psRatio') && value <= 0) {
     return false;
   }
   if (spec.key === 'debtToEquity' && value < 0) return false;
-  if (spec.op === 'between') {
-    const hi = spec.maxThreshold ?? Infinity;
-    return value >= spec.threshold && value <= hi;
+
+  const isBist = market.toUpperCase() === 'BIST';
+  let threshold = spec.threshold;
+  let maxThreshold = spec.maxThreshold;
+  if (isBist) {
+    if (spec.bistFinancialThreshold !== undefined && isFinancialSector(sector)) {
+      threshold = spec.bistFinancialThreshold;
+    } else if (spec.bistThreshold !== undefined) {
+      threshold = spec.bistThreshold;
+    }
+    if (spec.bistMaxThreshold !== undefined) {
+      maxThreshold = spec.bistMaxThreshold;
+    }
   }
-  if (spec.op === 'gte') return value >= spec.threshold;
-  if (spec.op === 'lte') return value <= spec.threshold;
-  return value > spec.threshold;
+
+  if (spec.op === 'between') {
+    const hi = maxThreshold ?? Infinity;
+    return value >= threshold && value <= hi;
+  }
+  if (spec.op === 'gte') return value >= threshold;
+  if (spec.op === 'lte') return value <= threshold;
+  return value > threshold;
 }
 
 const GENERIC_SECTORS = new Set(['bist pay piyasası', 'bist pay piyasasi', 'bist 100']);
@@ -514,22 +545,34 @@ export function evaluateSuperinvestorStrategies(
     return a.market === 'US' || a.market === 'BIST';
   });
 
-  const extractedCache = filteredAssets.map((asset) => ({
-    asset,
-    metrics: extractFundamentalMetrics(asset.fundamentalsData),
-  }));
+  const extractedCache = filteredAssets.map((asset) => {
+    const metrics = extractFundamentalMetrics(asset.fundamentalsData);
+    // Use authoritative asset_dividends TTM yield fallback when Yahoo reports 0/null (e.g. BIMAS/FROTO/TCELL)
+    if (
+      (metrics.dividendYield === null || metrics.dividendYield <= 0) &&
+      asset.dividendYieldFallbackPct != null &&
+      asset.dividendYieldFallbackPct > 0
+    ) {
+      metrics.dividendYield = round(asset.dividendYieldFallbackPct, 2);
+    }
+    const sector = cleanSector(asset.sector, asset.fundamentalsData);
+    return { asset, metrics, sector };
+  });
+
+  const calibrationMode: EvaluatedStrategyGroup['calibrationMode'] =
+    marketFilter === 'BIST' ? 'BIST_IAS29' : marketFilter === 'US' ? 'US_STANDARD' : 'MARKET_AWARE';
 
   return SUPERINVESTOR_STRATEGIES.map((strategy) => {
     const rows: EvaluatedStrategyRow[] = [];
 
-    for (const { asset, metrics } of extractedCache) {
+    for (const { asset, metrics, sector } of extractedCache) {
       const evaluated: EvaluatedCriterion[] = strategy.criteria.map((spec) => {
         const val = metrics[spec.key];
         const missing = val === null || !Number.isFinite(val);
         return {
           key: spec.key,
           value: val,
-          passed: !missing && checkCriterion(val, spec),
+          passed: !missing && checkCriterion(val, spec, asset.market, sector),
           missing,
         };
       });
@@ -542,7 +585,7 @@ export function evaluateSuperinvestorStrategies(
           name: asset.name,
           market: asset.market,
           currency: asset.currency || (asset.market === 'BIST' ? 'TRY' : 'USD'),
-          sector: cleanSector(asset.sector, asset.fundamentalsData),
+          sector,
           latestPrice: asset.latestPrice,
           compositeScore: asset.compositeScore,
           passedCount,
@@ -564,17 +607,27 @@ export function evaluateSuperinvestorStrategies(
     });
 
     const perfectCount = rows.filter((r) => r.passedCount === strategy.criteria.length).length;
+    const displayCriteria: StrategyCriterionSpec[] = strategy.criteria.map((spec) => ({
+      ...spec,
+      ruleLabel:
+        marketFilter === 'BIST' && spec.bistRuleLabel
+          ? spec.bistRuleLabel
+          : marketFilter === 'ALL' && spec.bistRuleLabel
+          ? `${spec.ruleLabel} (BIST: ${spec.bistRuleLabel})`
+          : spec.ruleLabel,
+    }));
 
     return {
       id: strategy.id,
       category: strategy.category,
+      calibrationMode,
       name: strategy.name,
       nameTr: strategy.nameTr,
       tagline: strategy.tagline,
       taglineTr: strategy.taglineTr,
       totalCount: rows.length,
       perfectCount,
-      criteria: strategy.criteria,
+      criteria: displayCriteria,
       rows,
     };
   });

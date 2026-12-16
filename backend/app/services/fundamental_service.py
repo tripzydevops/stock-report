@@ -90,6 +90,23 @@ def normalize_peg_ratio(info: Dict[str, Any]) -> Optional[float]:
     return None
 
 
+def normalize_fx_sensitive_ratio(raw_val: Any, info: Dict[str, Any]) -> Optional[float]:
+    """
+    Guard ratios that divide share price (in trading currency) by book/sales per share
+    (in financialCurrency). Yahoo Finance often divides TRY price by USD/EUR book value
+    without FX conversion (e.g. THYAO P/B 18.6x, ENKAI P/B 51.9x). Return None when
+    currencies mismatch so we never persist a 35x-corrupted multiple.
+    """
+    val = _safe_float(raw_val)
+    if val is None or val <= 0:
+        return None
+    quote_cur = str(info.get('currency') or '').strip().upper()
+    fin_cur = str(info.get('financialCurrency') or '').strip().upper()
+    if quote_cur and fin_cur and quote_cur != fin_cur:
+        return None
+    return round(val, 4)
+
+
 def _calc_cagr(start_val: Optional[float], end_val: Optional[float], years: float = 4.0) -> Optional[float]:
     if start_val and end_val and start_val > 0 and end_val > 0 and years > 0:
         try:
@@ -353,13 +370,16 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
     ]
 
     # 3. Capital Structure
+    safe_pb = normalize_fx_sensitive_ratio(info.get('priceToBook'), info)
+    safe_ps = normalize_fx_sensitive_ratio(info.get('priceToSalesTrailing12Months'), info)
     capital_structure = {
         'marketCap': _safe_float(info.get('marketCap')),
         'totalDebt': _safe_float(info.get('totalDebt')),
         'totalCash': _safe_float(info.get('totalCash')),
         'enterpriseValue': _safe_float(info.get('enterpriseValue')),
         'bookValue': _safe_float(info.get('bookValue')),
-        'priceToBook': _safe_float(info.get('priceToBook')),
+        'priceToBook': safe_pb,
+        'financialCurrency': info.get('financialCurrency'),
     }
 
     # 4. Key Trading Stats & Screener Fundamentals (normalized units)
@@ -382,8 +402,8 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'earningsGrowthPct': normalize_fraction_to_pct(info.get('earningsGrowth')),
         'freeCashflow': _safe_float(info.get('freeCashflow')),
         'pegRatio': normalize_peg_ratio(info),
-        'priceToBook': _safe_float(info.get('priceToBook')),
-        'priceToSales': _safe_float(info.get('priceToSalesTrailing12Months')),
+        'priceToBook': safe_pb,
+        'priceToSales': safe_ps,
         'expenseRatioPct': normalize_expense_ratio(info),
         'aum': _safe_float(info.get('totalAssets')),
     }

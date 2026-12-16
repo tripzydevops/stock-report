@@ -79,3 +79,10 @@
   4. **Price UP + Short Green Bar** → Weak bounce / fakeout.
 - **CTA (35–45s):** *"Want to check volume confirmation (`Vol Ratio ≥ 1.3x`) and exact Entry/Stop/Target lines on any BIST or US stock? Free link in bio — educational research, not financial advice."*
 
+
+
+---
+
+## Video Idea Backlog (Added 2026-12-16)
+- **Title Concept:** *"Why US Superinvestor Screeners (Buffett, Graham, Peter Lynch) Fail on BIST — And How We Calibrated Them for Turkey's Inflation, Interest Rates & IAS 29 Accounting"*
+- **Key Hook:** Show real live data from our 567 BIST stocks vs 592 US stocks — specifically the **IAS 29 (Enflasyon Muhasebesi) split** where BIST Non-Financials report inflation-adjusted real ROE (median `0.7%`, p75 `7.4%`) while BIST Banks/Insurers are exempt and report nominal ROE (median `16.2%`, p75 `27.9%`), plus why US `P/E 10–30` and `P/B ≤ 1.0` misclassify half of BIST.
