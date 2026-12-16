@@ -1,4 +1,4 @@
-import { getServerSupabase } from './supabaseServer';
+import { getAdminSupabase, hasServiceRoleKey } from './supabaseServer';
 import { calculateBistTPlus2Settlement } from './bistCalendar';
 import YahooFinance from 'yahoo-finance2';
 import { upsertDividendEvent } from './dividendPersistence';
@@ -44,7 +44,7 @@ export interface DividendSyncResult {
 
 export async function syncServerlessDividends(customSymbols?: string[]): Promise<DividendSyncResult> {
   const startTime = Date.now();
-  const supabase = getServerSupabase();
+  const supabase = getAdminSupabase();
   const errors: string[] = [];
 
   // 1. Collect all active portfolio symbols from database
@@ -334,7 +334,6 @@ export function calculateAdjustedEntitlement(
  * as a 'DIVIDEND' transfer into portfolio_transfers without altering invested capital.
  */
 export async function processDueDividendsToCashLedger(): Promise<DividendCreditSummary> {
-  const supabase = getServerSupabase();
   const todayStr = new Date().toISOString().slice(0, 10);
   const summary: DividendCreditSummary = {
     processedCount: 0,
@@ -343,6 +342,13 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
     skippedCount: 0,
     errors: []
   };
+
+  if (!hasServiceRoleKey()) {
+    summary.errors.push('Missing SUPABASE_SERVICE_ROLE_KEY — cannot read portfolio_positions or credit cash ledgers across RLS.');
+    return summary;
+  }
+
+  const supabase = getAdminSupabase();
 
   try {
     // 1. Fetch all open positions with positive quantity
