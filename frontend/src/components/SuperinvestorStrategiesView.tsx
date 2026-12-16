@@ -20,6 +20,7 @@ import type {
 
 interface GatedStrategyGroup {
   id: StrategyId;
+  category?: 'core' | 'legendary';
   name: string;
   nameTr: string;
   tagline: string;
@@ -80,6 +81,7 @@ export default function SuperinvestorStrategiesView({
     quality_dividend: false,
   });
   const [showCriteriaIds, setShowCriteriaIds] = useState<Record<string, boolean>>({});
+  const [legendarySectionOpen, setLegendarySectionOpen] = useState(false);
 
   const fetchStrategies = useCallback(async () => {
     setLoading(true);
@@ -178,56 +180,60 @@ export default function SuperinvestorStrategiesView({
         </div>
       )}
 
-      {/* Strategy Accordions */}
-      {data?.strategies.map((strat) => {
-        const isOpen = Boolean(expandedIds[strat.id]);
-        const showCrit = Boolean(showCriteriaIds[strat.id]);
+      {/* Strategy Accordions — Core (4) + Collapsible Legendary Investor Inspired (7) */}
+      {(() => {
+        const coreStrategies = (data?.strategies || []).filter((s) => s.category !== 'legendary');
+        const legendaryStrategies = (data?.strategies || []).filter((s) => s.category === 'legendary');
 
-        return (
-          <div
-            key={strat.id}
-            className="bg-slate-900/85 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"
-          >
-            {/* Accordion Header */}
-            <button
-              type="button"
-              onClick={() => toggleExpand(strat.id)}
-              className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-800/40 transition-colors"
+        const renderStrategyCard = (strat: GatedStrategyGroup) => {
+          const isOpen = Boolean(expandedIds[strat.id]);
+          const showCrit = Boolean(showCriteriaIds[strat.id]);
+
+          return (
+            <div
+              key={strat.id}
+              className="bg-slate-900/85 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm sm:text-base font-bold text-white">
-                    {strat.name}
-                  </span>
-                  {strat.perfectCount > 0 && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                      {strat.perfectCount} perfect ({strat.criteria.length}/{strat.criteria.length})
+              {/* Accordion Header */}
+              <button
+                type="button"
+                onClick={() => toggleExpand(strat.id)}
+                className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-800/40 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm sm:text-base font-bold text-white">
+                      {strat.name}
                     </span>
+                    {strat.perfectCount > 0 && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        {strat.perfectCount} perfect ({strat.criteria.length}/{strat.criteria.length})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">
+                    {strat.tagline}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-950 text-slate-300 border border-slate-800">
+                    {strat.totalCount} stocks
+                  </span>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
                   )}
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">
-                  {strat.tagline}
-                </p>
-              </div>
+              </button>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-950 text-slate-300 border border-slate-800">
-                  {strat.totalCount} stocks
-                </span>
-                {isOpen ? (
-                  <ChevronUp className="w-4 h-4 text-slate-400" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                )}
-              </div>
-            </button>
-
-            {/* Accordion Body */}
-            {isOpen && (
-              <div className="border-t border-slate-800/80 px-3 sm:px-5 pb-4 pt-3 space-y-3">
-                {/* Criteria Toggle */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
+              {/* Accordion Body */}
+              {isOpen && (
+                <div className="border-t border-slate-800/80 px-3 sm:px-5 pb-4 pt-3 space-y-3">
+                  {/* Criteria Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
                     type="button"
                     onClick={() => toggleCriteria(strat.id)}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300"
@@ -386,7 +392,52 @@ export default function SuperinvestorStrategiesView({
             )}
           </div>
         );
-      })}
+      };
+
+      return (
+        <>
+          {coreStrategies.map(renderStrategyCard)}
+
+          {legendaryStrategies.length > 0 && (
+            <div className="pt-2 space-y-3">
+              <button
+                type="button"
+                onClick={() => setLegendarySectionOpen((v) => !v)}
+                className="w-full bg-slate-900/90 border border-indigo-500/30 hover:border-indigo-400/50 rounded-2xl px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors shadow-lg"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-1 h-7 rounded-full bg-indigo-500 shrink-0" />
+                  <div>
+                    <div className="text-sm sm:text-base font-black text-white">
+                      Legendary Investor Inspired Strategies
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      Warren Buffett, Benjamin Graham, Peter Lynch, Philip Fisher, David Dreman, Ken Fisher &amp; Seth Klarman
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-950/70 text-indigo-200 border border-indigo-500/30">
+                    {legendaryStrategies.length} lists
+                  </span>
+                  {legendarySectionOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-300" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-300" />
+                  )}
+                </div>
+              </button>
+
+              {legendarySectionOpen && (
+                <div className="space-y-3">
+                  {legendaryStrategies.map(renderStrategyCard)}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      );
+    })()}
     </div>
   );
 }

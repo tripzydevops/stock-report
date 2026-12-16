@@ -100,7 +100,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
   {
     name: 'get_superinvestor_picks',
     description:
-      'Fetch top stocks passing the Superinvestor fundamental checklists (garp_conviction, balanced_risk, full_throttle, quality_dividend) across US or BIST equities. Free tier receives top 5 without scores; Pro/Pro+ receives full scores and lists.',
+      'Fetch top stocks passing the Superinvestor fundamental checklists — 4 Core strategies (garp_conviction, balanced_risk, full_throttle, quality_dividend) plus 7 Legendary Investor strategies (buffett_value, graham_defensive, lynch_garp, fisher_growth, dreman_contrarian, ken_fisher_ps, klarman_deep_value) across US or BIST equities. Free tier receives top 5 without scores; Pro/Pro+ receives full scores and lists.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -111,7 +111,20 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
         },
         strategy: {
           type: 'STRING',
-          enum: ['garp_conviction', 'balanced_risk', 'full_throttle', 'quality_dividend', 'ALL'],
+          enum: [
+            'garp_conviction',
+            'balanced_risk',
+            'full_throttle',
+            'quality_dividend',
+            'buffett_value',
+            'graham_defensive',
+            'lynch_garp',
+            'fisher_growth',
+            'dreman_contrarian',
+            'ken_fisher_ps',
+            'klarman_deep_value',
+            'ALL',
+          ],
           description: 'Optional strategy preset filter (default ALL).',
         },
         limit: {
@@ -303,7 +316,22 @@ export function validateToolArgs(
       return { ok: false, error: `Invalid market '${market}'. Expected US, BIST, or ALL.` };
     }
     const strategy = obj.strategy ? String(obj.strategy).trim() : 'ALL';
-    if (!['garp_conviction', 'balanced_risk', 'full_throttle', 'quality_dividend', 'ALL'].includes(strategy)) {
+    if (
+      ![
+        'garp_conviction',
+        'balanced_risk',
+        'full_throttle',
+        'quality_dividend',
+        'buffett_value',
+        'graham_defensive',
+        'lynch_garp',
+        'fisher_growth',
+        'dreman_contrarian',
+        'ken_fisher_ps',
+        'klarman_deep_value',
+        'ALL',
+      ].includes(strategy)
+    ) {
       return { ok: false, error: `Invalid strategy '${strategy}'.` };
     }
     const rawLimit = obj.limit != null ? Number(obj.limit) : 8;

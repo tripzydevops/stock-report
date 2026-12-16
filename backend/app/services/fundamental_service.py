@@ -382,6 +382,8 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'earningsGrowthPct': normalize_fraction_to_pct(info.get('earningsGrowth')),
         'freeCashflow': _safe_float(info.get('freeCashflow')),
         'pegRatio': normalize_peg_ratio(info),
+        'priceToBook': _safe_float(info.get('priceToBook')),
+        'priceToSales': _safe_float(info.get('priceToSalesTrailing12Months')),
         'expenseRatioPct': normalize_expense_ratio(info),
         'aum': _safe_float(info.get('totalAssets')),
     }

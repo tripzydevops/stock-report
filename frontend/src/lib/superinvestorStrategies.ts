@@ -4,7 +4,20 @@
  * returning per-criterion pass/fail status, passed/total ratio (e.g. 7/7, 6/7), and formatted values.
  */
 
-export type StrategyId = 'garp_conviction' | 'balanced_risk' | 'full_throttle' | 'quality_dividend';
+export type StrategyCategory = 'core' | 'legendary';
+
+export type StrategyId =
+  | 'garp_conviction'
+  | 'balanced_risk'
+  | 'full_throttle'
+  | 'quality_dividend'
+  | 'buffett_value'
+  | 'graham_defensive'
+  | 'lynch_garp'
+  | 'fisher_growth'
+  | 'dreman_contrarian'
+  | 'ken_fisher_ps'
+  | 'klarman_deep_value';
 
 export interface StrategyCriterionSpec {
   key:
@@ -17,17 +30,22 @@ export interface StrategyCriterionSpec {
     | 'cashFlow'
     | 'pegRatio'
     | 'dividendYield'
-    | 'operatingMarginPct';
+    | 'operatingMarginPct'
+    | 'peRatio'
+    | 'pbRatio'
+    | 'psRatio';
   label: string;
   labelTr: string;
   ruleLabel: string;
-  op: 'gte' | 'lte' | 'gt';
+  op: 'gte' | 'lte' | 'gt' | 'between';
   threshold: number;
+  maxThreshold?: number;
   format: 'pct' | 'ratio' | 'currency_compact';
 }
 
 export interface StrategyDefinition {
   id: StrategyId;
+  category: StrategyCategory;
   name: string;
   nameTr: string;
   tagline: string;
@@ -61,6 +79,9 @@ export interface ExtractedMetrics {
   pegIsEstimated: boolean;
   dividendYield: number | null;
   operatingMarginPct: number | null;
+  peRatio: number | null;
+  pbRatio: number | null;
+  psRatio: number | null;
 }
 
 export interface EvaluatedCriterion {
@@ -88,6 +109,7 @@ export interface EvaluatedStrategyRow {
 
 export interface EvaluatedStrategyGroup {
   id: StrategyId;
+  category: StrategyCategory;
   name: string;
   nameTr: string;
   tagline: string;
@@ -101,6 +123,7 @@ export interface EvaluatedStrategyGroup {
 export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
   {
     id: 'garp_conviction',
+    category: 'core',
     name: 'High-Conviction GARP',
     nameTr: 'Yüksek Kanaat GARP',
     tagline: 'Strong revenue & earnings expansion, high ROE, low debt, positive cash flow, and PEG ≤ 1.0.',
@@ -118,6 +141,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
   },
   {
     id: 'balanced_risk',
+    category: 'core',
     name: 'Balanced Risk',
     nameTr: 'Dengeli Risk',
     tagline: 'Strong financials, consistent multi-year compounding, and trading at a fair price (PEG ≤ 2.0).',
@@ -135,6 +159,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
   },
   {
     id: 'full_throttle',
+    category: 'core',
     name: 'Full Throttle Growth',
     nameTr: 'Tam Gaz Büyüme',
     tagline: 'Rapid top-line acceleration (≥ 20% 1Y, ≥ 60% 3Y) trading at a reasonable PEG (≤ 2.0).',
@@ -149,6 +174,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
   },
   {
     id: 'quality_dividend',
+    category: 'core',
     name: 'Quality Dividend Compounders',
     nameTr: 'Kaliteli Temettü Bileşikçileri',
     tagline: 'Cash-generative dividend payers with high ROE, healthy margins, and conservative leverage.',
@@ -160,6 +186,112 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
       { key: 'operatingMarginPct', label: 'Op Margin', labelTr: 'Faaliyet Marjı', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+    ],
+  },
+  // 7 Legendary Investor Inspired Strategies
+  {
+    id: 'buffett_value',
+    category: 'legendary',
+    name: 'Value Investing (Warren Buffett)',
+    nameTr: 'Değer Yatırımı (Warren Buffett)',
+    tagline: 'Great businesses with strong ROE, low debt, positive free cash flow, and fair valuation.',
+    taglineTr: 'Yüksek ROE, düşük borç, pozitif serbest nakit akışı ve makul değerlemeye sahip güçlü işletmeler.',
+    minPassedToInclude: 6,
+    criteria: [
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 25', op: 'lte', threshold: 25, format: 'ratio' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 5.0', op: 'lte', threshold: 5.0, format: 'ratio' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '> 0%', op: 'gt', threshold: 0, format: 'pct' },
+    ],
+  },
+  {
+    id: 'graham_defensive',
+    category: 'legendary',
+    name: 'Defensive Investing (Benjamin Graham)',
+    nameTr: 'Defansif Yatırım (Benjamin Graham)',
+    tagline: 'Deeply defensive stocks trading at low P/E, low P/B, conservative debt, and steady yield.',
+    taglineTr: 'Düşük F/K, düşük PD/DD, muhafazakâr borç ve düzenli temettü sunan defansif hisseler.',
+    minPassedToInclude: 3,
+    criteria: [
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 10', op: 'lte', threshold: 10, format: 'ratio' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
+    ],
+  },
+  {
+    id: 'lynch_garp',
+    category: 'legendary',
+    name: 'GARP (Peter Lynch)',
+    nameTr: 'Makul Fiyatlı Büyüme (Peter Lynch)',
+    tagline: 'A classic blend of consistent earnings & revenue growth with PEG ≤ 1.0 and fair P/E (10–30).',
+    taglineTr: 'İstikrarlı kâr ve ciro büyümesini PEG ≤ 1.0 ve dengeli F/K (10–30) ile birleştiren klasik strateji.',
+    minPassedToInclude: 3,
+    criteria: [
+      { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+      { key: 'pegRatio', label: 'PEG (Est.)', labelTr: 'PEG (Tahm.)', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '10–30', op: 'between', threshold: 10, maxThreshold: 30, format: 'ratio' },
+    ],
+  },
+  {
+    id: 'fisher_growth',
+    category: 'legendary',
+    name: 'Growth Investing (Philip Fisher)',
+    nameTr: 'Büyüme Yatırımı (Philip Fisher)',
+    tagline: 'High-velocity compounders with rapid revenue & earnings growth and superior ROE (≥ 20%).',
+    taglineTr: 'Hızlı ciro ve kâr büyümesiyle birlikte üstün özsermaye kârlılığı (ROE ≥ %20) sunan bileşikçiler.',
+    minPassedToInclude: 3,
+    criteria: [
+      { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
+      { key: 'earnGrowth1y', label: 'Earnings (1Y)', labelTr: 'Kâr Büyümesi (1Y)', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 40%', op: 'gte', threshold: 40, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 20%', op: 'gte', threshold: 20, format: 'pct' },
+    ],
+  },
+  {
+    id: 'dreman_contrarian',
+    category: 'legendary',
+    name: 'Contrarian Investing (David Dreman)',
+    nameTr: 'Aykırı Değer Yatırımı (David Dreman)',
+    tagline: 'Out-of-favor profitable companies trading at low P/E (≤ 12) with high ROE and ≥ 3% yield.',
+    taglineTr: 'Düşük F/K (≤ 12), yüksek ROE ve ≥ %3 temettü verimiyle gözden düşmüş kârlı şirketler.',
+    minPassedToInclude: 2,
+    criteria: [
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', op: 'gte', threshold: 15, format: 'pct' },
+      { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 12', op: 'lte', threshold: 12, format: 'ratio' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 3.0%', op: 'gte', threshold: 3.0, format: 'pct' },
+    ],
+  },
+  {
+    id: 'ken_fisher_ps',
+    category: 'legendary',
+    name: 'Price/Sales Focus (Ken Fisher)',
+    nameTr: 'Fiyat/Satış Odağı (Ken Fisher)',
+    tagline: 'Growing businesses trading below 1.0x annual sales (P/S ≤ 1.0) with steady multi-year expansion.',
+    taglineTr: 'Yıllık satışlarının 1.0 katının altında işlem gören (F/S ≤ 1.0) büyüyen işletmeler.',
+    minPassedToInclude: 2,
+    criteria: [
+      { key: 'revGrowth1y', label: 'Rev Growth (1Y)', labelTr: 'Ciro Büyümesi (1Y)', ruleLabel: '> 5%', op: 'gt', threshold: 5, format: 'pct' },
+      { key: 'revGrowth3y', label: 'Rev Growth (3Y)', labelTr: 'Ciro Büyümesi (3Y)', ruleLabel: '≥ 25%', op: 'gte', threshold: 25, format: 'pct' },
+      { key: 'psRatio', label: 'P/S Ratio', labelTr: 'F/S Oranı', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
+    ],
+  },
+  {
+    id: 'klarman_deep_value',
+    category: 'legendary',
+    name: 'Deep Value Investing (Seth Klarman)',
+    nameTr: 'Derin Değer Yatırımı (Seth Klarman)',
+    tagline: 'Margin-of-safety stocks trading at or below book value (P/B ≤ 1.0) with low debt and positive cash flow.',
+    taglineTr: 'Defter değerinde veya altında işlem gören (PD/DD ≤ 1.0), düşük borçlu ve pozitif nakit akışlı hisseler.',
+    minPassedToInclude: 2,
+    criteria: [
+      { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+      { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
     ],
   },
 ];
@@ -218,6 +350,27 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
   const debtToEquity = num(keyData.debtToEquityRatio);
   const dividendYield = num(keyData.dividendYield);
   const operatingMarginPct = num(keyData.operatingMarginPct);
+  const rawPe = num(keyData.trailingPE) ?? num(keyData.forwardPE);
+  const peRatio = rawPe !== null && rawPe > 0 ? round(rawPe, 2) : null;
+
+  const marketCap = num(keyData.marketCap);
+  const rawPb = num(keyData.priceToBook);
+  let pbRatio = rawPb !== null && rawPb > 0 ? round(rawPb, 2) : null;
+  if (pbRatio === null && marketCap !== null && marketCap > 0) {
+    const capEquity = num(data?.capitalStructure?.equity) ?? num(data?.capitalStructure?.totalEquity);
+    if (capEquity !== null && capEquity > 0) {
+      pbRatio = round(marketCap / capEquity, 2);
+    }
+  }
+
+  const rawPs = num(keyData.priceToSales);
+  let psRatio = rawPs !== null && rawPs > 0 ? round(rawPs, 2) : null;
+  if (psRatio === null && marketCap !== null && marketCap > 0) {
+    const newestSales = num(newestAnnual?.sales);
+    if (newestSales !== null && newestSales > 0) {
+      psRatio = round(marketCap / newestSales, 2);
+    }
+  }
 
   // Cash Flow: prefer direct freeCashflow, fallback to Operating Cash Flow (LTM)
   let cashFlow = num(keyData.freeCashflow);
@@ -275,13 +428,22 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
     pegIsEstimated,
     dividendYield: dividendYield !== null ? round(dividendYield, 2) : null,
     operatingMarginPct: operatingMarginPct !== null ? round(operatingMarginPct, 1) : null,
+    peRatio,
+    pbRatio,
+    psRatio,
   };
 }
 
 function checkCriterion(value: number | null, spec: StrategyCriterionSpec): boolean {
   if (value === null || !Number.isFinite(value)) return false;
-  if (spec.key === 'pegRatio' && value <= 0) return false;
+  if ((spec.key === 'pegRatio' || spec.key === 'peRatio' || spec.key === 'pbRatio' || spec.key === 'psRatio') && value <= 0) {
+    return false;
+  }
   if (spec.key === 'debtToEquity' && value < 0) return false;
+  if (spec.op === 'between') {
+    const hi = spec.maxThreshold ?? Infinity;
+    return value >= spec.threshold && value <= hi;
+  }
   if (spec.op === 'gte') return value >= spec.threshold;
   if (spec.op === 'lte') return value <= spec.threshold;
   return value > spec.threshold;
@@ -411,6 +573,7 @@ export function evaluateSuperinvestorStrategies(
 
     return {
       id: strategy.id,
+      category: strategy.category,
       name: strategy.name,
       nameTr: strategy.nameTr,
       tagline: strategy.tagline,

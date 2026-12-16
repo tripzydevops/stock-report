@@ -185,4 +185,50 @@ describe('superinvestorStrategies', () => {
     assert.equal(pegEval.value, null);
     assert.equal(row.passedCount, 6);
   });
+
+  it('evaluates all 7 Legendary Investor strategies (Buffett, Graham, Lynch between P/E, Fisher, Dreman, Ken Fisher P/S fallback, Klarman)', () => {
+    const deepValueStock = {
+      assetId: 'id-exe',
+      symbol: 'EXE',
+      name: 'Expand Energy',
+      market: 'US',
+      currency: 'USD',
+      sector: 'Energy',
+      compositeScore: 8.1,
+      latestPrice: 80.0,
+      fundamentalsData: {
+        keyData: {
+          marketCap: 10000000000,
+          roePct: 24.0,
+          debtToEquityRatio: 0.24,
+          revenueGrowthPct: 18.0,
+          earningsGrowthPct: 22.0,
+          trailingPE: 8.5,
+          priceToBook: 0.92,
+          pegRatio: 0.75,
+          freeCashflow: 2500000000,
+          dividendYield: 3.4,
+          operatingMarginPct: 28.0,
+        },
+        annualFinancials: [
+          { period: '2022', sales: 8000000000, netIncome: 900000000 },
+          { period: '2023', sales: 9500000000, netIncome: 1100000000 },
+          { period: '2024', sales: 11000000000, netIncome: 1300000000 },
+          { period: '2025', sales: 12500000000, netIncome: 1600000000, salesGrowth: 13.6, netIncomeGrowth: 23.1 },
+        ],
+      },
+    };
+
+    const groups = evaluateSuperinvestorStrategies([deepValueStock], 'US');
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
+    assert.equal(groups.length, 11);
+    assert.equal(byId.buffett_value.category, 'legendary');
+    assert.equal(byId.buffett_value.rows[0].passedCount, 7); // 7/7 Buffett
+    assert.equal(byId.graham_defensive.rows[0].passedCount, 4); // 4/4 Graham
+    assert.equal(byId.lynch_garp.rows[0].passedCount, 3); // 3/4 Lynch (P/E 8.5 is below 10..30 range!)
+    assert.equal(byId.fisher_growth.rows[0].passedCount, 4); // 4/4 Philip Fisher
+    assert.equal(byId.dreman_contrarian.rows[0].passedCount, 3); // 3/3 Dreman
+    assert.equal(byId.ken_fisher_ps.rows[0].passedCount, 3); // 3/3 Ken Fisher via marketCap/sales = 0.80 <= 1.0
+    assert.equal(byId.klarman_deep_value.rows[0].passedCount, 3); // 3/3 Klarman
+  });
 });
