@@ -353,15 +353,9 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
   const rawPe = num(keyData.trailingPE) ?? num(keyData.forwardPE);
   const peRatio = rawPe !== null && rawPe > 0 ? round(rawPe, 2) : null;
 
-  const marketCap = num(keyData.marketCap);
-  const rawPb = num(keyData.priceToBook);
-  let pbRatio = rawPb !== null && rawPb > 0 ? round(rawPb, 2) : null;
-  if (pbRatio === null && marketCap !== null && marketCap > 0) {
-    const capEquity = num(data?.capitalStructure?.equity) ?? num(data?.capitalStructure?.totalEquity);
-    if (capEquity !== null && capEquity > 0) {
-      pbRatio = round(marketCap / capEquity, 2);
-    }
-  }
+  const marketCap = num(keyData.marketCap) ?? num(data?.capitalStructure?.marketCap);
+  const rawPb = num(keyData.priceToBook) ?? num(data?.capitalStructure?.priceToBook);
+  const pbRatio = rawPb !== null && rawPb > 0 ? round(rawPb, 2) : null;
 
   const rawPs = num(keyData.priceToSales);
   let psRatio = rawPs !== null && rawPs > 0 ? round(rawPs, 2) : null;
