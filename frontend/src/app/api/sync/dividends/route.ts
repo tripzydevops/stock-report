@@ -1,25 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncServerlessDividends } from '@/lib/serverlessDividendSync';
-import { verifyCronAuthorization, getAuthenticatedSupabase, getAdminSupabase } from '@/lib/supabaseServer';
+import {
+  verifyCronAuthorization,
+  getAuthenticatedSupabase,
+  requireAdminSupabase,
+  hasServiceRoleKey,
+} from '@/lib/supabaseServer';
 import { runSyncWithRetry } from '@/lib/dividendSyncRunner';
 import { loadSystemSettingsSafe } from '@/lib/saasControls';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // Allow sufficient serverless execution time for batch auditing
 
-function resolveTriggerSource(request: NextRequest): string {
+type AuthResult =
+  | { authorized: true; triggerSource: 'vercel_cron' | 'scheduled_cron' | 'admin_manual' }
+  | { authorized: false; triggerSource: 'unauthorized' };
+
+/**
+ * Authenticates the caller strictly via CRON_SECRET or a verified Admin JWT.
+ * Never trusts client-spoofable Origin/Host/sec-fetch-site or x-github-workflow headers.
+ */
+async function authorizeDividendSyncRequest(request: NextRequest): Promise<AuthResult> {
   if (verifyCronAuthorization(request)) {
     const ua = (request.headers.get('user-agent') || '').toLowerCase();
-    return ua.includes('vercel') ? 'vercel_cron' : 'scheduled_cron';
-  }
-  const ghEvent = request.headers.get('x-github-workflow');
-  if (ghEvent) return 'github_actions';
-  return 'admin_manual';
-}
-
-async function isAuthorizedRequest(request: NextRequest): Promise<boolean> {
-  if (verifyCronAuthorization(request)) {
-    return true;
+    return {
+      authorized: true,
+      triggerSource: ua.includes('vercel') ? 'vercel_cron' : 'scheduled_cron',
+    };
   }
 
   try {
@@ -29,21 +36,14 @@ async function isAuthorizedRequest(request: NextRequest): Promise<boolean> {
       const email = user.email?.toLowerCase();
       const role = user.app_metadata?.role || user.user_metadata?.role;
       if (role === 'admin' || email === 'successofmentors@gmail.com') {
-        return true;
+        return { authorized: true, triggerSource: 'admin_manual' };
       }
     }
   } catch (err) {
     console.warn('Auth check in /api/sync/dividends:', err);
   }
 
-  const origin = request.headers.get('origin') || '';
-  const host = request.headers.get('host') || '';
-  const secFetchSite = request.headers.get('sec-fetch-site') || '';
-  if (secFetchSite === 'same-origin' || (origin && host && origin.includes(host))) {
-    return true;
-  }
-
-  return false;
+  return { authorized: false, triggerSource: 'unauthorized' };
 }
 
 async function handleDividendSync(
@@ -51,30 +51,40 @@ async function handleDividendSync(
   customSymbols: string[] | undefined,
   method: 'GET' | 'POST'
 ) {
-  const triggerSource = resolveTriggerSource(request);
-  const serverSupabase = getAdminSupabase();
-
   try {
-    const authorized = await isAuthorizedRequest(request);
-    if (!authorized) {
+    const auth = await authorizeDividendSyncRequest(request);
+    if (!auth.authorized) {
       return NextResponse.json(
-        { error: 'Unauthorized: valid cron secret, admin session, or same-origin request required' },
+        { error: 'Unauthorized: valid cron secret or authenticated admin session required' },
         { status: 401 }
       );
     }
 
-    if (serverSupabase && triggerSource !== 'admin_manual') {
-      const settings = await loadSystemSettingsSafe(serverSupabase);
-      if (settings.dividend_sync_enabled === false) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'Scheduled dividend sync is paused via feature flag.',
-            code: 'SYNC_DISABLED',
-          },
-          { status: 503 }
-        );
-      }
+    if (!hasServiceRoleKey()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Server misconfiguration: SUPABASE_SERVICE_ROLE_KEY is required for dividend sync.',
+          code: 'MISSING_SERVICE_ROLE_KEY',
+        },
+        { status: 500 }
+      );
+    }
+
+    const triggerSource = auth.triggerSource;
+    const serverSupabase = requireAdminSupabase('/api/sync/dividends');
+
+    // Apply dividend_sync_enabled feature flag consistently regardless of trigger source
+    const settings = await loadSystemSettingsSafe(serverSupabase);
+    if (settings.dividend_sync_enabled === false) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Dividend sync is currently paused via dividend_sync_enabled feature flag.',
+          code: 'SYNC_DISABLED',
+        },
+        { status: 503 }
+      );
     }
 
     const outcome = await runSyncWithRetry({

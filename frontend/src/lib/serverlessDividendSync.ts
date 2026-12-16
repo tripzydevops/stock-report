@@ -1,4 +1,4 @@
-import { getAdminSupabase, hasServiceRoleKey } from './supabaseServer';
+import { requireAdminSupabase, hasServiceRoleKey } from './supabaseServer';
 import { calculateBistTPlus2Settlement } from './bistCalendar';
 import YahooFinance from 'yahoo-finance2';
 import { upsertDividendEvent } from './dividendPersistence';
@@ -44,7 +44,20 @@ export interface DividendSyncResult {
 
 export async function syncServerlessDividends(customSymbols?: string[]): Promise<DividendSyncResult> {
   const startTime = Date.now();
-  const supabase = getAdminSupabase();
+  if (!hasServiceRoleKey()) {
+    return {
+      success: false,
+      auditedCount: 0,
+      upcomingCount: 0,
+      upsertedCount: 0,
+      upcomingEvents: [],
+      errors: [
+        'Missing SUPABASE_SERVICE_ROLE_KEY/SUPABASE_SERVICE_KEY — refusing to run dividend sync with anon client.'
+      ],
+      durationMs: Date.now() - startTime,
+    };
+  }
+  const supabase = requireAdminSupabase('syncServerlessDividends');
   const errors: string[] = [];
 
   // 1. Collect all active portfolio symbols from database
@@ -348,7 +361,7 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
     return summary;
   }
 
-  const supabase = getAdminSupabase();
+  const supabase = requireAdminSupabase('processDueDividendsToCashLedger');
 
   try {
     // 1. Fetch all open positions with positive quantity

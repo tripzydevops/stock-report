@@ -95,6 +95,20 @@ export function getAdminSupabase(): SupabaseClient {
 }
 
 /**
+ * Strict fail-closed administrative Supabase client for background jobs and cash-ledger mutations.
+ * Throws immediately if neither SUPABASE_SERVICE_ROLE_KEY nor SUPABASE_SERVICE_KEY is configured,
+ * preventing silent RLS empty-set fallbacks.
+ */
+export function requireAdminSupabase(context = 'admin operation'): SupabaseClient {
+  if (!hasServiceRoleKey()) {
+    throw new Error(
+      `Missing SUPABASE_SERVICE_ROLE_KEY/SUPABASE_SERVICE_KEY — refusing to fall back to anon client for ${context}.`
+    );
+  }
+  return getAdminSupabase();
+}
+
+/**
  * Validates request authorization for internal / cron webhook endpoints.
  * Checks Authorization Bearer header or x-cron-secret against CRON_SECRET env var.
  */
