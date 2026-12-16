@@ -435,8 +435,19 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
 }
 
 function isFinancialSector(sector: string): boolean {
-  const s = sector.toLowerCase();
-  return s.includes('financ') || s.includes('bank') || s.includes('insur');
+  const s = sector.toLocaleLowerCase('tr-TR');
+  return (
+    s.includes('financ') ||
+    s.includes('finans') ||
+    s.includes('bank') ||
+    s.includes('insur') ||
+    s.includes('sigorta') ||
+    s.includes('mali') ||
+    s.includes('faktoring') ||
+    s.includes('leasing') ||
+    s.includes('aracı') ||
+    s.includes('araci')
+  );
 }
 
 function checkCriterion(

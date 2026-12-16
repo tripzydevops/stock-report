@@ -298,5 +298,11 @@ describe('superinvestorStrategies', () => {
     const bankKlarman = byId.klarman_deep_value.rows.find((r) => r.symbol === 'BANK');
     assert.equal(frotoKlarman.passedCount, 3);
     assert.equal(bankKlarman.passedCount, 2);
+
+    // 3. Turkish financial sector label ('Sigortacılık' / 'Mali Kuruluşlar') also enforces >= 25% ROE bar
+    const trFin = { ...bistFin, assetId: 'id-trfin', symbol: 'SIGR.IS', sector: 'Sigortacılık' };
+    const trGroups = evaluateSuperinvestorStrategies([trFin], 'BIST');
+    const trDiv = trGroups.find((g) => g.id === 'quality_dividend').rows.find((r) => r.symbol === 'SIGR');
+    assert.equal(trDiv.criteria.find((c) => c.key === 'roePct').passed, false);
   });
 });

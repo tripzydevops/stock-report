@@ -92,17 +92,17 @@ def normalize_peg_ratio(info: Dict[str, Any]) -> Optional[float]:
 
 def normalize_fx_sensitive_ratio(raw_val: Any, info: Dict[str, Any]) -> Optional[float]:
     """
-    Guard ratios that divide share price (in trading currency) by book/sales per share
-    (in financialCurrency). Yahoo Finance often divides TRY price by USD/EUR book value
-    without FX conversion (e.g. THYAO P/B 18.6x, ENKAI P/B 51.9x). Return None when
-    currencies mismatch so we never persist a 35x-corrupted multiple.
+    Guard TRY-quoted BIST ratios where Yahoo Finance divides TRY share price by
+    USD/EUR book or sales per share without FX conversion (e.g. THYAO P/B 18.6x,
+    ENKAI P/B 51.9x). Scoped strictly to TRY quotes so US ADRs (e.g. TSM, ASML)
+    retain their Yahoo-provided ratios.
     """
     val = _safe_float(raw_val)
     if val is None or val <= 0:
         return None
     quote_cur = str(info.get('currency') or '').strip().upper()
     fin_cur = str(info.get('financialCurrency') or '').strip().upper()
-    if quote_cur and fin_cur and quote_cur != fin_cur:
+    if quote_cur == 'TRY' and fin_cur and fin_cur != 'TRY':
         return None
     return round(val, 4)
 

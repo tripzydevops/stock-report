@@ -55,20 +55,22 @@ export async function GET(request: NextRequest) {
 
     const cutoff365dIso = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
     const todayIso = new Date().toISOString().slice(0, 10);
-    const [fPage1, fPage2, sPage1, sPage2, bistDivRes] = await Promise.all([
+    const buildBistDivQuery = () =>
+      db
+        .from('asset_dividends')
+        .select('asset_id, amount, net_amount, currency, ex_date')
+        .eq('currency', 'TRY')
+        .gte('ex_date', cutoff365dIso)
+        .lte('ex_date', todayIso)
+        .order('ex_date', { ascending: false });
+
+    const [fPage1, fPage2, sPage1, sPage2, dPage1, dPage2] = await Promise.all([
       buildFundQuery().range(0, 999),
       buildFundQuery().range(1000, 1999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(0, 999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(1000, 1999),
-      marketFilter === 'US'
-        ? Promise.resolve({ data: [], error: null })
-        : db
-            .from('asset_dividends')
-            .select('asset_id, amount, net_amount, currency, ex_date')
-            .eq('currency', 'TRY')
-            .gte('ex_date', cutoff365dIso)
-            .lte('ex_date', todayIso)
-            .limit(2000),
+      marketFilter === 'US' ? Promise.resolve({ data: [], error: null }) : buildBistDivQuery().range(0, 999),
+      marketFilter === 'US' ? Promise.resolve({ data: [], error: null }) : buildBistDivQuery().range(1000, 1999),
     ]);
 
     if (fPage1.error) {
@@ -85,9 +87,9 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Trailing 12M BIST dividend sum per asset_id (fixes Yahoo 0.00% yield on BIMAS/FROTO/TCELL/KCHOL)
+    // Trailing 12M BIST dividend sum per asset_id (paginated to bypass PostgREST 1,000-row cap)
     const bistTtmDivSum = new Map<string, number>();
-    for (const d of (bistDivRes as any)?.data || []) {
+    for (const d of [...((dPage1 as any)?.data || []), ...((dPage2 as any)?.data || [])]) {
       if (!d?.asset_id) continue;
       const amt = d.net_amount != null && Number(d.net_amount) > 0 ? Number(d.net_amount) : Number(d.amount) || 0;
       if (amt <= 0) continue;
