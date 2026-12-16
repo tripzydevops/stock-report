@@ -1,0 +1,49 @@
+name: MarketPulse US 30-Minute Intraday Sync
+
+on:
+  schedule:
+    # Covers both EDT (13:30-20:00 UTC) and EST (14:30-21:00 UTC) Mon-Fri.
+    # Script enforces exact America/New_York 09:30-16:20 ET window so DST never breaks it.
+    - cron: '*/30 13-21 * * 1-5'
+  workflow_dispatch:
+
+concurrency:
+  group: us-intraday-sync
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  us-intraday-sync:
+    name: Sync US Intraday Prices (DST-Aware)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements-sync.txt'
+
+      - name: Install Lightweight Sync Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-sync.txt yfinance
+
+      - name: Execute US Intraday 30m Price Sync
+        env:
+          PYTHONIOENCODING: utf-8
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python backend/scripts/sync_us_intraday.py --force
+          else
+            python backend/scripts/sync_us_intraday.py
+          fi

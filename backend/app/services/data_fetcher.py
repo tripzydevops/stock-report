@@ -1,4 +1,5 @@
 import logging
+import time
 import yfinance as yf
 import pandas as pd
 import httpx
@@ -37,40 +38,114 @@ def _normalize_ohlcv_columns(df: pd.DataFrame) -> pd.DataFrame:
         df.columns = [str(col).lower().replace(' ', '_') for col in df.columns]
     return validate_ohlcv_dataframe(df, strict=False)
 
-def fetch_us_prices(symbols: List[str], period: str = '1y') -> Dict[str, pd.DataFrame]:
+def _to_yahoo_us_symbol(symbol: str) -> str:
+    """Convert canonical DB US share-class tickers (e.g. BRK.B, BF.B) to Yahoo Finance format (BRK-B, BF-B)."""
+    s = symbol.strip().upper()
+    if "." in s and not s.endswith(".IS"):
+        return s.replace(".", "-")
+    return s
+
+
+def _extract_symbol_frame(data: pd.DataFrame, yahoo_sym: str, batch_size: int) -> pd.DataFrame:
+    if data is None or data.empty:
+        return pd.DataFrame()
+    if batch_size == 1 or not isinstance(data.columns, pd.MultiIndex):
+        return _normalize_ohlcv_columns(data.copy())
+    if yahoo_sym in data.columns.get_level_values(0):
+        return _normalize_ohlcv_columns(data[yahoo_sym].copy())
+    if yahoo_sym in data.columns.get_level_values(1):
+        return _normalize_ohlcv_columns(data.xs(yahoo_sym, level=1, axis=1).copy())
+    return pd.DataFrame()
+
+
+def fetch_us_prices(
+    symbols: List[str],
+    period: str = '1y',
+    batch_size: int = 50,
+    pause_seconds: float = 0.75,
+    max_retries: int = 2,
+) -> Dict[str, pd.DataFrame]:
     """
-    Fetches daily OHLCV price data for US stocks/ETFs.
+    Fetches daily OHLCV price data for US stocks/ETFs in bounded batches with retry
+    and per-symbol fallback so Yahoo Finance rate limits never silently drop tickers.
     """
-    results = {}
+    results: Dict[str, pd.DataFrame] = {}
     if not symbols:
         return results
-        
-    try:
-        data = yf.download(symbols, period=period, group_by='ticker', auto_adjust=False, threads=True)
-        
-        if len(symbols) == 1:
-            symbol = symbols[0]
-            df = _normalize_ohlcv_columns(data.copy())
-            if not df.empty and 'close' in df.columns and not df['close'].isna().all():
-                results[symbol] = df
-        else:
-            for symbol in symbols:
+
+    deduped = list(dict.fromkeys(s.strip().upper() for s in symbols if s and s.strip()))
+    failed_symbols: List[str] = []
+
+    for start in range(0, len(deduped), batch_size):
+        batch = deduped[start:start + batch_size]
+        yahoo_map = {sym: _to_yahoo_us_symbol(sym) for sym in batch}
+        yahoo_tickers = list(yahoo_map.values())
+
+        data = pd.DataFrame()
+        for attempt in range(max_retries + 1):
+            try:
+                data = yf.download(
+                    yahoo_tickers if len(yahoo_tickers) > 1 else yahoo_tickers[0],
+                    period=period,
+                    group_by='ticker',
+                    auto_adjust=False,
+                    threads=True,
+                    progress=False,
+                )
+                if data is not None and not data.empty:
+                    break
+            except Exception as e:
+                logger.warning(f"US batch {start // batch_size + 1} attempt {attempt + 1} failed: {e}")
+            if attempt < max_retries:
+                time.sleep(pause_seconds * (attempt + 1))
+
+        missing_in_batch: List[str] = []
+        for sym in batch:
+            yahoo_sym = yahoo_map[sym]
+            try:
+                df = _extract_symbol_frame(data, yahoo_sym, len(batch))
+                if not df.empty and 'close' in df.columns and not df['close'].isna().all():
+                    results[sym] = df
+                else:
+                    missing_in_batch.append(sym)
+            except Exception:
+                missing_in_batch.append(sym)
+
+        # Per-symbol fallback for any ticker dropped by the batch download
+        for sym in missing_in_batch:
+            yahoo_sym = yahoo_map[sym]
+            recovered = False
+            for attempt in range(2):
                 try:
-                    if isinstance(data.columns, pd.MultiIndex) and symbol in data.columns.get_level_values(1):
-                        df = data.xs(symbol, level=1, axis=1).copy()
-                        df = _normalize_ohlcv_columns(df)
-                    elif isinstance(data.columns, pd.MultiIndex) and symbol in data.columns.get_level_values(0):
-                        df = data[symbol].copy()
-                        df = _normalize_ohlcv_columns(df)
-                    else:
-                        continue
+                    single = yf.download(
+                        yahoo_sym,
+                        period=period,
+                        auto_adjust=False,
+                        progress=False,
+                    )
+                    df = _normalize_ohlcv_columns(single.copy()) if single is not None and not single.empty else pd.DataFrame()
                     if not df.empty and 'close' in df.columns and not df['close'].isna().all():
-                        results[symbol] = df
-                except Exception:
-                    continue
-    except Exception as e:
-        logger.error(f"Error fetching US prices for {symbols}: {str(e)}")
-        
+                        results[sym] = df
+                        recovered = True
+                        break
+                except Exception as e:
+                    logger.debug(f"Per-symbol fallback failed for {sym} ({yahoo_sym}) attempt {attempt + 1}: {e}")
+                time.sleep(0.35)
+            if not recovered:
+                failed_symbols.append(sym)
+
+        if start + batch_size < len(deduped) and pause_seconds > 0:
+            time.sleep(pause_seconds)
+
+    if failed_symbols:
+        logger.warning(
+            f"fetch_us_prices completed: {len(results)}/{len(deduped)} succeeded; "
+            f"{len(failed_symbols)} failed: {', '.join(failed_symbols[:25])}"
+            + (f" (+{len(failed_symbols) - 25} more)" if len(failed_symbols) > 25 else "")
+        )
+    else:
+        logger.info(f"fetch_us_prices completed: {len(results)}/{len(deduped)} succeeded with 0 failures.")
+
     return results
 
 def fetch_bist_prices_tradingview(symbols: List[str]) -> Dict[str, pd.DataFrame]:
