@@ -1650,14 +1650,42 @@ export default function PortfolioView({
             <button
               type="button"
               onClick={() => selectPortfolioSubTab('ledger')}
-              className="mt-2.5 text-2xl font-semibold font-mono num-tabular text-slate-900 dark:text-white truncate text-left w-full cursor-pointer tracking-tight"
+              className="mt-2.5 text-left w-full cursor-pointer"
             >
-              <span data-testid="spendable-cash">
-                {ledgerCash.isLedgerEmpty ? '—' : formatCurr(cashDisplay)}
-              </span>
-              {hasUsAssets && (
-                <span className="text-sm font-normal text-slate-400 ml-2">
-                  / ${cashValUSD.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+              {ledgerCash.isLedgerEmpty ? (
+                <span data-testid="spendable-cash" className="text-2xl font-semibold font-mono num-tabular text-slate-900 dark:text-white tracking-tight">
+                  —
+                </span>
+              ) : (hasUsAssets || Math.abs(cashValUSD) >= 0.01) ? (
+                <div data-testid="spendable-cash" className="space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 font-mono num-tabular tracking-tight">
+                    <span
+                      className={`text-xl font-semibold ${
+                        Math.abs(cashValTRY) >= 0.01
+                          ? 'text-slate-900 dark:text-white'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {formatCurr(cashValTRY, 'TRY')}
+                    </span>
+                    <span className="text-xs text-slate-400 dark:text-slate-600">+</span>
+                    <span
+                      className={`text-xl font-semibold ${
+                        Math.abs(cashValUSD) >= 0.01
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {formatCurr(cashValUSD, 'USD')}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono num-tabular text-slate-400 dark:text-slate-500">
+                    {language === 'tr' ? 'Toplam' : 'Total'} ≈ {formatCurr(cashDisplay)}
+                  </div>
+                </div>
+              ) : (
+                <span data-testid="spendable-cash" className="text-2xl font-semibold font-mono num-tabular text-slate-900 dark:text-white tracking-tight">
+                  {formatCurr(cashValTRY, 'TRY')}
                 </span>
               )}
             </button>
