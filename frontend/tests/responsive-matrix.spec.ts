@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterDemoDashboard } from './helpers/enterDemoDashboard';
 
 const BREAKPOINTS = [
   { name: 'Small Mobile (360px)', width: 360, height: 740 },
@@ -12,6 +13,7 @@ test.describe('P2 Responsive Matrix: Multi-Viewport Layout & Overflow Verificati
     test(`Viewport ${bp.name} [${bp.width}x${bp.height}] renders cleanly without horizontal overflow`, async ({ page }) => {
       await page.setViewportSize({ width: bp.width, height: bp.height });
       await page.goto('/');
+      await enterDemoDashboard(page);
 
       // Wait for main content
       await page.waitForSelector('main, #root, body', { timeout: 10000 });
@@ -29,11 +31,11 @@ test.describe('P2 Responsive Matrix: Multi-Viewport Layout & Overflow Verificati
         await expect(sidebar).toBeVisible();
       } else if (bp.width < 768) {
         // Small & Standard Mobile: Bottom navigation bar must be visible
-        const mobileNav = page.locator('nav');
+        const mobileNav = page.locator('nav:visible');
         await expect(mobileNav.first()).toBeVisible();
       } else {
         // Tablet: Header / navigation tabs must be visible
-        const navElements = page.locator('header, nav');
+        const navElements = page.locator('header:visible, nav:visible');
         await expect(navElements.first()).toBeVisible();
       }
 

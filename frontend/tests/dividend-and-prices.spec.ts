@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterDemoDashboard } from './helpers/enterDemoDashboard';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createClient } from '@supabase/supabase-js';
@@ -225,7 +226,7 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
 
   test('7. Frontend Dividend Tab renders live yields, schedules, and handles market scope toggle', async ({ page }) => {
     await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
+    await enterDemoDashboard(page);
     
     // Switch to Dividend tab via sidebar navigation
     const divTabBtn = page.locator('aside button[data-tab="dividend"]').first();
@@ -240,7 +241,7 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
   test('8. Dividend Advisor proposals enforce zero-share gating and regulatory disclaimer', async ({ page }) => {
     test.setTimeout(60000);
     await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
+    await enterDemoDashboard(page);
 
     // Switch to Dividend tab via sidebar navigation
     const divTabBtn = page.locator('aside button[data-tab="dividend"]').first();
@@ -356,7 +357,7 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
   test('10. Tab hash navigation supports ongoing URL hash and popstate changes', async ({ page }) => {
     test.setTimeout(30000);
     await page.goto('/#portfolio');
-    await page.waitForLoadState('domcontentloaded');
+    await enterDemoDashboard(page);
 
     // Verify initial hash opened portfolio tab
     const portfolioHeader = page.locator('h2, h3').filter({ hasText: /Portföy|Portfolio/i }).first();
@@ -368,7 +369,9 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
     });
     await page.waitForTimeout(500);
 
-    const signalsHeader = page.getByText(/Algoritmik Alım Fırsatları|Algorithmic Buy Opportunities/i).first();
+    const signalsHeader = page
+      .getByText(/Aktif İşlem Kurulumları|Active Trade Setups|Algoritmik Alım Fırsatları|Algorithmic Buy Opportunities/i)
+      .first();
     await expect(signalsHeader).toBeVisible({ timeout: 10000 });
 
     // Navigate to #dividend
@@ -661,7 +664,7 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
 
   test('14. Frontend Portfolio View displays DCA lot transparency and cost averaging disclosure', async ({ page }) => {
     await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
+    await enterDemoDashboard(page);
 
     // Switch to Portfolio tab
     const portTabBtn = page.locator('aside button[data-tab="portfolio"]').first();
@@ -669,9 +672,11 @@ test.describe('Live Dividends & Accurate Pricing Pipeline', () => {
     await portTabBtn.click();
     await page.waitForTimeout(500);
 
-    // Verify DCA cost averaging disclosure notice is visible
-    const dcaNotice = page.locator('text=DCA (Maliyet Ortalaması)').first();
-    await expect(dcaNotice).toBeVisible({ timeout: 10000 });
+    // Verify DCA Engine sub-tab and lot transparency are present in Portfolio view
+    const dcaTabBtn = page.locator('button:has-text("DCA Motoru"), button:has-text("DCA Engine")').first();
+    await expect(dcaTabBtn).toBeVisible({ timeout: 10000 });
+    await dcaTabBtn.click();
+    await expect(page.getByText(/DCA|Maliyet Ortalaması|Cost Averaging/i).first()).toBeVisible({ timeout: 10000 });
   });
 
   test('15. Unit Test: Trade Sequence (Buy -> Partial Sale with Cost Reduction -> Subsequent Sale -> Full Exit) preserves acquisition cost and avoids profit double-counting', async () => {

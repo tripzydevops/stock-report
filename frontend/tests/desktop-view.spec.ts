@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import path from 'path';
+import { enterDemoDashboard } from './helpers/enterDemoDashboard';
 
-const ARTIFACTS_DIR = 'C:/Users/elif/.gemini/antigravity/brain/63fa77f0-30f5-4ed8-95fd-10ef07babef9';
+const ARTIFACTS_DIR = path.join(process.cwd(), 'test-results', 'desktop-screenshots');
 
 test.describe('Desktop Viewport & Layout Verification', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
+    await enterDemoDashboard(page);
     await page.waitForSelector('header');
   });
 

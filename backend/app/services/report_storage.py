@@ -9,7 +9,6 @@ from datetime import datetime, timezone, date
 from pathlib import Path
 from typing import Dict, Any, Optional, Tuple, List
 import pandas as pd
-import openpyxl
 
 from app.core.database import get_supabase_client
 
@@ -67,6 +66,7 @@ def validate_report_file(file_path: Path | str) -> Dict[str, Any]:
         return {"valid": False, "error": "File is 0 bytes"}
 
     try:
+        import openpyxl
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         sheet_names = wb.sheetnames
         wb.close()
