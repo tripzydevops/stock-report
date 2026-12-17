@@ -86,6 +86,12 @@ export async function handlePortfolioTransfer(request, options = {}) {
       );
     }
 
+    const rawFxRate = body.fxRate ?? body.fx_rate;
+    const resolvedFxRate =
+      rawFxRate !== undefined && rawFxRate !== null && rawFxRate !== '' && Number.isFinite(Number(rawFxRate)) && Number(rawFxRate) > 0
+        ? Number(rawFxRate)
+        : null;
+
     const rawNotes = typeof body.notes === 'string' ? body.notes.trim() : null;
     if (rawNotes && rawNotes.length > 500) {
       return Response.json(
@@ -171,6 +177,7 @@ export async function handlePortfolioTransfer(request, options = {}) {
               amount: rawAmount,
               currency,
               transfer_date: transferDate,
+              fx_rate: resolvedFxRate,
               notes,
               client_order_id: clientOrderId,
             },

@@ -522,16 +522,28 @@ export default function PortfolioView({
       .reduce((acc, t) => acc + t.amount, 0);
   }, [cleanTransfers]);
 
+  const recordedDepositsUsdCostTRY = React.useMemo(() => {
+    return cleanTransfers
+      .filter(t => t.currency?.toUpperCase() === 'USD' && t.transferType === 'DEPOSIT')
+      .reduce((acc, t) => acc + t.amount * (t.fxRate && t.fxRate > 0 ? t.fxRate : usdTryRate), 0);
+  }, [cleanTransfers, usdTryRate]);
+
+  const usdFxGainTRY = React.useMemo(() => {
+    if (recordedDepositsUSD <= 0) return 0;
+    return (recordedDepositsUSD * usdTryRate) - recordedDepositsUsdCostTRY;
+  }, [recordedDepositsUSD, usdTryRate, recordedDepositsUsdCostTRY]);
+
   const autoInjectedCapitalTRY = Math.max(0, totalDepositedTRY - recordedDepositsTRY);
   const autoInjectedCapitalUSD = Math.max(0, totalDepositedUSD - recordedDepositsUSD);
   const inferredFundingTRY = ledgerCash.inferredFundingTRY || autoInjectedCapitalTRY;
   const inferredFundingUSD = ledgerCash.inferredFundingUSD || autoInjectedCapitalUSD;
 
-  const consolidatedTotalDepositedTRY = totalDepositedTRY + (totalDepositedUSD * usdTryRate);
+  const consolidatedTotalDepositedTRY =
+    totalDepositedTRY + recordedDepositsUsdCostTRY + (autoInjectedCapitalUSD * usdTryRate);
   const consolidatedTotalWithdrawalsTRY = (ledgerCash.totalWithdrawalsTRY || 0) + ((ledgerCash.totalWithdrawalsUSD || 0) * usdTryRate);
   const consolidatedNetDepositedTRY = Math.max(0, consolidatedTotalDepositedTRY - consolidatedTotalWithdrawalsTRY);
   const consolidatedInferredFundingTRY = inferredFundingTRY + (inferredFundingUSD * usdTryRate);
-  const consolidatedRecordedDepositsTRY = recordedDepositsTRY + (recordedDepositsUSD * usdTryRate);
+  const consolidatedRecordedDepositsTRY = recordedDepositsTRY + recordedDepositsUsdCostTRY;
 
   // Active Portfolio Dividend Stream & Annual Income Run-Rate
   const dividendAssets = React.useMemo(() => {
@@ -797,6 +809,7 @@ export default function PortfolioView({
       amount: parsed,
       currency: modalCurrency,
       transferDate: modalDate,
+      fxRate: modalCurrency === 'USD' ? usdTryRate : undefined,
       notes:
         modalNotes.trim() ||
         (modalTransferType === 'DEPOSIT'
@@ -1653,6 +1666,21 @@ export default function PortfolioView({
             <span>
               {totalValTRY > 0 ? ((totalCashTRY / totalValTRY) * 100).toFixed(0) : 0}% {language === 'tr' ? 'likit' : 'liquid'}
             </span>
+            {recordedDepositsUSD > 0 && Math.abs(usdFxGainTRY) >= 1 && (
+              <span
+                className={`text-[10px] font-mono num-tabular ${
+                  usdFxGainTRY >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+                title={
+                  language === 'tr'
+                    ? `USD giriş maliyeti: ₺${recordedDepositsUsdCostTRY.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`
+                    : `USD entry cost basis: ₺${recordedDepositsUsdCostTRY.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+                }
+              >
+                {language === 'tr' ? 'Kur' : 'FX'}: {usdFxGainTRY >= 0 ? '+' : ''}
+                {formatCurr(usdFxGainTRY, 'TRY')}
+              </span>
+            )}
             {!ledgerCash.hasRecordHistory && !ledgerCash.isLedgerEmpty && (
               <span className="text-[10px] text-amber-400 font-sans inline-flex items-center gap-1">
                 <AlertTriangle className="w-3 h-3" />

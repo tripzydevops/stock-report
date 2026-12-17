@@ -2596,6 +2596,7 @@ export default function Home() {
               amount: Number(t.amount),
               currency: t.currency || 'TRY',
               transferDate: t.transfer_date,
+              fxRate: t.fx_rate != null ? Number(t.fx_rate) : undefined,
               notes: t.notes
             })));
             setTransfers(loadedTrans);
@@ -3098,6 +3099,7 @@ export default function Home() {
               amount: Number(t.amount),
               currency: t.currency || 'TRY',
               transferDate: t.transfer_date,
+              fxRate: t.fx_rate != null ? Number(t.fx_rate) : undefined,
               notes: t.notes,
             }))
           );
@@ -3379,6 +3381,7 @@ export default function Home() {
         amount: newTransfer.amount,
         currency: newTransfer.currency || 'TRY',
         transferDate: newTransfer.transferDate,
+        fxRate: newTransfer.fxRate,
         notes: newTransfer.notes,
       };
       addPendingDeposit({
@@ -3446,6 +3449,7 @@ export default function Home() {
         amount: newTransfer.amount,
         currency: targetCurr,
         transferDate: newTransfer.transferDate,
+        fxRate: newTransfer.fxRate,
         notes: newTransfer.notes,
       };
       addPendingWithdrawal({

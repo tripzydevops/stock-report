@@ -271,6 +271,7 @@ export interface CapitalTransfer {
   amount: number;
   currency: string;
   transferDate: string;
+  fxRate?: number | null;
   notes?: string;
 }
 
