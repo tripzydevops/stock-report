@@ -939,7 +939,11 @@ def sync_all_to_supabase(excel_path=None, report_record=None, raw_signals=None):
             for i in range(0, len(signals_to_insert), 50):
                 chunk = signals_to_insert[i:i+50]
                 try:
-                    client.table("trade_signals").insert(chunk).execute()
+                    client.table("trade_signals").upsert(
+                        chunk,
+                        on_conflict="asset_id,strategy,signal_date",
+                        ignore_duplicates=True,
+                    ).execute()
                     inserted_count += len(chunk)
                 except Exception as insert_err:
                     print(f"Error inserting new signals chunk: {insert_err}")
