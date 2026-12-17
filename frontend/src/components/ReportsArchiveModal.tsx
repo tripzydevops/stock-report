@@ -101,7 +101,7 @@ export default function ReportsArchiveModal({ isOpen, onClose }: ReportsArchiveM
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={language === 'tr' ? 'MarketPulse Excel Rapor Arşivi' : 'MarketPulse Report Archive'}
+        aria-label={language === 'tr' ? 'VektorFin Excel Rapor Arşivi' : 'VektorFin Report Archive'}
         className="relative w-full max-w-2xl bg-white dark:bg-[#0c1322] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-5 sm:p-7 z-10 max-h-[90vh] flex flex-col space-y-5 animate-in zoom-in-95 duration-200"
       >
         {/* Header */}
@@ -109,7 +109,7 @@ export default function ReportsArchiveModal({ isOpen, onClose }: ReportsArchiveM
           <div>
             <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
               <span>📊</span>
-              <span>{language === 'tr' ? 'MarketPulse Excel Rapor Arşivi' : 'MarketPulse Report Archive'}</span>
+              <span>{language === 'tr' ? 'VektorFin Excel Rapor Arşivi' : 'VektorFin Report Archive'}</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {language === 'tr'

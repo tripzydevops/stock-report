@@ -92,7 +92,7 @@ export default function CommandPaletteModal({
       category: 'ACTION',
       icon: '📊',
       title: language === 'tr' ? 'Excel Rapor Arşivini Aç' : 'Open Excel Report Archive',
-      subtitle: language === 'tr' ? 'Günlük MarketPulse Excel snapshotlarını indir' : 'Download daily MarketPulse Excel snapshots',
+      subtitle: language === 'tr' ? 'Günlük VektorFin Excel snapshotlarını indir' : 'Download daily VektorFin Excel snapshots',
       onSelect: () => {
         onClose();
         onOpenReports();

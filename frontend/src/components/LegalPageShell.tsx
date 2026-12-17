@@ -34,7 +34,7 @@ export default function LegalPageShell({
             className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{isTr ? 'MarketPulse\'a Dön' : 'Back to MarketPulse'}</span>
+            <span>{isTr ? "VektorFin'e Dön" : 'Back to VektorFin'}</span>
           </Link>
 
           <div className="flex items-center gap-2">
@@ -53,7 +53,7 @@ export default function LegalPageShell({
         <div className="space-y-2 border-b border-slate-800 pb-6">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-400">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>MarketPulse Legal</span>
+            <span>VektorFin Legal</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white">
             {isTr ? titleTr : titleEn}
@@ -91,7 +91,7 @@ export default function LegalPageShell({
               {isTr ? 'İade ve İptal Politikası' : 'Refund Policy'}
             </Link>
           </div>
-          <span>© 2026 MarketPulse. All rights reserved.</span>
+          <span>© 2026 VektorFin. All rights reserved.</span>
         </footer>
       </main>
     </div>

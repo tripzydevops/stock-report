@@ -29,8 +29,8 @@ export default function RegulatoryDisclaimer({
             ? 'Yasal Uyarı (SPK): Sinyaller ve skorlar otomatik kantitatif tarama çıktılarıdır; yatırım tavsiyesi niteliği taşımaz. Geçmiş performans geleceği garanti etmez.'
             : 'Regulatory Notice: Signals and scores are automated quantitative scans for self-directed research — not investment advice. Past performance does not guarantee future results.'
           : isTr
-            ? 'Yasal Uyarı: MarketPulse bir yatırım danışmanı veya aracı kurum değildir (SPK / SEC / FCA). Tüm taramalar, sinyaller, risk metrikleri ve AI analizleri yalnızca bilgi ve karar destek amaçlıdır; yatırım tavsiyesi değildir.'
-            : 'Regulatory Notice: MarketPulse is a quantitative screening, portfolio risk analytics, and educational research tool — not a registered investment adviser or broker-dealer (SEC / FCA / ESMA / SPK). Nothing here is personalized investment advice.';
+            ? 'Yasal Uyarı: VektorFin bir yatırım danışmanı veya aracı kurum değildir (SPK / SEC / FCA). Tüm taramalar, sinyaller, risk metrikleri ve AI analizleri yalnızca bilgi ve karar destek amaçlıdır; yatırım tavsiyesi değildir.'
+            : 'Regulatory Notice: VektorFin is a quantitative screening, portfolio risk analytics, and educational research tool — not a registered investment adviser or broker-dealer (SEC / FCA / ESMA / SPK). Nothing here is personalized investment advice.';
 
     return (
       <div
@@ -68,7 +68,7 @@ export default function RegulatoryDisclaimer({
             sözleşmesi çerçevesinde sunulmaktadır.
           </p>
           <p>
-            <strong>Platformun Niteliği:</strong> MarketPulse; SPK, SEC, FCA veya ESMA nezdinde yetkili bir yatırım danışmanı,
+            <strong>Platformun Niteliği:</strong> VektorFin; SPK, SEC, FCA veya ESMA nezdinde yetkili bir yatırım danışmanı,
             portföy yöneticisi veya aracı kurum değildir. Kendi kendine karar veren yatırımcılar için veri görselleştirme,
             kantitatif tarama, portföy risk analitiği ve eğitim amaçlı karar destek yazılımıdır.
           </p>
@@ -81,8 +81,8 @@ export default function RegulatoryDisclaimer({
       ) : (
         <div className="space-y-1.5 text-[11px] sm:text-xs">
           <p>
-            <strong>Non-Advisory Disclosure (SEC / FCA / ESMA / SPK):</strong> MarketPulse is an independent quantitative screening,
-            portfolio risk analytics, and educational decision-support software platform. MarketPulse is <strong>not</strong> a
+            <strong>Non-Advisory Disclosure (SEC / FCA / ESMA / SPK):</strong> VektorFin is an independent quantitative screening,
+            portfolio risk analytics, and educational decision-support software platform. VektorFin is <strong>not</strong> a
             registered investment adviser, broker-dealer, fiduciary, or financial planner in the United States, United Kingdom,
             European Union, Turkey (SPK), or any other jurisdiction.
           </p>

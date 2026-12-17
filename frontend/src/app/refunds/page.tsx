@@ -12,8 +12,8 @@ export default function RefundsPage() {
     <LegalPageShell
       titleEn="Refund & Cancellation Policy"
       titleTr="İade ve İptal Politikası"
-      subtitleEn="How Pro and Pro+ plan cancellation and 14-day refund requests work on MarketPulse."
-      subtitleTr="MarketPulse Pro ve Pro+ planlarında iptal ve 14 günlük iade taleplerinin işleyişi."
+      subtitleEn="How Pro and Pro+ plan cancellation and 14-day refund requests work on VektorFin."
+      subtitleTr="VektorFin Pro ve Pro+ planlarında iptal ve 14 günlük iade taleplerinin işleyişi."
       activePath="/refunds"
     >
       {isTr ? (
@@ -24,7 +24,7 @@ export default function RefundsPage() {
               <code>/billing</code> üzerinden kripto veya dönemlik fatura ile alınan <strong>Pro</strong> ve{' '}
               <strong>Pro+</strong> erişimleri yalnızca ödenen dönem için geçerlidir ve otomatik olarak yenilenmez; dönem sonunda
               ek bir işlem yapmazsanız hesabınız otomatik olarak <strong>Free</strong> plana döner. Kart tabanlı otomatik
-              yenilenen abonelikler devreye alındığında, yenileme tarihinden önce <strong>support@marketpulse.app</strong>{' '}
+              yenilenen abonelikler devreye alındığında, yenileme tarihinden önce <strong>support@vektorfin.com</strong>{' '}
               üzerinden veya ödeme sağlayıcısının müşteri bağlantısından iptal edilebilir.
             </p>
           </section>
@@ -41,7 +41,7 @@ export default function RefundsPage() {
           <section className="space-y-2">
             <h2 className="text-base font-bold text-white">3. İade Talebi Nasıl Yapılır?</h2>
             <p>
-              Kayıtlı e-posta adresiniz, fatura kimliğiniz ve işlem referansınızla <strong>support@marketpulse.app</strong>{' '}
+              Kayıtlı e-posta adresiniz, fatura kimliğiniz ve işlem referansınızla <strong>support@vektorfin.com</strong>{' '}
               adresine e-posta gönderin. Talepler en geç 3 iş günü içinde yanıtlanır.
             </p>
           </section>
@@ -55,7 +55,7 @@ export default function RefundsPage() {
               <code>/billing</code> are fixed-term and do not automatically renew; when your paid period ends, your account
               automatically reverts to the <strong>Free</strong> tier unless you choose to renew. If recurring card billing is
               enabled via a payment provider, you may cancel before the next renewal date via the provider&apos;s billing link or
-              by emailing <strong>support@marketpulse.app</strong>.
+              by emailing <strong>support@vektorfin.com</strong>.
             </p>
           </section>
 
@@ -71,7 +71,7 @@ export default function RefundsPage() {
           <section className="space-y-2">
             <h2 className="text-base font-bold text-white">3. How to Request a Refund</h2>
             <p>
-              Email <strong>support@marketpulse.app</strong> from your registered account email with your invoice ID or
+              Email <strong>support@vektorfin.com</strong> from your registered account email with your invoice ID or
               transaction reference. We review and respond to all requests within 3 business days.
             </p>
           </section>

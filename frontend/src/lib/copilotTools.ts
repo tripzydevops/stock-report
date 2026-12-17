@@ -162,7 +162,7 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
   {
     name: 'screen_assets',
     description:
-      'Search and filter the full MarketPulse Screener (v_asset_screener) across all US stocks, BIST stocks, ETFs, and TEFAS funds by market, asset class, dividend yield, monthly US dividend payers (e.g. O, AGNC, MAIN, STAG, JEPI, JEPQ, ADC, EPR, GAIN, GLAD, ORC, PSEC), maximum share price (for budget fit), EMA200 trend, RSI, or minimum score. Automatically excludes bogus ADR yield outliers (> 25%) on dividend screens.',
+      'Search and filter the full VektorFin Screener (v_asset_screener) across all US stocks, BIST stocks, ETFs, and TEFAS funds by market, asset class, dividend yield, monthly US dividend payers (e.g. O, AGNC, MAIN, STAG, JEPI, JEPQ, ADC, EPR, GAIN, GLAD, ORC, PSEC), maximum share price (for budget fit), EMA200 trend, RSI, or minimum score. Automatically excludes bogus ADR yield outliers (> 25%) on dividend screens.',
     parameters: {
       type: 'OBJECT',
       properties: {

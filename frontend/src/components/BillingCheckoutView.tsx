@@ -229,7 +229,7 @@ export default function BillingCheckoutView() {
             </div>
             <div>
               <h1 className="text-sm font-black text-white">
-                {isTr ? 'MarketPulse Plan & Kripto Ödeme' : 'MarketPulse Plans & Crypto Billing'}
+                {isTr ? 'VektorFin Plan & Kripto Ödeme' : 'VektorFin Plans & Crypto Billing'}
               </h1>
               <div className="text-[11px] font-mono text-slate-400">
                 Direct On-Chain Settlement · Zero Processor Markup

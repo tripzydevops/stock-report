@@ -75,7 +75,7 @@ export default function MobileBottomNav({
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={language === 'tr' ? 'MarketPulse Gezinti ve Ayarlar Menüsü' : 'MarketPulse Navigation & Settings Menu'}
+          aria-label={language === 'tr' ? 'VektorFin Gezinti ve Ayarlar Menüsü' : 'VektorFin Navigation & Settings Menu'}
           className="fixed inset-0 z-50 md:hidden animate-in fade-in duration-200"
         >
           <div
@@ -92,7 +92,7 @@ export default function MobileBottomNav({
               <div>
                 <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Compass className="w-4 h-4 text-blue-500" strokeWidth={1.75} />
-                  <span>{language === 'tr' ? 'MarketPulse Menü & Ayarlar' : 'Navigation & Settings Menu'}</span>
+                  <span>{language === 'tr' ? 'VektorFin Menü & Ayarlar' : 'Navigation & Settings Menu'}</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   {language === 'tr' ? 'Tüm finansal araçlara ve ayarlara hızlı erişim' : 'Instant access to all financial hubs & platform settings'}

@@ -132,7 +132,7 @@ export default function SidebarNav({
             </div>
             {showLabels && (
               <span className="font-semibold text-[15px] tracking-tight text-slate-900 dark:text-white truncate">
-                MarketPulse
+                VektorFin
               </span>
             )}
           </div>

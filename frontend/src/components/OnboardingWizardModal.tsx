@@ -203,7 +203,7 @@ export default function OnboardingWizardModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={isTr ? 'MarketPulse Kurulum Sihirbazı' : 'MarketPulse Onboarding'}
+        aria-label={isTr ? 'VektorFin Kurulum Sihirbazı' : 'VektorFin Onboarding'}
         className="relative z-10 w-full max-w-md bg-[#0b1220] text-slate-100 border border-slate-800/90 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Top Bar */}
@@ -212,7 +212,7 @@ export default function OnboardingWizardModal({
             <div className="w-7 h-7 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <span className="text-sm font-bold tracking-tight text-white">MarketPulse</span>
+            <span className="text-sm font-bold tracking-tight text-white">VektorFin</span>
           </div>
           <button
             type="button"
@@ -698,7 +698,7 @@ export default function OnboardingWizardModal({
                 onClick={handleCloseReset}
                 className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-blue-600/25 cursor-pointer"
               >
-                <span>{isTr ? "MarketPulse'ı Keşfet" : 'Start exploring MarketPulse'}</span>
+                <span>{isTr ? "VektorFin'i Keşfet" : 'Start exploring VektorFin'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 

@@ -22,7 +22,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-white">1. Veri Sorumlusu</h2>
             <p>
               Veri Sorumlusu: <strong>[Şirket Ünvanı]</strong>, Adres: <strong>[Kayıtlı Şirket Adresi]</strong>, İletişim:{' '}
-              <strong>privacy@marketpulse.app</strong>.
+              <strong>privacy@vektorfin.com</strong>.
             </p>
           </section>
 
@@ -60,7 +60,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-white">5. Saklama Süreleri ve Haklarınız (KVKK / GDPR)</h2>
             <p>
               Hesap ve portföy verileriniz hesabınız aktif olduğu sürece saklanır. Hesap silme veya veri dışa aktarma talebi
-              için kayıtlı e-postanızdan <strong>privacy@marketpulse.app</strong> adresine yazabilirsiniz; doğrulanmış talepler
+              için kayıtlı e-postanızdan <strong>privacy@vektorfin.com</strong> adresine yazabilirsiniz; doğrulanmış talepler
               KVKK ve GDPR gereği en geç <strong>30 gün içinde</strong> işleme alınarak kalıcı olarak silinir (yasal fatura
               saklama yükümlülükleri hariç).
             </p>
@@ -72,7 +72,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-white">1. Data Controller</h2>
             <p>
               Data Controller: <strong>[Legal Entity Name]</strong>, Registered Address: <strong>[Company Address]</strong>,
-              Privacy Contact: <strong>privacy@marketpulse.app</strong>.
+              Privacy Contact: <strong>privacy@vektorfin.com</strong>.
             </p>
           </section>
 
@@ -110,7 +110,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-white">5. Retention, Account Deletion &amp; Your Rights</h2>
             <p>
               Account and portfolio records are retained while your account remains active. You may request access, export,
-              correction, or permanent account deletion by emailing <strong>privacy@marketpulse.app</strong> from your registered
+              correction, or permanent account deletion by emailing <strong>privacy@vektorfin.com</strong> from your registered
               email address. Verified requests are fulfilled within <strong>30 days</strong> under GDPR and KVKK (excluding
               billing records required to be retained by tax law).
             </p>

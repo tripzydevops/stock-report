@@ -542,7 +542,7 @@ ${rec.key_risks.map((k: string) => `- ${k}`).join('\n')}
             toolsExecuted: ['ScreenerAgent', 'DividendSafetyAgent', 'RiskGuardAgent', 'SynthesisAgent'],
             sources: [
               {
-                title: 'MarketPulse Layer 2 Multi-Agent Engine',
+                title: 'VektorFin Layer 2 Multi-Agent Engine',
                 source: 'Autonomous Reasoning Framework',
                 published: 'Canlı Çalışma'
               }

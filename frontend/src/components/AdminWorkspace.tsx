@@ -248,15 +248,15 @@ export default function AdminWorkspace() {
           </h1>
           <p className="text-xs text-slate-400 leading-relaxed">
             {isTr
-              ? 'Bu konsol yalnızca yetkili MarketPulse yöneticilerine açıktır. Demo modunda veya standart kullanıcı hesabıyla erişilemez.'
-              : 'This console is restricted to authorized MarketPulse administrators. Demo mode and standard user accounts cannot access admin operations.'}
+              ? 'Bu konsol yalnızca yetkili VektorFin yöneticilerine açıktır. Demo modunda veya standart kullanıcı hesabıyla erişilemez.'
+              : 'This console is restricted to authorized VektorFin administrators. Demo mode and standard user accounts cannot access admin operations.'}
           </p>
           <Link
             href="/"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{isTr ? "MarketPulse'a Dön" : 'Back to MarketPulse'}</span>
+            <span>{isTr ? "VektorFin'e Dön" : 'Back to VektorFin'}</span>
           </Link>
         </div>
       </div>
@@ -274,7 +274,7 @@ export default function AdminWorkspace() {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-black text-white truncate">
-                {isTr ? 'MarketPulse Yönetici Konsolu' : 'MarketPulse Admin Console'}
+                {isTr ? 'VektorFin Yönetici Konsolu' : 'VektorFin Admin Console'}
               </h1>
               <div className="text-[11px] font-mono text-slate-400 truncate">
                 {overview?.actor?.email || user?.email} ·{' '}

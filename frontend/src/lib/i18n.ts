@@ -300,7 +300,7 @@ export const translations: Record<Language, Translations> = {
       filter: 'Filter',
     },
     header: {
-      title: 'MarketPulse',
+      title: 'VektorFin',
       subtitle: 'Institutional Market & Dividend Intelligence Terminal',
       syncData: 'Sync Market Data',
       syncing: 'Syncing...',
@@ -577,7 +577,7 @@ export const translations: Record<Language, Translations> = {
       filter: 'Filtrele',
     },
     header: {
-      title: 'MarketPulse',
+      title: 'VektorFin',
       subtitle: 'Kurumsal Piyasa & Temettü İstihbarat Terminali',
       syncData: 'Piyasa Verilerini Senkronize Et',
       syncing: 'Senkronize Ediliyor...',

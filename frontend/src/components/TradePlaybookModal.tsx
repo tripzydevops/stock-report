@@ -95,7 +95,7 @@ export default function TradePlaybookModal({
 
   const handleCopy = () => {
     if (!playbookData) return;
-    const text = `📋 [MarketPulse Trade Playbook - ${playbookData.symbol}]
+    const text = `📋 [VektorFin Trade Playbook - ${playbookData.symbol}]
 - Posture: ${playbookData.posture.title} (${playbookData.rMultiple}R)
 - Entry: ${currSym}${playbookData.entryPrice} | Current: ${currSym}${playbookData.currentPrice} (${isProfit ? '+' : ''}${playbookData.pnlPercent.toFixed(2)}%)
 - Invalidation Stop: ${currSym}${playbookData.invalidation.stopLossPrice} (${playbookData.invalidation.distancePct}% buffer)

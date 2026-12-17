@@ -69,15 +69,15 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'Sabah 10:00 BIST seansı açıldığında portföyümdeki hisselerin durumunu ve kırılımları nasıl takip ederim?',
       qEn: 'How do I monitor morning breakout momentum on my portfolio at 10:00 AM market open?',
-      aTr: 'MarketPulse seans açılışını 3 farklı kanaldan anlık olarak canlı takip eder: 1) Açılış Seansı (ORB) sayfasındaki Canlı 10:00 Seans Radarı, BIST genelinde 15 dakikalık (10:00–10:15) zirvesini kıranları ve 1.5x üzeri hacim patlamalarını listeler. 2) Üstteki "💼 Portföyüm" filtre butonu tek dokunuşla sadece elinizde tuttuğunuz varlıkları süzer. 3) Portföyüm sayfasındaki her hisse kartının yanında "10:00 Açılış" rozeti yer alır (örneğin: "⚡ 15m Zirve", "🟢 10:00: +%1.4" veya "🔴 10:00: -%0.8"). "Seansı Yenile" butonuyla TradingView seans verilerini istediğiniz an tazeleyebilirsiniz.',
-      aEn: 'MarketPulse tracks the market open via 3 integrated channels: 1) The Opening Direction (ORB) radar scans for stocks breaking their 15-minute high with >=1.5x volume expansion. 2) The "💼 Portföyüm" quick filter chip instantly isolates your owned portfolio holdings. 3) Portfolio cards display real-time opening direction badges (e.g., "⚡ 15m High Breakout", "🟢 10:00: +1.4%", or "🔴 10:00: -0.8%"). Tap "Seansı Yenile" anytime to fetch live intraday updates via TradingView.',
+      aTr: 'VektorFin seans açılışını 3 farklı kanaldan anlık olarak canlı takip eder: 1) Açılış Seansı (ORB) sayfasındaki Canlı 10:00 Seans Radarı, BIST genelinde 15 dakikalık (10:00–10:15) zirvesini kıranları ve 1.5x üzeri hacim patlamalarını listeler. 2) Üstteki "💼 Portföyüm" filtre butonu tek dokunuşla sadece elinizde tuttuğunuz varlıkları süzer. 3) Portföyüm sayfasındaki her hisse kartının yanında "10:00 Açılış" rozeti yer alır (örneğin: "⚡ 15m Zirve", "🟢 10:00: +%1.4" veya "🔴 10:00: -%0.8"). "Seansı Yenile" butonuyla TradingView seans verilerini istediğiniz an tazeleyebilirsiniz.',
+      aEn: 'VektorFin tracks the market open via 3 integrated channels: 1) The Opening Direction (ORB) radar scans for stocks breaking their 15-minute high with >=1.5x volume expansion. 2) The "💼 Portföyüm" quick filter chip instantly isolates your owned portfolio holdings. 3) Portfolio cards display real-time opening direction badges (e.g., "⚡ 15m High Breakout", "🟢 10:00: +1.4%", or "🔴 10:00: -0.8%"). Tap "Seansı Yenile" anytime to fetch live intraday updates via TradingView.',
       category: 'quant',
       tag: 'Canlı 10:00 Seansı',
     },
     {
       qTr: 'Gün içi fiyatlar nasıl güncellenir ve resmi tatillerde veri doğruluğu nasıl korunur?',
       qEn: 'How are intraday prices synchronized and how is data integrity maintained across market holidays?',
-      aTr: 'MarketPulse veri motoru TradingView kurumsal tarayıcısı ve BIST resmi seans takvimiyle senkronize çalışır. En katı kuralımız: Sistem asla yapay / sentetik mum uydurmaz (örneğin eksik açılış veya hacim değerleri uydurma rakamlarla doldurulmaz, piyasa gerçeği olarak null korunur). 2025–2027 resmi BIST tatilleri (Ramazan, Kurban, 29 Ekim vb.) sistemde tanımlıdır; piyasa kapalıyken geçmiş seans tarihleri otomatik geri çekilir ve yanlış kapanış sinyalleri üretilmez.',
+      aTr: 'VektorFin veri motoru TradingView kurumsal tarayıcısı ve BIST resmi seans takvimiyle senkronize çalışır. En katı kuralımız: Sistem asla yapay / sentetik mum uydurmaz (örneğin eksik açılış veya hacim değerleri uydurma rakamlarla doldurulmaz, piyasa gerçeği olarak null korunur). 2025–2027 resmi BIST tatilleri (Ramazan, Kurban, 29 Ekim vb.) sistemde tanımlıdır; piyasa kapalıyken geçmiş seans tarihleri otomatik geri çekilir ve yanlış kapanış sinyalleri üretilmez.',
       aEn: 'The market data pipeline is synchronized with TradingView scanners and official BIST calendar rules. Our strictest architecture guideline: The system never fabricates synthetic OHLC values (missing volume or bars remain genuine nulls rather than fabricated numbers). Official BIST market holidays (2025–2027) are embedded into the engine to automatically roll back session dates during closures, preventing false breakout triggers or distorted indicators.',
       category: 'basics',
       tag: 'Veri Güvenilirliği',
@@ -117,8 +117,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'Sinyal kartlarındaki "Neden Tetiklendi?" ve "Geçersizlik Kuralı" ne anlama gelir?',
       qEn: 'What do "Why It Fired" and "Invalidation Rule" mean on the Trade Cards?',
-      aTr: 'MarketPulse "kara kutu" (black-box) yapay zeka çalıştırmaz. Bir sinyal üretildiğinde, karşılanan tüm nicel kurallar (örneğin: EMA20 geri kazanımı, 20 günlük zirveden %4 düzeltme, 1.8x hacim patlaması, mum kapanışının üst %35 bantta olması) şeffaf bir kontrol listesi olarak "Neden Tetiklendi?" kutusunda listelenir. "Geçersizlik Kuralı" (Invalidation Rule) ise stratejinin teknik tezinin hangi kesin piyasa olayında çökeceğini belirtir (örneğin: \'Kapanışın EMA20 altında kalması veya breakout mumunun dip seviyesinin kırılması tezi bozar\'). Bu, stop-loss tetiklenmeden önce bile tezi çürüyen işlemlerden erken çıkış disiplini kazandırır.',
-      aEn: 'MarketPulse never operates as an opaque black box. When a signal fires, every quantitative parameter satisfied (e.g. EMA20 reclaim, pullback 4.2% off 20-day high, 1.8x volume surge, closing in upper 35% of daily range) is explicitly itemized in the "Why It Fired" checklist. The "Invalidation Rule" dictates the exact price or structural condition that invalidates the underlying trade thesis (e.g., \'Daily close below EMA20 cancels the breakout setup\'). This instills disciplined execution, allowing traders to exit invalidated positions even before a hard stop is tagged.',
+      aTr: 'VektorFin "kara kutu" (black-box) yapay zeka çalıştırmaz. Bir sinyal üretildiğinde, karşılanan tüm nicel kurallar (örneğin: EMA20 geri kazanımı, 20 günlük zirveden %4 düzeltme, 1.8x hacim patlaması, mum kapanışının üst %35 bantta olması) şeffaf bir kontrol listesi olarak "Neden Tetiklendi?" kutusunda listelenir. "Geçersizlik Kuralı" (Invalidation Rule) ise stratejinin teknik tezinin hangi kesin piyasa olayında çökeceğini belirtir (örneğin: \'Kapanışın EMA20 altında kalması veya breakout mumunun dip seviyesinin kırılması tezi bozar\'). Bu, stop-loss tetiklenmeden önce bile tezi çürüyen işlemlerden erken çıkış disiplini kazandırır.',
+      aEn: 'VektorFin never operates as an opaque black box. When a signal fires, every quantitative parameter satisfied (e.g. EMA20 reclaim, pullback 4.2% off 20-day high, 1.8x volume surge, closing in upper 35% of daily range) is explicitly itemized in the "Why It Fired" checklist. The "Invalidation Rule" dictates the exact price or structural condition that invalidates the underlying trade thesis (e.g., \'Daily close below EMA20 cancels the breakout setup\'). This instills disciplined execution, allowing traders to exit invalidated positions even before a hard stop is tagged.',
       category: 'signals',
       tag: 'Şeffaf Algoritma',
     },
@@ -142,7 +142,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
       qTr: 'Temettü dağıtımında (Ex-Date) hisseyi satıp temettü sonrası geri almak mantıklı mı? (Stopaj & Fiyat Düzeltmesi)',
       qEn: 'Is selling before the ex-date and rebuying post-distribution a viable tax arbitrage strategy?',
       aTr: 'Borsa İstanbul kurallarına göre, temettü dağıtım günü (Ex-Date) hisse senedinin referans açılış fiyatı dağıtılan Brüt Temettü tutarı kadar doğrudan düşürülür. Ancak bireysel yatırımcılar temettü üzerinden %10 stopaj (gelir vergisi kesintisi) öderken, BIST hisse alım-satım kârında %0 vergi uygulanır (ve komisyonsuz aracı kurumlarda işlem maliyeti sıfırdır). Dolayısıyla hisseyi temettüye taşıyan yatırımcı brüt düşüş yaşayıp net temettü alarak %10 vergi kaybına uğrar. Ex-date öncesi satıp ex-date günü düzeltilmiş fiyattan geri alan yatırımcı ise bu %10 stopaj kaybını cebinde tutabilir. Sistem bu senaryoyu Temettü ve Portföy sayfalarında simüle ederek en kârlı kararı vermenizi sağlar.',
-      aEn: 'On Borsa Istanbul, the reference opening price on the ex-dividend date automatically drops by the exact Gross Dividend per Share (DPS). However, individual Turkish tax residents pay a 10% withholding tax (stopaj) on dividends, while capital gains on BIST equities are subject to 0% tax (with 0% commission on zero-fee brokers). Consequently, holding through ex-date incurs a 10% tax leakage between the gross price drop and net cash received. Selling cum-dividend and rebuying on the ex-date allows disciplined investors to eliminate this 10% dividend tax friction. MarketPulse simulates this scenario directly in the Dividend & Portfolio views.',
+      aEn: 'On Borsa Istanbul, the reference opening price on the ex-dividend date automatically drops by the exact Gross Dividend per Share (DPS). However, individual Turkish tax residents pay a 10% withholding tax (stopaj) on dividends, while capital gains on BIST equities are subject to 0% tax (with 0% commission on zero-fee brokers). Consequently, holding through ex-date incurs a 10% tax leakage between the gross price drop and net cash received. Selling cum-dividend and rebuying on the ex-date allows disciplined investors to eliminate this 10% dividend tax friction. VektorFin simulates this scenario directly in the Dividend & Portfolio views.',
       category: 'dividend',
       tag: 'Vergi Arbitrajı',
     },
@@ -173,8 +173,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'Mobil cihazlarda canlı senkronizasyon ve gezinme nasıl yapılır?',
       qEn: 'How does live synchronization and navigation work on mobile devices?',
-      aTr: 'MarketPulse tamamen mobil öncelikli (mobile-first) tasarlanmıştır. Telefonunuzda sol üstteki hamburger menüsüne dokunarak 9 sekmenin tamamına erişebilir, alt kısımda tek dokunuşla "Verileri Şimdi Senkronize Et" butonunu çalıştırabilirsiniz. Ayrıca başlık alanındaki canlı senkronizasyon ikonuna dokunarak son dakika fiyatlarını ve KAP bildirimlerini anında güncelleyebilirsiniz.',
-      aEn: 'MarketPulse is engineered with a strict mobile-first architecture. On smartphones, tap the top-left hamburger menu to access all 9 navigation modules and trigger the quick "Verileri Şimdi Senkronize Et" sync card. Alternatively, tap the sync icon in the top header to refresh real-time prices and KAP announcements on demand.',
+      aTr: 'VektorFin tamamen mobil öncelikli (mobile-first) tasarlanmıştır. Telefonunuzda sol üstteki hamburger menüsüne dokunarak 9 sekmenin tamamına erişebilir, alt kısımda tek dokunuşla "Verileri Şimdi Senkronize Et" butonunu çalıştırabilirsiniz. Ayrıca başlık alanındaki canlı senkronizasyon ikonuna dokunarak son dakika fiyatlarını ve KAP bildirimlerini anında güncelleyebilirsiniz.',
+      aEn: 'VektorFin is engineered with a strict mobile-first architecture. On smartphones, tap the top-left hamburger menu to access all 9 navigation modules and trigger the quick "Verileri Şimdi Senkronize Et" sync card. Alternatively, tap the sync icon in the top header to refresh real-time prices and KAP announcements on demand.',
       category: 'basics',
       tag: 'Mobil Kullanım',
     },
@@ -205,8 +205,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'Kademeli Çıkış Planı (Hedef 1 ve Hedef 2 Koşucu) nasıl uygulanır?',
       qEn: 'How should Multi-Tier Targets (Target 1 & Target 2 Runner) be executed?',
-      aTr: 'Profesyonel risk yönetiminde tüm pozisyonu tek bir fiyattan satmak yerine kademeli kâr realizasyonu (scale-out) uygulanır. MarketPulse her sinyal için 2 kademeli hedef belirler: 1) Hedef 1 (+1.25R): Pozisyonun %50\'si bu seviyede nakde çevrilerek ilk kâr kilitlenir ve kalan hisselerin stop-loss seviyesi giriş maliyetine (Breakeven) çekilerek işlem tamamen risksiz hale getirilir. 2) Hedef 2 (+2.25R Koşucu / Runner): Kalan %50 hisse ile büyük trend dalgası sürülür. Ayrıca swing işlemleri için T0 (+%3) hızlı kâr alma seviyesi gün içi koruma sunar.',
-      aEn: 'Institutional risk management avoids all-or-nothing exits by scaling out across multiple targets. MarketPulse provides a structured multi-tier blueprint: 1) Target 1 (+1.25R): Sell 50% of the position to secure banked profit, immediately moving your stop-loss on the remaining shares to Breakeven (entry price) for a risk-free trade. 2) Target 2 (+2.25R Runner): The remaining 50% rides the larger macro trend expansion. For short-term swings, a T0 (+3%) quick profit target provides intra-week profit acceleration.',
+      aTr: 'Profesyonel risk yönetiminde tüm pozisyonu tek bir fiyattan satmak yerine kademeli kâr realizasyonu (scale-out) uygulanır. VektorFin her sinyal için 2 kademeli hedef belirler: 1) Hedef 1 (+1.25R): Pozisyonun %50\'si bu seviyede nakde çevrilerek ilk kâr kilitlenir ve kalan hisselerin stop-loss seviyesi giriş maliyetine (Breakeven) çekilerek işlem tamamen risksiz hale getirilir. 2) Hedef 2 (+2.25R Koşucu / Runner): Kalan %50 hisse ile büyük trend dalgası sürülür. Ayrıca swing işlemleri için T0 (+%3) hızlı kâr alma seviyesi gün içi koruma sunar.',
+      aEn: 'Institutional risk management avoids all-or-nothing exits by scaling out across multiple targets. VektorFin provides a structured multi-tier blueprint: 1) Target 1 (+1.25R): Sell 50% of the position to secure banked profit, immediately moving your stop-loss on the remaining shares to Breakeven (entry price) for a risk-free trade. 2) Target 2 (+2.25R Runner): The remaining 50% rides the larger macro trend expansion. For short-term swings, a T0 (+3%) quick profit target provides intra-week profit acceleration.',
       category: 'signals',
       tag: 'Kademeli Çıkış',
     },
@@ -237,7 +237,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'KAP Bildirimleri nasıl çalışır ve hisseleri nasıl etkiler?',
       qEn: 'How do KAP Filings work and how do they impact stock prices?',
-      aTr: 'MarketPulse KAP motoru Kamuyu Aydınlatma Platformu\'nu canlı olarak tarar. Şirketlerin pay geri alımları (Hisse fiyatını yukarı destekleyen en güçlü pozitif sinyal), yüksek tutarlı yeni iş sözleşmeleri ve kâr payı dağıtım kararlarını yapay zeka ile anında sınıflandırıp bildirim olarak sunar.',
+      aTr: 'VektorFin KAP motoru Kamuyu Aydınlatma Platformu\'nu canlı olarak tarar. Şirketlerin pay geri alımları (Hisse fiyatını yukarı destekleyen en güçlü pozitif sinyal), yüksek tutarlı yeni iş sözleşmeleri ve kâr payı dağıtım kararlarını yapay zeka ile anında sınıflandırıp bildirim olarak sunar.',
       aEn: 'The KAP engine monitors official disclosures in real time. Share buybacks (one of the strongest institutional price catalysts), massive new contract wins, and dividend distribution votes are classified via AI sentiment to give you immediate execution advantage.',
       category: 'quant',
       tag: 'KAP Haberleri',
@@ -245,8 +245,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
     {
       qTr: 'USD ve TRY varlıklarım portföyümde nasıl hesaplanır?',
       qEn: 'How are USD and TRY holdings calculated in my portfolio?',
-      aTr: 'MarketPulse çift para birimli entegre portföy defterine sahiptir. ABD hisseleriniz (Midas / US) canlı TCMB / serbest piyasa USD/TRY kuruyla anlık olarak TL\'ye dönüştürülür. İsterseniz portföy sayfasındaki "TRY / USD" butonuyla tüm portföyünüzü tek dokunuşla dolar veya lira bazında görüntüleyebilirsiniz.',
-      aEn: 'MarketPulse supports seamless multi-currency accounting. Your US holdings are converted to TRY using live exchange rates. Use the "TRY / USD" toggle in the Portfolio header to view your entire net worth denominated in either currency with 1 tap.',
+      aTr: 'VektorFin çift para birimli entegre portföy defterine sahiptir. ABD hisseleriniz (Midas / US) canlı TCMB / serbest piyasa USD/TRY kuruyla anlık olarak TL\'ye dönüştürülür. İsterseniz portföy sayfasındaki "TRY / USD" butonuyla tüm portföyünüzü tek dokunuşla dolar veya lira bazında görüntüleyebilirsiniz.',
+      aEn: 'VektorFin supports seamless multi-currency accounting. Your US holdings are converted to TRY using live exchange rates. Use the "TRY / USD" toggle in the Portfolio header to view your entire net worth denominated in either currency with 1 tap.',
       category: 'portfolio',
       tag: 'Döviz & Kurlar',
     },
@@ -323,13 +323,13 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold text-blue-100">
             <span>💡</span>
-            <span>{language === 'tr' ? 'MarketPulse Akademi & Bilgi Merkezi' : 'MarketPulse Academy & Documentation'}</span>
+            <span>{language === 'tr' ? 'VektorFin Akademi & Bilgi Merkezi' : 'VektorFin Academy & Documentation'}</span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
             {language === 'tr'
-              ? 'MarketPulse\'ı Nasıl Kullanırsınız? Eksiksiz Rehber'
-              : 'How to Use MarketPulse: Complete User Guide'}
+              ? 'VektorFin\'ı Nasıl Kullanırsınız? Eksiksiz Rehber'
+              : 'How to Use VektorFin: Complete User Guide'}
           </h1>
 
           <p className="text-sm sm:text-base text-blue-100/90 leading-relaxed">
@@ -397,7 +397,7 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 {language === 'tr' ? '3 Adımda Kolay Başlangıç Kılavuzu' : '3-Step Quick Start Guide'}
               </h2>
               <p className="text-xs text-slate-500">
-                {language === 'tr' ? 'MarketPulse ile ilk 5 dakikada kurumsal standartta yatırım yapın' : 'Get started like an institutional investor in 5 minutes'}
+                {language === 'tr' ? 'VektorFin ile ilk 5 dakikada kurumsal standartta yatırım yapın' : 'Get started like an institutional investor in 5 minutes'}
               </p>
             </div>
           </div>
@@ -665,8 +665,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               </div>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 {language === 'tr'
-                  ? 'MarketPulse asla "kara kutu" tahminler üretmez. Her sinyal kartında algoritmanın doğruladığı kesin nicel şartlar, strateji tezi ve matematiksel risk/ödül haritası listelenir. Böylece bir hisseyi neden aldığınızı ve hangi şartta çıkacağınızı her zaman tam olarak bilirsiniz.'
-                  : 'MarketPulse never relies on opaque black-box predictions. Every trade card explicitly enumerates the exact mathematical conditions satisfied, trade thesis rationale, and calculated risk-to-reward ratios so you always know why a setup triggered and where to exit.'}
+                  ? 'VektorFin asla "kara kutu" tahminler üretmez. Her sinyal kartında algoritmanın doğruladığı kesin nicel şartlar, strateji tezi ve matematiksel risk/ödül haritası listelenir. Böylece bir hisseyi neden aldığınızı ve hangi şartta çıkacağınızı her zaman tam olarak bilirsiniz.'
+                  : 'VektorFin never relies on opaque black-box predictions. Every trade card explicitly enumerates the exact mathematical conditions satisfied, trade thesis rationale, and calculated risk-to-reward ratios so you always know why a setup triggered and where to exit.'}
               </p>
             </div>
 
@@ -964,8 +964,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               </div>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 {language === 'tr'
-                  ? 'Portföyünüzde kâra geçmiş bir hissede en zor psikolojik karar: "Ne zaman satmalıyım?" ve "Düzeltme yaparsa nereden daha ucuza geri alabilirim?" sorularıdır. MarketPulse, her portföy varlığı için canlı teknik göstergeleri (RSI, SMA50, SMA200), maliyetinizi ve KAP bildirimlerini analiz ederek matematiksel 3 kademeli uygulama planı üretir:'
-                  : 'For profitable holdings, the most challenging trading dilemmas are: "When should I bank profits?" and "Where can I rebuy cheaper during a correction without FOMO?" MarketPulse analyzes real-time indicators (RSI, 50/200 SMAs), your entry cost, and KAP disclosures to generate an itemized 3-tier execution blueprint:'}
+                  ? 'Portföyünüzde kâra geçmiş bir hissede en zor psikolojik karar: "Ne zaman satmalıyım?" ve "Düzeltme yaparsa nereden daha ucuza geri alabilirim?" sorularıdır. VektorFin, her portföy varlığı için canlı teknik göstergeleri (RSI, SMA50, SMA200), maliyetinizi ve KAP bildirimlerini analiz ederek matematiksel 3 kademeli uygulama planı üretir:'
+                  : 'For profitable holdings, the most challenging trading dilemmas are: "When should I bank profits?" and "Where can I rebuy cheaper during a correction without FOMO?" VektorFin analyzes real-time indicators (RSI, 50/200 SMAs), your entry cost, and KAP disclosures to generate an itemized 3-tier execution blueprint:'}
               </p>
             </div>
 
@@ -1174,8 +1174,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               </div>
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 {language === 'tr'
-                  ? 'Kamuyu Aydınlatma Platformu\'nda günde yüzlerce bildirim yayımlanır. MarketPulse, yapay zeka vektör gömmeleri (Gemini embeddings) ve Supabase pgvector motoru kullanarak şirket açıklamalarını anlamsal olarak analiz eder ve hisse fiyatına doğrudan etki eden kurumsal katalizörleri ayıklar.'
-                  : 'Hundreds of disclosures are published daily on KAP. MarketPulse uses Gemini embeddings and Supabase pgvector to analyze corporate filings semantically, extracting high-impact institutional catalysts.'}
+                  ? 'Kamuyu Aydınlatma Platformu\'nda günde yüzlerce bildirim yayımlanır. VektorFin, yapay zeka vektör gömmeleri (Gemini embeddings) ve Supabase pgvector motoru kullanarak şirket açıklamalarını anlamsal olarak analiz eder ve hisse fiyatına doğrudan etki eden kurumsal katalizörleri ayıklar.'
+                  : 'Hundreds of disclosures are published daily on KAP. VektorFin uses Gemini embeddings and Supabase pgvector to analyze corporate filings semantically, extracting high-impact institutional catalysts.'}
               </p>
             </div>
 

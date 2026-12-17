@@ -1185,7 +1185,7 @@ ${cleanSym} is a designated long-term dividend compounder (Current: ${curr}${ass
         {/* Footer */}
         <div className="p-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-850 flex justify-between items-center text-xs">
           <span className="text-gray-400 text-[11px]">
-            Real-time Autonomous Reasoning Engine · Powered by MarketPulse AI
+            Real-time Autonomous Reasoning Engine · Powered by VektorFin AI
           </span>
           <button
             onClick={onClose}

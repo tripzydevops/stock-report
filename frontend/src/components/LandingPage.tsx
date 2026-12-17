@@ -218,7 +218,7 @@ export default function LandingPage({
             <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
               <Activity className="w-4 h-4 text-blue-400" />
             </div>
-            <span className="font-bold text-base tracking-tight text-white">MarketPulse</span>
+            <span className="font-bold text-base tracking-tight text-white">VektorFin</span>
             <span className="hidden sm:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
               BIST &amp; US
             </span>
@@ -653,7 +653,7 @@ export default function LandingPage({
         {/* Bottom Conversion CTA */}
         <section className="rounded-2xl bg-gradient-to-br from-[#0F172A] to-[#0A0D14] border border-slate-800 p-6 sm:p-10 text-center space-y-4">
           <h2 className="text-2xl sm:text-3xl font-bold text-white">
-            {isTr ? 'Ücretsiz MarketPulse hesabınızı oluşturun' : 'Create your free MarketPulse account'}
+            {isTr ? 'Ücretsiz VektorFin hesabınızı oluşturun' : 'Create your free VektorFin account'}
           </h2>
           <p className="text-sm text-slate-400 max-w-xl mx-auto">
             {isTr
@@ -701,7 +701,7 @@ export default function LandingPage({
                 {isTr ? 'İade Politikası' : 'Refund Policy'}
               </Link>
             </div>
-            <span>© 2026 MarketPulse</span>
+            <span>© 2026 VektorFin</span>
           </div>
         </section>
       </main>
