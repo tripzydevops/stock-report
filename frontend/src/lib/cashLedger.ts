@@ -151,7 +151,7 @@ export function calculateLedgerCash(
           runningCashUSD += ev.amount;
           totalDepositsUSD += ev.amount;
         } else if (ev.transferType === 'WITHDRAWAL') {
-          runningCashUSD = Math.max(0, runningCashUSD - ev.amount);
+          runningCashUSD -= ev.amount;
           totalWithdrawalsUSD += ev.amount;
         } else if (ev.transferType === 'DIVIDEND') {
           runningCashUSD += ev.amount;
@@ -163,14 +163,7 @@ export function calculateLedgerCash(
           totalSellsUSD += ev.amount;
         } else if (ev.side === 'BUY') {
           totalBuysUSD += ev.amount;
-          if (ev.amount > runningCashUSD) {
-            const shortfall = ev.amount - runningCashUSD;
-            totalDepositsUSD += shortfall; // Inferred auto-fund native USD shortfall
-            inferredFundingUSD += shortfall;
-            runningCashUSD = 0;
-          } else {
-            runningCashUSD -= ev.amount;
-          }
+          runningCashUSD -= ev.amount;
         }
       }
     } else {
@@ -180,7 +173,7 @@ export function calculateLedgerCash(
           runningCashTRY += ev.amount;
           totalDepositsTRY += ev.amount;
         } else if (ev.transferType === 'WITHDRAWAL') {
-          runningCashTRY = Math.max(0, runningCashTRY - ev.amount);
+          runningCashTRY -= ev.amount;
           totalWithdrawalsTRY += ev.amount;
         } else if (ev.transferType === 'DIVIDEND') {
           runningCashTRY += ev.amount;
@@ -192,17 +185,23 @@ export function calculateLedgerCash(
           totalSellsTRY += ev.amount;
         } else if (ev.side === 'BUY') {
           totalBuysTRY += ev.amount;
-          if (ev.amount > runningCashTRY) {
-            const shortfall = ev.amount - runningCashTRY;
-            totalDepositsTRY += shortfall; // Inferred auto-fund native TRY shortfall
-            inferredFundingTRY += shortfall;
-            runningCashTRY = 0;
-          } else {
-            runningCashTRY -= ev.amount;
-          }
+          runningCashTRY -= ev.amount;
         }
       }
     }
+  }
+
+  // Only infer missing funding if overall net cash for a currency is negative
+  // (avoids double-counting when a deposit is logged on a later date than earlier buys)
+  if (runningCashUSD < 0) {
+    inferredFundingUSD = Math.abs(runningCashUSD);
+    totalDepositsUSD += inferredFundingUSD;
+    runningCashUSD = 0;
+  }
+  if (runningCashTRY < 0) {
+    inferredFundingTRY = Math.abs(runningCashTRY);
+    totalDepositsTRY += inferredFundingTRY;
+    runningCashTRY = 0;
   }
 
   const isLedgerEmpty = filledOrders.length === 0 && cleanTransfers.length === 0 && initialBaseDepositTRY === 0;
