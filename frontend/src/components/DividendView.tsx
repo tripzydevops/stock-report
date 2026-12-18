@@ -16,6 +16,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { DividendAsset } from '../lib/supabaseClient';
+import { normalizeSearch } from '../lib/searchNormalize';
 import DividendPortfolioLab from './DividendPortfolioLab';
 import DividendRaindropCalendar from './DividendRaindropCalendar';
 import DividendAdvisorView from './DividendAdvisorView';
@@ -340,9 +341,9 @@ export default function DividendView({
 
       // Live search
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const mSym = asset.symbol.toLowerCase().includes(q);
-        const mName = asset.name.toLowerCase().includes(q);
+        const q = normalizeSearch(searchQuery.trim());
+        const mSym = normalizeSearch(asset.symbol).includes(q);
+        const mName = normalizeSearch(asset.name).includes(q);
         if (!mSym && !mName) return false;
       }
       return true;

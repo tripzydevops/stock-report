@@ -7,6 +7,7 @@ import { DateRangeFilter, isDateInRange } from '../lib/dateFilter';
 import { useLanguage } from '../context/LanguageContext';
 import { SourceProvenanceChip, FreshnessIndicator } from './SourceProvenanceChip';
 import Pagination from './Pagination';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 interface CatalystFeedViewProps {
   catalysts: MarketCatalyst[];
@@ -166,9 +167,9 @@ export default function CatalystFeedView({
     // If not using server search matches, do local substring match
     if (semanticMatches === null && searchQuery.trim() !== '') {
       const matchesSearch = 
-        item.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.aiTakeaway.toLowerCase().includes(searchQuery.toLowerCase());
+        normalizeSearch(item.symbol).includes(normalizeSearch(searchQuery)) ||
+        normalizeSearch(item.title).includes(normalizeSearch(searchQuery)) ||
+        normalizeSearch(item.aiTakeaway).includes(normalizeSearch(searchQuery));
       if (!matchesSearch) return false;
     }
 

@@ -5,6 +5,7 @@ import { ScannedTradeSignal } from '../lib/supabaseClient';
 import { calculateExitDate } from '../lib/tradeTiming';
 import { useLanguage } from '../context/LanguageContext';
 import Pagination from './Pagination';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 interface ScanSignalsLedgerProps {
   signals: ScannedTradeSignal[];
@@ -54,8 +55,8 @@ export default function ScanSignalsLedger({ signals, onSelectTicker }: ScanSigna
     const matchesMarket = marketFilter === 'ALL' || s.market === marketFilter;
     const matchesStrategy = strategyFilter === 'ALL' || s.strategy === strategyFilter;
     const matchesSearch = searchTerm === '' || 
-      s.symbol.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      s.name.toLowerCase().includes(searchTerm.toLowerCase());
+      normalizeSearch(s.symbol).includes(normalizeSearch(searchTerm)) || 
+      normalizeSearch(s.name).includes(normalizeSearch(searchTerm));
     return matchesStatus && matchesMarket && matchesStrategy && matchesSearch;
   });
 

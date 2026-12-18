@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { Pagination } from './Pagination';
 
 import { AssetData } from '../lib/supabaseClient';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 export type { AssetData };
 
@@ -39,8 +40,8 @@ export default function AssetTable({ assets, onSelectAsset }: AssetTableProps) {
   const filteredAssets = assets.filter(a => {
     const matchesMarket = filter === 'All' || a.market === filter;
     const matchesSearch = search === '' || 
-      a.symbol.toLowerCase().includes(search.toLowerCase()) || 
-      a.name.toLowerCase().includes(search.toLowerCase());
+      normalizeSearch(a.symbol).includes(normalizeSearch(search)) || 
+      normalizeSearch(a.name).includes(normalizeSearch(search));
     if (!matchesMarket || !matchesSearch) return false;
     if (quickPreset === 'oversold') return typeof a.rsi === 'number' && a.rsi > 0 && a.rsi <= 35;
     if (quickPreset === 'gainers') return (a.changePercent ?? 0) > 0;

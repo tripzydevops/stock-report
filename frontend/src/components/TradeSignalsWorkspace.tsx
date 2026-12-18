@@ -18,6 +18,7 @@ import { supabase, PortfolioItem, OpeningDirectionItem } from '../lib/supabaseCl
 import { useLanguage } from '../context/LanguageContext';
 import { TradeSignal } from './TradeCard';
 import InteractiveCanvasChart, { ChartPriceBar } from './InteractiveCanvasChart';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 interface TradeSignalsWorkspaceProps {
   signals: TradeSignal[];
@@ -170,18 +171,12 @@ export default function TradeSignalsWorkspace({
   }, [orbItems]);
 
   const filteredSignals = useMemo(() => {
-    const norm = (s: string) =>
-      s
-        .toLocaleLowerCase('tr-TR')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/ı/g, 'i');
-    const q = norm(searchQuery.trim());
+    const q = normalizeSearch(searchQuery.trim());
     const todayIso = new Date().toLocaleDateString('en-CA');
     return signals.filter((sig) => {
       const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
       if (q) {
-        const hay = norm(`${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`);
+        const hay = normalizeSearch(`${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`);
         if (!hay.includes(q)) return false;
       }
       if (activeFilter === 'TODAY' && (sig.date || '').slice(0, 10) !== todayIso) return false;

@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import Pagination from './Pagination';
 import { searchAssets, resolveUnambiguousAlias } from '../lib/assetSearch';
 import { DividendAsset } from '../lib/supabaseClient';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 export interface WatchlistItemData {
   id: string;
@@ -665,10 +666,10 @@ export default function WatchlistView({ onAddToPortfolio, onOpenAuthModal, onSel
         if (marketFilter === 'ALERTS' && !item.alertAbove && !item.alertBelow) return false;
 
         if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const matchSym = item.symbol.toLowerCase().includes(q);
-          const matchName = item.name.toLowerCase().includes(q);
-          const matchNotes = (item.notes || '').toLowerCase().includes(q);
+          const q = normalizeSearch(searchQuery);
+          const matchSym = normalizeSearch(item.symbol).includes(q);
+          const matchName = normalizeSearch(item.name).includes(q);
+          const matchNotes = normalizeSearch(item.notes || '').includes(q);
           if (!matchSym && !matchName && !matchNotes) return false;
         }
 

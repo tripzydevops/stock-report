@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 export interface CommandPaletteAsset {
   symbol: string;
@@ -172,12 +173,12 @@ export default function CommandPaletteModal({
   ], [language, onClose, onNavigateTab, onOpenCoPilotDrawer, onTriggerSync, onOpenReports]);
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearch(query.trim());
     const matchedCommands = q
       ? baseCommands.filter(
           (c) =>
-            c.title.toLowerCase().includes(q) ||
-            c.subtitle.toLowerCase().includes(q)
+            normalizeSearch(c.title).includes(q) ||
+            normalizeSearch(c.subtitle).includes(q)
         )
       : baseCommands;
 
@@ -187,8 +188,8 @@ export default function CommandPaletteModal({
       for (const a of assets) {
         const clean = (a.symbol || '').replace('.IS', '').trim().toUpperCase();
         if (!clean || seen.has(clean)) continue;
-        const nameMatch = (a.name || '').toLowerCase().includes(q);
-        const symMatch = clean.toLowerCase().includes(q);
+        const nameMatch = normalizeSearch(a.name || '').includes(q);
+        const symMatch = normalizeSearch(clean).includes(q);
         if (symMatch || nameMatch) {
           seen.add(clean);
           const priceStr =

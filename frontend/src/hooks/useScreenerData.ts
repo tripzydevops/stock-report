@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { normalizeSearch } from '../lib/searchNormalize';
 
 export type ScreenerAssetTab = 'all' | 'us_stock' | 'bist_stock' | 'etf' | 'reit_bdc' | 'tefas';
 export type ScreenerViewMode = 'score' | 'raw';
@@ -250,20 +251,14 @@ export function useScreenerData() {
     let hiddenForNull = 0;
 
     // 1. Asset tab + text search (normalize Turkish İ/ı/diacritics so "banvit" matches "BANVİT")
-    const norm = (s: string) =>
-      s
-        .toLocaleLowerCase('tr-TR')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/ı/g, 'i');
-    const q = norm(search.trim());
+    const q = normalizeSearch(search.trim());
     const tabMatches = rows.filter((r) => {
       if (assetTab === 'us_stock' && !(r.asset_class === 'stock' && r.market === 'US')) return false;
       if (assetTab === 'bist_stock' && !(r.asset_class === 'stock' && r.market === 'BIST')) return false;
       if (assetTab === 'etf' && r.asset_class !== 'etf') return false;
       if (assetTab === 'reit_bdc' && !isReitOrBdc(r)) return false;
       if (assetTab === 'tefas' && r.market !== 'TEFAS') return false;
-      if (q && !norm(r.symbol).includes(q) && !norm(r.name).includes(q)) return false;
+      if (q && !normalizeSearch(r.symbol).includes(q) && !normalizeSearch(r.name).includes(q)) return false;
       return true;
     });
 
