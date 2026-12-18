@@ -33,7 +33,10 @@ export interface StrategyCriterionSpec {
     | 'operatingMarginPct'
     | 'peRatio'
     | 'pbRatio'
-    | 'psRatio';
+    | 'psRatio'
+    | 'dividendStreakYears'
+    | 'dividendGrowth3y'
+    | 'payoutPct';
   label: string;
   labelTr: string;
   ruleLabel: string;
@@ -44,7 +47,8 @@ export interface StrategyCriterionSpec {
   bistThreshold?: number;
   bistMaxThreshold?: number;
   bistFinancialThreshold?: number;
-  format: 'pct' | 'ratio' | 'currency_compact';
+  mandatory?: boolean;
+  format: 'pct' | 'ratio' | 'currency_compact' | 'years';
 }
 
 export interface StrategyDefinition {
@@ -68,6 +72,8 @@ export interface RawFundamentalAsset {
   compositeScore: number | null;
   latestPrice: number | null;
   dividendYieldFallbackPct?: number | null;
+  /** Calendar year -> total dividend per share paid (ex-date based) */
+  dividendHistory?: Record<number, number> | null;
   fundamentalsData: Record<string, any> | null;
 }
 
@@ -83,6 +89,9 @@ export interface ExtractedMetrics {
   pegRatio: number | null;
   pegIsEstimated: boolean;
   dividendYield: number | null;
+  dividendStreakYears: number | null;
+  dividendGrowth3y: number | null;
+  payoutPct: number | null;
   operatingMarginPct: number | null;
   peRatio: number | null;
   pbRatio: number | null;
@@ -185,13 +194,17 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     nameTr: 'Kaliteli Temettü Bileşikçileri',
     tagline: 'Cash-generative dividend payers with high ROE, healthy margins, and conservative leverage.',
     taglineTr: 'Yüksek ROE, güçlü faaliyet marjı, düşük borç ve pozitif nakit akışına sahip temettü hisseleri.',
-    minPassedToInclude: 4,
+    minPassedToInclude: 8,
     criteria: [
-      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
-      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, mandatory: true, format: 'pct' },
+      { key: 'dividendStreakYears', label: 'Paid Streak', labelTr: 'Kesintisiz Temettü', ruleLabel: '≥ 5 yrs', bistRuleLabel: '≥ 4 yrs', op: 'gte', threshold: 5, bistThreshold: 4, mandatory: true, format: 'years' },
+      { key: 'dividendGrowth3y', label: 'Div Growth (3Y CAGR)', labelTr: 'Temettü Büyümesi (3Y)', ruleLabel: '≥ 5%/yr', bistRuleLabel: '≥ 20%/yr', op: 'gte', threshold: 5, bistThreshold: 20, mandatory: true, format: 'pct' },
+      { key: 'payoutPct', label: 'Payout Ratio', labelTr: 'Dağıtım Oranı', ruleLabel: '1–75%', op: 'between', threshold: 1, maxThreshold: 75, mandatory: true, format: 'pct' },
+      { key: 'earnGrowth3y', label: 'Earnings (3Y)', labelTr: 'Kâr Büyümesi (3Y)', ruleLabel: '≥ 20%', bistRuleLabel: '≥ 100% (inflation-adj.)', op: 'gte', threshold: 20, bistThreshold: 100, mandatory: true, format: 'pct' },
+      { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, mandatory: true, format: 'pct' },
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 1.0', op: 'lte', threshold: 1.0, format: 'ratio' },
       { key: 'operatingMarginPct', label: 'Op Margin', labelTr: 'Faaliyet Marjı', ruleLabel: '≥ 10%', op: 'gte', threshold: 10, format: 'pct' },
-      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
+      { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, mandatory: true, format: 'currency_compact' },
     ],
   },
   // 7 Legendary Investor Inspired Strategies
@@ -210,7 +223,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'cashFlow', label: 'Cash Flow (TTM)', labelTr: 'Nakit Akışı (TTM)', ruleLabel: '> 0', op: 'gt', threshold: 0, format: 'currency_compact' },
       { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 25', bistRuleLabel: '≤ 14', op: 'lte', threshold: 25, bistThreshold: 14, format: 'ratio' },
       { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 5.0', bistRuleLabel: '≤ 2.5', op: 'lte', threshold: 5.0, bistThreshold: 2.5, format: 'ratio' },
-      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '> 0%', op: 'gt', threshold: 0, format: 'pct' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '> 0%', op: 'gt', threshold: 0, mandatory: true, format: 'pct' },
     ],
   },
   {
@@ -225,7 +238,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
       { key: 'debtToEquity', label: 'Debt / Equity', labelTr: 'Borç / Özsermaye', ruleLabel: '≤ 0.5', op: 'lte', threshold: 0.5, format: 'ratio' },
       { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 10', bistRuleLabel: '≤ 8', op: 'lte', threshold: 10, bistThreshold: 8, format: 'ratio' },
       { key: 'pbRatio', label: 'P/B Ratio', labelTr: 'PD/DD', ruleLabel: '≤ 1.0', bistRuleLabel: '≤ 0.70', op: 'lte', threshold: 1.0, bistThreshold: 0.7, format: 'ratio' },
-      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, format: 'pct' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 2.0%', op: 'gte', threshold: 2.0, mandatory: true, format: 'pct' },
     ],
   },
   {
@@ -269,7 +282,7 @@ export const SUPERINVESTOR_STRATEGIES: StrategyDefinition[] = [
     criteria: [
       { key: 'roePct', label: 'ROE', labelTr: 'ROE', ruleLabel: '≥ 15%', bistRuleLabel: '≥ 12% (Fin ≥ 25%)', op: 'gte', threshold: 15, bistThreshold: 12, bistFinancialThreshold: 25, format: 'pct' },
       { key: 'peRatio', label: 'P/E Ratio', labelTr: 'F/K Oranı', ruleLabel: '≤ 12', bistRuleLabel: '≤ 8', op: 'lte', threshold: 12, bistThreshold: 8, format: 'ratio' },
-      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 3.0%', op: 'gte', threshold: 3.0, format: 'pct' },
+      { key: 'dividendYield', label: 'Div Yield', labelTr: 'Temettü Verimi', ruleLabel: '≥ 3.0%', op: 'gte', threshold: 3.0, mandatory: true, format: 'pct' },
     ],
   },
   {
@@ -427,6 +440,9 @@ export function extractFundamentalMetrics(data: Record<string, any> | null): Ext
     pegRatio,
     pegIsEstimated,
     dividendYield: dividendYield !== null ? round(dividendYield, 2) : null,
+    dividendStreakYears: null,
+    dividendGrowth3y: null,
+    payoutPct: null,
     operatingMarginPct: operatingMarginPct !== null ? round(operatingMarginPct, 1) : null,
     peRatio,
     pbRatio,
@@ -566,6 +582,23 @@ export function evaluateSuperinvestorStrategies(
     ) {
       metrics.dividendYield = round(asset.dividendYieldFallbackPct, 2);
     }
+    // Dividend consistency, growth and payout (history from asset_dividends)
+    const hist = asset.dividendHistory;
+    if (hist) {
+      const lastFullYear = new Date().getFullYear() - 1;
+      let streak = 0;
+      for (let y = lastFullYear; (hist[y] ?? 0) > 0; y--) streak++;
+      metrics.dividendStreakYears = streak;
+      const oldDiv = hist[lastFullYear - 3];
+      const newDiv = hist[lastFullYear];
+      if (oldDiv > 0 && newDiv > 0) {
+        metrics.dividendGrowth3y = round((Math.pow(newDiv / oldDiv, 1 / 3) - 1) * 100, 1);
+      }
+    }
+    // Payout = DPS / EPS = yield% x P/E
+    if (metrics.dividendYield !== null && metrics.dividendYield > 0 && metrics.peRatio !== null && metrics.peRatio > 0) {
+      metrics.payoutPct = round(metrics.dividendYield * metrics.peRatio, 1);
+    }
     const sector = cleanSector(asset.sector, asset.fundamentalsData);
     return { asset, metrics, sector };
   });
@@ -589,7 +622,8 @@ export function evaluateSuperinvestorStrategies(
       });
 
       const passedCount = evaluated.filter((c) => c.passed).length;
-      if (passedCount >= strategy.minPassedToInclude) {
+      const mandatoryOk = strategy.criteria.every((spec, i) => !spec.mandatory || evaluated[i]?.passed);
+      if (passedCount >= strategy.minPassedToInclude && mandatoryOk) {
         rows.push({
           assetId: asset.assetId,
           symbol: asset.symbol.replace(/\.IS$/i, ''),

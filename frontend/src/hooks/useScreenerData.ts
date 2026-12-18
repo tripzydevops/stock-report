@@ -249,15 +249,21 @@ export function useScreenerData() {
   const { filteredRows, hiddenNoDataCount } = useMemo(() => {
     let hiddenForNull = 0;
 
-    // 1. Asset tab + text search
-    const q = search.trim().toLowerCase();
+    // 1. Asset tab + text search (normalize Turkish İ/ı/diacritics so "banvit" matches "BANVİT")
+    const norm = (s: string) =>
+      s
+        .toLocaleLowerCase('tr-TR')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ı/g, 'i');
+    const q = norm(search.trim());
     const tabMatches = rows.filter((r) => {
       if (assetTab === 'us_stock' && !(r.asset_class === 'stock' && r.market === 'US')) return false;
       if (assetTab === 'bist_stock' && !(r.asset_class === 'stock' && r.market === 'BIST')) return false;
       if (assetTab === 'etf' && r.asset_class !== 'etf') return false;
       if (assetTab === 'reit_bdc' && !isReitOrBdc(r)) return false;
       if (assetTab === 'tefas' && r.market !== 'TEFAS') return false;
-      if (q && !r.symbol.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
+      if (q && !norm(r.symbol).includes(q) && !norm(r.name).includes(q)) return false;
       return true;
     });
 

@@ -43,7 +43,8 @@ export async function GET(request: NextRequest) {
     const buildFundQuery = () => {
       let qb = db
         .from('asset_fundamentals')
-        .select('asset_id, data, assets!inner(id, symbol, name, market, currency, sector, is_active)')
+        .select('asset_id, data, assets!inner(id, symbol, name, market, currency, sector, is_active, asset_class)')
+        .eq('assets.asset_class', 'stock')
         .eq('assets.is_active', true);
       if (marketFilter === 'US' || marketFilter === 'BIST') {
         qb = qb.eq('assets.market', marketFilter);
@@ -82,12 +83,46 @@ export async function GET(request: NextRequest) {
       return rows;
     };
 
-    const [fPage1, fPage2, sPage1, sPage2, bistDivRows] = await Promise.all([
+    // Full dividend history (10y) for streak / growth metrics, aggregated per asset per calendar year
+    const cutoff10yIso = `${new Date().getFullYear() - 10}-01-01`;
+    const fetchDividendHistory = async (): Promise<Map<string, Record<number, number>>> => {
+      const out = new Map<string, Record<number, number>>();
+      const pageSize = 1000;
+      for (let page = 0; page < 40; page++) {
+        const from = page * pageSize;
+        const { data, error } = await db
+          .from('asset_dividends')
+          .select('asset_id, amount, ex_date')
+          .gte('ex_date', cutoff10yIso)
+          .lte('ex_date', todayIso)
+          .order('ex_date', { ascending: false })
+          .order('asset_id', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) {
+          console.error(`[superinvestor] dividend history page ${page} failed:`, error.message);
+          break;
+        }
+        const batch = data || [];
+        for (const d of batch) {
+          const amt = Number(d.amount) || 0;
+          if (!d.asset_id || amt <= 0 || !d.ex_date) continue;
+          const y = Number(String(d.ex_date).slice(0, 4));
+          const rec = out.get(String(d.asset_id)) || {};
+          rec[y] = (rec[y] || 0) + amt;
+          out.set(String(d.asset_id), rec);
+        }
+        if (batch.length < pageSize) break;
+      }
+      return out;
+    };
+
+    const [fPage1, fPage2, sPage1, sPage2, bistDivRows, divHistory] = await Promise.all([
       buildFundQuery().range(0, 999),
       buildFundQuery().range(1000, 1999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(0, 999),
       db.from('v_asset_screener').select('asset_id, latest_price, composite_score').range(1000, 1999),
       fetchAllBistDividends(),
+      fetchDividendHistory(),
     ]);
 
     if (fPage1.error) {
@@ -135,6 +170,7 @@ export async function GET(request: NextRequest) {
         compositeScore: sc?.compositeScore ?? null,
         latestPrice,
         dividendYieldFallbackPct: fallbackYield && fallbackYield <= 25 ? fallbackYield : null,
+        dividendHistory: divHistory.get(String(a.id)) ?? null,
         fundamentalsData: row.data as Record<string, any>,
       });
     }

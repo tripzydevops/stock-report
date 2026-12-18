@@ -62,6 +62,7 @@ function formatCriterionValue(
   if (val === null || !Number.isFinite(val)) return '—';
   if (spec.format === 'pct') return `${val.toFixed(1)}%`;
   if (spec.format === 'ratio') return val.toFixed(2);
+  if (spec.format === 'years') return `${val} yrs`;
   return formatCompactCurrency(val, currency);
 }
 

@@ -170,12 +170,18 @@ export default function TradeSignalsWorkspace({
   }, [orbItems]);
 
   const filteredSignals = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const norm = (s: string) =>
+      s
+        .toLocaleLowerCase('tr-TR')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ı/g, 'i');
+    const q = norm(searchQuery.trim());
     const todayIso = new Date().toLocaleDateString('en-CA');
     return signals.filter((sig) => {
       const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
       if (q) {
-        const hay = `${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`.toLowerCase();
+        const hay = norm(`${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`);
         if (!hay.includes(q)) return false;
       }
       if (activeFilter === 'TODAY' && (sig.date || '').slice(0, 10) !== todayIso) return false;
