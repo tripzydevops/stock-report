@@ -1879,14 +1879,32 @@ export default function Home() {
 
         let allSignalsRegistry: ScannedTradeSignal[] = [...INITIAL_SCANNED_SIGNALS];
 
-        // 3. Fetch All Trade Signals (Open + Resolved Audit Ledger), Recovery Tracking Data & Open Holdings
+        // 3. Fetch All Trade Signals (paginated past Supabase's 1,000-row cap), Recovery Tracking Data & Open Holdings
+        const fetchAllTradeSignals = async () => {
+          const rows: any[] = [];
+          const pageSize = 1000;
+          for (let page = 0; page < 10; page++) {
+            const from = page * pageSize;
+            const { data, error } = await supabase
+              .from('trade_signals')
+              .select('*, assets(symbol, name, market)')
+              .order('signal_date', { ascending: false })
+              .order('id', { ascending: true })
+              .range(from, from + pageSize - 1);
+            if (error || !data) break;
+            rows.push(...data);
+            if (data.length < pageSize) break;
+          }
+          return { data: rows };
+        };
+
         const [
           { data: allSigData },
           { data: recoveryTrackingData },
           { data: recoveryEventsData },
           { data: openHeldPositionsData }
         ] = await Promise.all([
-          supabase.from('trade_signals').select('*, assets(symbol, name, market)').order('signal_date', { ascending: false }),
+          fetchAllTradeSignals(),
           supabase.from('signal_recovery_tracking').select('*'),
           supabase.from('signal_recovery_events').select('*'),
           supabase.from('portfolio_positions').select('assets(symbol)').eq('is_open', true).gt('quantity', 0),
