@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
         const from = page * pageSize;
         const { data, error } = await db
           .from('asset_dividends')
-          .select('asset_id, amount, ex_date')
+          .select('asset_id, amount, net_amount, ex_date')
           .gte('ex_date', cutoff10yIso)
           .lte('ex_date', todayIso)
           .order('ex_date', { ascending: false })
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
         }
         const batch = data || [];
         for (const d of batch) {
-          const amt = Number(d.amount) || 0;
+          const amt = Number(d.amount) > 0 ? Number(d.amount) : (Number(d.net_amount) || 0);
           if (!d.asset_id || amt <= 0 || !d.ex_date) continue;
           const y = Number(String(d.ex_date).slice(0, 4));
           const rec = out.get(String(d.asset_id)) || {};
