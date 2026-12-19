@@ -246,12 +246,14 @@ def parse_isyatirim_mali_tablo(
     currency: str = "TRY",
     max_annual: int = 4,
     max_quarterly: int = 8,
+    symbol: str = "",
 ) -> Dict[str, Any]:
     """
     Pure parser converting `{(year, period): {itemCode: float}}` into MarketPulse's
     normalized financials & balance-sheet structure.
     """
     group = "UFRS" if str(financial_group).upper() == "UFRS" else "XI_29"
+    sym_label = symbol or "UNKNOWN"
 
     # 1. Annual rows (period == 12)
     annual_keys = sorted(pk for pk in period_data.keys() if pk[1] == 12)[-max_annual:]
@@ -262,6 +264,20 @@ def parse_isyatirim_mali_tablo(
         ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
         if sales is None and ebitda is None and net_inc is None:
             continue
+        if group == "XI_29":
+            missing = []
+            if sales is None:
+                missing.append("sales")
+            if net_inc is None:
+                missing.append("netIncome")
+            if missing:
+                logger.warning(
+                    "İş Yatırım partial schema drift for %s (%s %s): missing %s",
+                    sym_label,
+                    group,
+                    str(yr),
+                    ", ".join(missing),
+                )
         annual_rows.append({
             "period": str(yr),
             "periodDisplay": str(yr),
@@ -291,8 +307,22 @@ def parse_isyatirim_mali_tablo(
             ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
             if sales is None and ebitda is None and net_inc is None:
                 continue
+            period_label = f"{str(yr)[-2:]}-{per}M"
+            missing = []
+            if sales is None:
+                missing.append("sales")
+            if net_inc is None:
+                missing.append("netIncome")
+            if missing:
+                logger.warning(
+                    "İş Yatırım partial schema drift for %s (%s %s): missing %s",
+                    sym_label,
+                    group,
+                    period_label,
+                    ", ".join(missing),
+                )
             quarterly_rows.append({
-                "period": f"{str(yr)[-2:]}-{per}M",
+                "period": period_label,
                 "periodDisplay": f"{yr} {per}M",
                 "date": f"{yr}-{_PERIOD_END_DAY[per]}",
                 "sales": sales,
@@ -503,7 +533,12 @@ def fetch_bist_financials(
             period_data = _fetch_group_periods(company_code, exchange.upper(), group, now_dt)
             if not period_data or not _has_meaningful_data(period_data, group):
                 continue
-            parsed = parse_isyatirim_mali_tablo(period_data, financial_group=group, currency=exchange.upper())
+            parsed = parse_isyatirim_mali_tablo(
+                period_data,
+                financial_group=group,
+                currency=exchange.upper(),
+                symbol=company_code,
+            )
             if not parsed["annualFinancials"] and not parsed["quarterlyFinancials"]:
                 continue
 

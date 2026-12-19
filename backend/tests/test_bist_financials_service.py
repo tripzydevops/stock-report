@@ -1,3 +1,4 @@
+import logging
 import sys
 from pathlib import Path
 
@@ -161,3 +162,24 @@ def test_parse_schema_drift_with_unrecognized_item_codes_returns_empty():
     assert parsed["totalCash"] is None
     assert parsed["totalDebt"] is None
     assert parsed["stockholdersEquity"] is None
+
+
+def test_partial_schema_drift_warns_for_xi29_only_not_ufrs_banks(caplog):
+    with caplog.at_level(logging.WARNING, logger="app.services.bist_financials_service"):
+        parse_isyatirim_mali_tablo(
+            {(2025, 12): {"3C": 1000.0, "3DF": 200.0}},
+            financial_group="XI_29",
+            symbol="ASELS",
+        )
+    warnings_xi29 = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("ASELS" in m and "2025" in m and "netIncome" in m for m in warnings_xi29)
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.bist_financials_service"):
+        parse_isyatirim_mali_tablo(
+            {(2025, 12): {"3Z": 110000.0, "2O": 440000.0}},
+            financial_group="UFRS",
+            symbol="GARAN",
+        )
+    warnings_ufrs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings_ufrs == []

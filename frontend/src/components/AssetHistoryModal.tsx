@@ -111,6 +111,7 @@ export interface FinancialPeriodItem {
   eps?: number | null;
   epsGrowth?: number | null;
   derived?: boolean;
+  cumulative?: boolean;
 }
 
 type KoyfinTab = 'overview' | 'estimates' | 'target' | 'graphs';
@@ -909,20 +910,30 @@ export default function AssetHistoryModal({
                               ]
                           ).map((p, idx) => {
                             const isDerived = Boolean((p as { derived?: boolean }).derived);
+                            const isCumulative = Boolean((p as { cumulative?: boolean }).cumulative);
                             return (
                               <th
                                 key={idx}
                                 className="py-2.5 px-3 text-right whitespace-nowrap min-w-[88px]"
                                 title={
-                                  isDerived
+                                  isCumulative
                                     ? isTr
-                                      ? 'Türetilmiş Ç4 (Yıllık 10-K − İlk 9 Ay 10-Q; EPS hariç tutulur)'
-                                      : 'Derived Q4 (Full Year 10-K minus 9M 10-Q; EPS omitted)'
-                                    : undefined
+                                      ? 'Kümülatif (TMS 29 enflasyon muhasebesi)'
+                                      : 'Cumulative YTD (TMS 29 inflation accounting)'
+                                    : isDerived
+                                      ? isTr
+                                        ? 'Türetilmiş Ç4 (Yıllık 10-K − İlk 9 Ay 10-Q; EPS hariç tutulur)'
+                                        : 'Derived Q4 (Full Year 10-K minus 9M 10-Q; EPS omitted)'
+                                      : undefined
                                 }
                               >
                                 {p.period}
                                 {isDerived && <span className="ml-0.5 text-amber-500">*</span>}
+                                {isCumulative && (
+                                  <span className="block text-[9px] font-semibold text-sky-500 normal-case">
+                                    {isTr ? 'Kümülatif' : 'Cumulative YTD'}
+                                  </span>
+                                )}
                               </th>
                             );
                           })}
@@ -1055,6 +1066,13 @@ export default function AssetHistoryModal({
                         {isTr
                           ? '* Ç4, yıllık 10-K raporundan ilk 9 aylık (10-Q) toplamın çıkarılmasıyla türetilmiştir; EPS boş bırakılır.'
                           : '* Q4 is derived from FY (10-K) minus 9M (10-Q); EPS is omitted.'}
+                      </p>
+                    )}
+                    {fundamentals?.quarterlyFinancials?.some((p) => p.cumulative) && (
+                      <p className="mt-1 text-[10px] text-sky-600 dark:text-sky-400">
+                        {isTr
+                          ? 'Kümülatif (TMS 29): Her dönem kendi dönem sonu satın alma gücüyle raporlanmıştır; dönemler arası çıkarma veya çeyreklik büyüme hesaplanmaz.'
+                          : 'Cumulative YTD (TMS 29): Each period is reported in its own period-end purchasing power; no cross-period subtraction or QoQ growth is computed.'}
                       </p>
                     )}
                   </div>
