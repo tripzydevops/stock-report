@@ -278,13 +278,14 @@ def test_sync_raw_signals_preserves_structured_explainer(sample_excel_file, monk
     mock_signals.select.return_value.eq.return_value.execute.return_value.data = []  # No existing signals
 
     inserted_signals = []
-    def capture_insert(rows):
+    def capture_insert(rows, *args, **kwargs):
         inserted_signals.extend(rows)
         m = MagicMock()
         m.execute.return_value.data = rows
         return m
 
     mock_signals.insert.side_effect = capture_insert
+    mock_signals.upsert.side_effect = capture_insert
 
     def table_router(table_name):
         if table_name == "assets":
