@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlaskConical, RefreshCw, TrendingUp, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
-import type { ExperimentalSignalItem } from '../app/api/admin/signals-under-test/route';
+import { FlaskConical, RefreshCw, TrendingUp, AlertTriangle, CheckCircle2, ShieldAlert, XCircle, Trophy } from 'lucide-react';
+import type {
+  ExperimentalSignalItem,
+  CompletedExperimentalSignal,
+} from '../app/api/admin/signals-under-test/route';
 
 interface SignalsUnderTestResponse {
   strategy: {
@@ -16,6 +19,15 @@ interface SignalsUnderTestResponse {
   };
   scannedAssets: number;
   signals: ExperimentalSignalItem[];
+  completedSignals?: CompletedExperimentalSignal[];
+  completedStats?: {
+    total: number;
+    wins: number;
+    losses: number;
+    winRatePct: number;
+    avgReturnPct: number;
+    avgR: number;
+  };
   generatedAt: string;
 }
 
@@ -33,6 +45,7 @@ export default function AdminSignalsUnderTestPanel({
   const [error, setError] = useState<string | null>(null);
   const [market, setMarket] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [showGated, setShowGated] = useState(true);
+  const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'SUCCESS' | 'FAILURE'>('ALL');
 
   const fetchSignals = useCallback(async () => {
     setLoading(true);
@@ -59,6 +72,16 @@ export default function AdminSignalsUnderTestPanel({
   }, [fetchSignals]);
 
   const visibleSignals = (data?.signals || []).filter((s) => showGated || s.status !== 'BREADTH_GATED');
+  const visibleCompleted = (data?.completedSignals || [])
+    .filter((c) => showGated || c.breadthPassed)
+    .filter((c) => outcomeFilter === 'ALL' || c.outcome === outcomeFilter);
+  const completedWins = visibleCompleted.filter((c) => c.outcome === 'SUCCESS').length;
+  const completedLosses = visibleCompleted.length - completedWins;
+  const completedWinRate = visibleCompleted.length > 0 ? (completedWins / visibleCompleted.length) * 100 : 0;
+  const completedAvgRet =
+    visibleCompleted.length > 0
+      ? visibleCompleted.reduce((s, c) => s + c.returnPct, 0) / visibleCompleted.length
+      : 0;
   const freshCount = (data?.signals || []).filter((s) => s.status === 'FRESH').length;
   const activeCount = (data?.signals || []).filter((s) => s.status === 'ACTIVE').length;
   const gatedCount = (data?.signals || []).filter((s) => s.status === 'BREADTH_GATED').length;
@@ -278,6 +301,143 @@ export default function AdminSignalsUnderTestPanel({
                       <td className="px-3 py-2.5 text-right font-mono text-slate-300">{sig.riskPct.toFixed(1)}%</td>
                       <td className={`px-3 py-2.5 text-right font-mono ${sig.breadthPassed ? 'text-emerald-400' : 'text-amber-400'}`}>
                         {sig.marketBreadthPct.toFixed(1)}%
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Separate Section: Completed Signals — Success & Failure Scorecard (Last ~60 Trading Bars) */}
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-400" />
+              <span>
+                {isTr
+                  ? 'Tamamlanan Test Sinyalleri — Başarı & Başarısızlık (Son 60 Gün)'
+                  : 'Completed Test Signals — Success & Failure (Last ~60 Bars)'}
+              </span>
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {isTr
+                ? 'Aktif sinyallerden ayrı tutulur. Stop-Loss veya EMA20 Low takip çıkışı ile kapanan işlemler.'
+                : 'Kept separate from live signals. Closed via initial stop-loss or EMA20 Low channel trail exit.'}
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-xs self-start">
+            {(['ALL', 'SUCCESS', 'FAILURE'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setOutcomeFilter(f)}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                  outcomeFilter === f
+                    ? f === 'SUCCESS'
+                      ? 'bg-emerald-600 text-white'
+                      : f === 'FAILURE'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {f === 'ALL'
+                  ? isTr ? 'Tümü' : 'All'
+                  : f === 'SUCCESS'
+                    ? isTr ? 'Başarılı' : 'Success'
+                    : isTr ? 'Başarısız' : 'Failure'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Completed Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 bg-slate-950/50 border-b border-slate-800/80 text-xs font-mono">
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Başarılı (Win)' : 'Success (Wins)'}</span>
+            <span className="text-emerald-400 font-bold text-base">{completedWins}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Başarısız (Loss)' : 'Failure (Losses)'}</span>
+            <span className="text-rose-400 font-bold text-base">{completedLosses}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Başarı Oranı' : 'Win Rate'}</span>
+            <span className="text-white font-bold text-base">{completedWinRate.toFixed(1)}%</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Ort. Getiri' : 'Avg Return'}</span>
+            <span className={`font-bold text-base ${completedAvgRet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {completedAvgRet >= 0 ? '+' : ''}{completedAvgRet.toFixed(2)}%
+            </span>
+          </div>
+        </div>
+
+        {visibleCompleted.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-400">
+            {isTr ? 'Bu filtrede kapanan test sinyali yok.' : 'No completed test signals match this filter.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="px-4 py-2.5 text-left font-medium">{isTr ? 'Hisse' : 'Ticker'}</th>
+                  <th className="px-3 py-2.5 text-center font-medium">{isTr ? 'Sonuç' : 'Outcome'}</th>
+                  <th className="px-3 py-2.5 text-center font-medium">{isTr ? 'Giriş → Çıkış' : 'Entry → Exit'}</th>
+                  <th className="px-3 py-2.5 text-right font-medium">{isTr ? 'Giriş' : 'Entry'}</th>
+                  <th className="px-3 py-2.5 text-right font-medium">{isTr ? 'Çıkış' : 'Exit'}</th>
+                  <th className="px-3 py-2.5 text-right font-medium">{isTr ? 'Getiri %' : 'Return %'}</th>
+                  <th className="px-3 py-2.5 text-right font-medium">R-Mult</th>
+                  <th className="px-3 py-2.5 text-center font-medium">{isTr ? 'Çıkış Nedeni' : 'Exit Reason'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {visibleCompleted.map((c, idx) => {
+                  const isWin = c.outcome === 'SUCCESS';
+                  return (
+                    <tr key={`${c.symbol}-${c.entryDate}-${idx}`} className="hover:bg-slate-800/40 transition-colors">
+                      <td className="px-4 py-2.5">
+                        <div className="font-bold text-white flex items-center gap-1.5">
+                          <span>{c.symbol}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
+                            {c.market}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        {isWin ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            <CheckCircle2 className="w-3 h-3" />
+                            {isTr ? 'BAŞARILI' : 'SUCCESS'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            <XCircle className="w-3 h-3" />
+                            {isTr ? 'BAŞARISIZ' : 'FAILURE'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-center font-mono text-slate-300">
+                        {c.entryDate} → {c.exitDate} <span className="text-slate-500">({c.holdBars}d)</span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-slate-300">{fmtCurr(c.entryPrice, c.currency)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-white font-semibold">{fmtCurr(c.exitPrice, c.currency)}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono font-bold ${isWin ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {c.returnPct >= 0 ? '+' : ''}{c.returnPct.toFixed(2)}%
+                      </td>
+                      <td className={`px-3 py-2.5 text-right font-mono ${c.rMultiple >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                        {c.rMultiple >= 0 ? '+' : ''}{c.rMultiple.toFixed(2)}R
+                      </td>
+                      <td className="px-3 py-2.5 text-center text-[10px] text-slate-400">
+                        {c.exitReason === 'STOP_LOSS'
+                          ? (isTr ? 'Stop-Loss' : 'Stop-Loss')
+                          : (isTr ? 'EMA20L Takip' : 'EMA20L Trail')}
                       </td>
                     </tr>
                   );

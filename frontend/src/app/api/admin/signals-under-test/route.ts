@@ -4,6 +4,25 @@ import { resolveAdminActor } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
+export interface CompletedExperimentalSignal {
+  symbol: string;
+  name: string;
+  market: 'BIST' | 'US';
+  currency: string;
+  entryDate: string;
+  exitDate: string;
+  entryPrice: number;
+  exitPrice: number;
+  initialStop: number;
+  returnPct: number;
+  rMultiple: number;
+  holdBars: number;
+  outcome: 'SUCCESS' | 'FAILURE';
+  exitReason: 'TRAIL_EXIT' | 'STOP_LOSS';
+  marketBreadthPct: number;
+  breadthPassed: boolean;
+}
+
 export interface ExperimentalSignalItem {
   symbol: string;
   name: string;
@@ -245,8 +264,9 @@ export async function GET(request: NextRequest) {
       US: getLatestValidBreadth('US'),
     };
 
-    // 4. Scan last 10 trading bars per asset for Variant D signals still alive above EMA20 Low
+    // 4. Scan last 10 trading bars for live/active signals AND last 60 bars for completed (Success/Failure) signals
     const signals: ExperimentalSignalItem[] = [];
+    const completedSignals: CompletedExperimentalSignal[] = [];
     const MIN_BREADTH_PCT = 50.0;
 
     for (const p of prepared) {
@@ -255,7 +275,7 @@ export async function GET(request: NextRequest) {
       const lastIdx = n - 1;
       const scanStart = Math.max(205, n - 10);
 
-      // Find the most recent valid Variant D entry within the last 10 bars
+      // 4a. Live / Active signals (last 10 bars still holding above EMA20 Low)
       for (let i = lastIdx; i >= scanStart; i--) {
         const atr = atr14[i];
         if (!Number.isFinite(atr) || atr <= 0) continue;
@@ -316,11 +336,104 @@ export async function GET(request: NextRequest) {
         });
         break;
       }
+
+      // 4b. Completed signals (Success / Failure) over the last ~60 trading bars (non-overlapping per symbol)
+      const histStart = Math.max(205, n - 65);
+      let idx = histStart;
+      while (idx < lastIdx) {
+        const atr = atr14[idx];
+        if (!Number.isFinite(atr) || atr <= 0) {
+          idx++;
+          continue;
+        }
+        const prevClose = bars[idx - 1].close;
+        const ret1d = prevClose > 0 ? (bars[idx].close - prevClose) / prevClose : 0;
+        if (asset.market === 'BIST' && ret1d <= -0.095) {
+          idx++;
+          continue;
+        }
+        const isEntry =
+          bars[idx - 2].close <= ema20Hi[idx - 2] &&
+          bars[idx - 1].close > ema20Hi[idx - 1] &&
+          bars[idx].close > bars[idx].open &&
+          bars[idx].close > ema20Hi[idx] &&
+          bars[idx].close > ema200[idx];
+
+        if (!isEntry) {
+          idx++;
+          continue;
+        }
+
+        const entryPrice = bars[idx].close;
+        const initialStop = Math.min(ema20Lo[idx], entryPrice - atr);
+        const risk = Math.max(0.0001, entryPrice - initialStop);
+        const breadthAtEntry = getBreadthPct(asset.market, bars[idx].date) ?? 0;
+
+        let exitIdx = -1;
+        let exitPrice = 0;
+        let exitReason: 'TRAIL_EXIT' | 'STOP_LOSS' = 'TRAIL_EXIT';
+
+        for (let k = idx + 1; k <= lastIdx; k++) {
+          if (bars[k].low <= initialStop) {
+            exitIdx = k;
+            exitPrice = Math.min(bars[k].open, initialStop);
+            exitReason = 'STOP_LOSS';
+            break;
+          }
+          if (bars[k].close < ema20Lo[k]) {
+            exitIdx = k;
+            exitPrice = bars[k].close;
+            exitReason = 'TRAIL_EXIT';
+            break;
+          }
+        }
+
+        if (exitIdx === -1) {
+          // Still open — handled by live/active signals above
+          break;
+        }
+
+        const returnPct = entryPrice > 0 ? ((exitPrice - entryPrice) / entryPrice) * 100 : 0;
+        const rMultiple = (exitPrice - entryPrice) / risk;
+
+        completedSignals.push({
+          symbol: asset.symbol,
+          name: asset.name,
+          market: asset.market,
+          currency: asset.currency,
+          entryDate: bars[idx].date,
+          exitDate: bars[exitIdx].date,
+          entryPrice: Number(entryPrice.toFixed(2)),
+          exitPrice: Number(exitPrice.toFixed(2)),
+          initialStop: Number(initialStop.toFixed(2)),
+          returnPct: Number(returnPct.toFixed(2)),
+          rMultiple: Number(rMultiple.toFixed(2)),
+          holdBars: exitIdx - idx,
+          outcome: returnPct > 0 ? 'SUCCESS' : 'FAILURE',
+          exitReason,
+          marketBreadthPct: breadthAtEntry,
+          breadthPassed: breadthAtEntry >= MIN_BREADTH_PCT,
+        });
+
+        idx = exitIdx + 1;
+      }
     }
 
     // Sort: FRESH first, then ACTIVE, then BREADTH_GATED, then newest date
     const rank = { FRESH: 0, ACTIVE: 1, BREADTH_GATED: 2 };
     signals.sort((a, b) => rank[a.status] - rank[b.status] || b.signalDate.localeCompare(a.signalDate));
+    completedSignals.sort((a, b) => b.exitDate.localeCompare(a.exitDate));
+
+    const wins = completedSignals.filter((c) => c.outcome === 'SUCCESS').length;
+    const losses = completedSignals.length - wins;
+    const avgReturnPct =
+      completedSignals.length > 0
+        ? Number((completedSignals.reduce((s, c) => s + c.returnPct, 0) / completedSignals.length).toFixed(2))
+        : 0;
+    const avgR =
+      completedSignals.length > 0
+        ? Number((completedSignals.reduce((s, c) => s + c.rMultiple, 0) / completedSignals.length).toFixed(2))
+        : 0;
 
     return NextResponse.json({
       strategy: {
@@ -331,6 +444,15 @@ export async function GET(request: NextRequest) {
       breadth: latestBreadth,
       scannedAssets: prepared.length,
       signals,
+      completedSignals,
+      completedStats: {
+        total: completedSignals.length,
+        wins,
+        losses,
+        winRatePct: completedSignals.length > 0 ? Number(((wins / completedSignals.length) * 100).toFixed(1)) : 0,
+        avgReturnPct,
+        avgR,
+      },
       generatedAt: new Date().toISOString(),
     });
   } catch (err: unknown) {
