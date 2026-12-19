@@ -367,8 +367,20 @@ export default function AdminSignalsUnderTestPanel({
             <span className="text-rose-400 font-bold text-base">{completedLosses}</span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Başarı Oranı' : 'Win Rate'}</span>
-            <span className="text-white font-bold text-base">{completedWinRate.toFixed(1)}%</span>
+            <span className="text-slate-400 block text-[10px] uppercase">
+              {isTr ? 'Başarı Oranı' : 'Win Rate'} (n={visibleCompleted.length})
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-white font-bold text-base">{completedWinRate.toFixed(1)}%</span>
+              {visibleCompleted.length > 0 && visibleCompleted.length < 20 && (
+                <span
+                  className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                  title={isTr ? '20 işlemden az örneklem istatistiksel olarak zayıftır' : 'Fewer than 20 trades — statistically small sample'}
+                >
+                  {isTr ? 'Küçük örneklem (<20)' : 'Small sample (<20)'}
+                </span>
+              )}
+            </div>
           </div>
           <div>
             <span className="text-slate-400 block text-[10px] uppercase">{isTr ? 'Ort. Getiri' : 'Avg Return'}</span>
