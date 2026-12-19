@@ -5734,6 +5734,8 @@ export default function Home() {
           <DividendView
             dividendAssets={dividends}
             allMarketDividends={allMarketDividends}
+            portfolio={portfolio}
+            capitalTransfers={transfers}
             usdTryRate={usdTryRate}
             dateFilter={dateFilter}
             isAdmin={Boolean(user && !isDemoMode && isAdminUser(user))}

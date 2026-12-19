@@ -4,6 +4,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, Star, Info, ExternalLink, BookmarkPlus, Check } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import type { ScreenerRow } from '../hooks/useScreenerData';
+import {
+  buildDividendAdjustedSeries,
+  type AssetDividendRow,
+  type ReturnSeriesPoint,
+} from '../lib/totalReturnMath';
 
 interface ScreenerCompareModalProps {
   items: ScreenerRow[];
@@ -67,7 +72,8 @@ export default function ScreenerCompareModal({
   onSelectTicker,
 }: ScreenerCompareModalProps) {
   const [range, setRange] = useState<RangeKey>('1Y');
-  const [seriesByAsset, setSeriesByAsset] = useState<Record<string, { date: string; pct: number }[]>>({});
+  const [returnMode, setReturnMode] = useState<'total' | 'price'>('total');
+  const [rawSeriesByAsset, setRawSeriesByAsset] = useState<Record<string, ReturnSeriesPoint[]>>({});
   const [chartLoading, setChartLoading] = useState(false);
   const [savedWatchlistIds, setSavedWatchlistIds] = useState<Record<string, boolean>>({});
 
@@ -90,14 +96,31 @@ export default function ScreenerCompareModal({
       try {
         const startDate = getStartDateIso(range);
         const ids = items.map((i) => i.asset_id);
-        const { data, error } = await supabase
-          .from('price_history')
-          .select('asset_id, date, close')
-          .in('asset_id', ids)
-          .gte('date', startDate)
-          .order('date', { ascending: true });
+        const [priceRes, divRes] = await Promise.all([
+          supabase
+            .from('price_history')
+            .select('asset_id, date, close')
+            .in('asset_id', ids)
+            .gte('date', startDate)
+            .order('date', { ascending: true }),
+          supabase
+            .from('asset_dividends')
+            .select('asset_id, ex_date, amount, gross_amount, net_amount, review_status')
+            .in('asset_id', ids)
+            .gte('ex_date', startDate)
+            .order('ex_date', { ascending: true }),
+        ]);
 
-        if (error || cancelled) return;
+        if (priceRes.error || cancelled) return;
+        const data = priceRes.data;
+
+        const divsByAsset: Record<string, AssetDividendRow[]> = {};
+        if (!divRes.error && Array.isArray(divRes.data)) {
+          divRes.data.forEach((row: AssetDividendRow & { asset_id: string }) => {
+            if (!divsByAsset[row.asset_id]) divsByAsset[row.asset_id] = [];
+            divsByAsset[row.asset_id].push(row);
+          });
+        }
 
         const grouped: Record<string, Map<string, number>> = {};
         const allDatesSet = new Set<string>();
@@ -123,7 +146,7 @@ export default function ScreenerCompareModal({
           ? sortedDates.filter((d) => d >= firstCommonDate)
           : sortedDates;
 
-        const normalized: Record<string, { date: string; pct: number }[]> = {};
+        const normalized: Record<string, ReturnSeriesPoint[]> = {};
         activeIds.forEach((id) => {
           const map = grouped[id];
           let lastClose: number | null = null;
@@ -132,22 +155,18 @@ export default function ScreenerCompareModal({
             if (alignedDates.length > 0 && d > alignedDates[0]) break;
             if (map.has(d)) lastClose = map.get(d)!;
           }
-          const base = lastClose;
-          if (base === null || base <= 0) return;
+          if (lastClose === null || lastClose <= 0) return;
 
-          const pts: { date: string; pct: number }[] = [];
+          const alignedBars: { date: string; close: number }[] = [];
           for (const d of alignedDates) {
             if (map.has(d)) lastClose = map.get(d)!;
             if (lastClose !== null) {
-              pts.push({
-                date: d,
-                pct: Number((((lastClose - base) / base) * 100).toFixed(2)),
-              });
+              alignedBars.push({ date: d, close: lastClose });
             }
           }
-          normalized[id] = pts;
+          normalized[id] = buildDividendAdjustedSeries(alignedBars, divsByAsset[id] || []);
         });
-        if (!cancelled) setSeriesByAsset(normalized);
+        if (!cancelled) setRawSeriesByAsset(normalized);
       } finally {
         if (!cancelled) setChartLoading(false);
       }
@@ -157,6 +176,17 @@ export default function ScreenerCompareModal({
       cancelled = true;
     };
   }, [assetIdsKey, range, items.length]);
+
+  const seriesByAsset = useMemo(() => {
+    const out: Record<string, { date: string; pct: number }[]> = {};
+    Object.entries(rawSeriesByAsset).forEach(([id, pts]) => {
+      out[id] = pts.map((p) => ({
+        date: p.date,
+        pct: returnMode === 'total' ? p.totalReturnPct : p.pricePct,
+      }));
+    });
+    return out;
+  }, [rawSeriesByAsset, returnMode]);
 
   const periodReturnByAsset = useMemo(() => {
     const out: Record<string, number | null> = {};
@@ -263,7 +293,11 @@ export default function ScreenerCompareModal({
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-semibold text-slate-300">Normalized Return (0%-indexed)</span>
+                <span className="text-xs font-semibold text-slate-300">
+                  {returnMode === 'total'
+                    ? 'Total Return (Div-Adjusted, 0%-indexed)'
+                    : 'Price Return (0%-indexed)'}
+                </span>
                 {items.map((it, idx) => {
                   const ret = periodReturnByAsset[it.asset_id];
                   return (
@@ -280,18 +314,41 @@ export default function ScreenerCompareModal({
                   );
                 })}
               </div>
-              <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
-                {RANGES.map((rk) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
                   <button
-                    key={rk}
-                    onClick={() => setRange(rk)}
-                    className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                      range === rk ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                    type="button"
+                    onClick={() => setReturnMode('total')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      returnMode === 'total' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                    title="Reinvests reported dividends from asset_dividends (gross where available, net fallback on BIST) at each ex-date close"
+                  >
+                    Total Return (Div-Adj)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReturnMode('price')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      returnMode === 'price' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    {rk}
+                    Price Only
                   </button>
-                ))}
+                </div>
+                <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                  {RANGES.map((rk) => (
+                    <button
+                      key={rk}
+                      onClick={() => setRange(rk)}
+                      className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        range === rk ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {rk}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -407,7 +464,9 @@ export default function ScreenerCompareModal({
                 </td>
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 text-xs text-slate-400">Return ({range})</td>
+                <td className="py-2.5 pr-3 text-xs text-slate-400">
+                  {returnMode === 'total' ? `Total Return (${range}, Div-Adj)` : `Price Return (${range})`}
+                </td>
                 {items.map((r) => {
                   const ret = periodReturnByAsset[r.asset_id];
                   return renderCell(

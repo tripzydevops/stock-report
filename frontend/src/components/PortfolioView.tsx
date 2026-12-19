@@ -27,6 +27,11 @@ import PortfolioBriefModal from './PortfolioBriefModal';
 import TradePlaybookModal from './TradePlaybookModal';
 import { calculateLedgerCash, isValidTransfer } from '../lib/cashLedger';
 import { deriveDividendsFromPortfolio } from '../lib/dividendForecastMath';
+import {
+  aggregateConfirmedDividendsBySymbol,
+  computeHoldingTotalReturn,
+  normalizeTickerKey,
+} from '../lib/totalReturnMath';
 import Pagination from './Pagination';
 import { PortfolioMutation, PortfolioActionStatus } from '../types/portfolioMutation';
 import type { PendingDepositEntry } from '../lib/pendingDeposits';
@@ -551,6 +556,12 @@ export default function PortfolioView({
       ? portfolioDividends
       : deriveDividendsFromPortfolio(cleanPortfolio);
   }, [cleanPortfolio, portfolioDividends]);
+
+  // Confirmed net dividends aggregated per ticker (payment-time FX, never double-counted into portfolio ROI)
+  const confirmedDividendsSummary = React.useMemo(
+    () => aggregateConfirmedDividendsBySymbol(transfers || [], usdTryRate),
+    [transfers, usdTryRate]
+  );
 
   // Cumulative swing gains per symbol from realized trades (used for Maliyet Düşürme / House Money tracking)
   const swingGainsBySymbol = React.useMemo(() => {
@@ -2514,6 +2525,14 @@ export default function PortfolioView({
                 const lots = getBuyLotsForHolding(item);
                 const isExpanded = !!expandedLots[item.symbol];
                 const timing = calculateExitDate(item.entryDate, item.strategyType || 'SWING', item.isDividend);
+                const holdingTR = computeHoldingTotalReturn({
+                  shares: item.shares,
+                  entryPrice: item.entryPrice,
+                  currentPrice: item.currentPrice,
+                  currency: item.currency,
+                  confirmedDividends: confirmedDividendsSummary.bySymbol[normalizeTickerKey(item.symbol)],
+                });
+                const isTotalProfit = holdingTR.totalReturn >= 0;
 
                 // Stop-Loss-to-Target progress calculation for Compact sample bar
                 const barMin = defaultStop > 0 ? defaultStop : item.entryPrice * 0.92;
@@ -2592,15 +2611,31 @@ export default function PortfolioView({
                           {/* Col 6: Unrealized P&L + Subtle Trade Action */}
                           <td className="px-5 py-3.5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-2">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono num-tabular font-medium border ${
-                                  isProfit
-                                    ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'
-                                    : 'bg-rose-500/12 text-rose-400 border-rose-500/25'
-                                }`}
-                              >
-                                {isProfit ? '+' : ''}{formatCurr(item.pnlAmount, item.currency)} ({isProfit ? '+' : ''}{item.pnlPercent.toFixed(2)}%)
-                              </span>
+                              <div className="flex flex-col items-end">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono num-tabular font-medium border ${
+                                    isProfit
+                                      ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'
+                                      : 'bg-rose-500/12 text-rose-400 border-rose-500/25'
+                                  }`}
+                                >
+                                  {isProfit ? '+' : ''}{formatCurr(item.pnlAmount, item.currency)} ({isProfit ? '+' : ''}{item.pnlPercent.toFixed(2)}%)
+                                </span>
+                                {holdingTR.dividendsNative > 0 && (
+                                  <span
+                                    className={`mt-1 text-[10px] font-mono num-tabular font-semibold ${
+                                      isTotalProfit ? 'text-emerald-500 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'
+                                    }`}
+                                    title={
+                                      language === 'tr'
+                                        ? `Toplam Getiri (Fiyat K/Z + Onaylı Net Temettü ÷ Kalan Maliyet): +${formatCurr(holdingTR.dividendsNative, item.currency)} net temettü`
+                                        : `Total Return (Price P&L + Confirmed Net Dividends ÷ Remaining Cost Basis): +${formatCurr(holdingTR.dividendsNative, item.currency)} net div`
+                                    }
+                                  >
+                                    {language === 'tr' ? 'Toplam:' : 'Total:'} {isTotalProfit ? '+' : ''}{formatCurr(holdingTR.totalReturn, item.currency)} ({isTotalProfit ? '+' : ''}{holdingTR.totalReturnPct.toFixed(2)}%) · +{formatCurr(holdingTR.dividendsNative, item.currency)} {language === 'tr' ? 'temettü' : 'div'}
+                                  </span>
+                                )}
+                              </div>
                               <button
                                 type="button"
                                 data-testid={`open-trade-modal-${item.symbol.replace('.IS', '').toUpperCase()}`}
@@ -2727,6 +2762,23 @@ export default function PortfolioView({
                             }`}>
                               {isProfit ? '▲ +' : '▼ '}{item.pnlPercent.toFixed(2)}%
                             </span>
+                            {holdingTR.dividendsNative > 0 && (
+                              <div
+                                className={`text-[10px] font-mono num-tabular font-semibold mt-1 ${
+                                  isTotalProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                                title={
+                                  language === 'tr'
+                                    ? `Toplam Getiri (Fiyat K/Z + Onaylı Net Temettü ÷ Kalan Maliyet)`
+                                    : `Total Return (Price P&L + Confirmed Net Dividends ÷ Remaining Cost Basis)`
+                                }
+                              >
+                                {language === 'tr' ? 'Toplam:' : 'Total:'} {isTotalProfit ? '+' : ''}{formatCurr(holdingTR.totalReturn, item.currency)} ({isTotalProfit ? '+' : ''}{holdingTR.totalReturnPct.toFixed(2)}%)
+                                <span className="block text-[9px] text-purple-600 dark:text-purple-400">
+                                  +{formatCurr(holdingTR.dividendsNative, item.currency)} {language === 'tr' ? 'net temettü' : 'net div'}
+                                </span>
+                              </div>
+                            )}
                           </td>
                           <td className="px-5 py-4 text-center">
                             {editingStopSymbol === item.symbol ? (

@@ -15,7 +15,12 @@ import {
   Zap,
   TrendingUp,
 } from 'lucide-react';
-import { DividendAsset } from '../lib/supabaseClient';
+import { DividendAsset, PortfolioItem, CapitalTransfer } from '../lib/supabaseClient';
+import {
+  aggregateConfirmedDividendsBySymbol,
+  computeHoldingTotalReturn,
+  normalizeTickerKey,
+} from '../lib/totalReturnMath';
 import { normalizeSearch } from '../lib/searchNormalize';
 import DividendPortfolioLab from './DividendPortfolioLab';
 import DividendRaindropCalendar from './DividendRaindropCalendar';
@@ -36,6 +41,8 @@ import {
 interface DividendViewProps {
   dividendAssets: DividendAsset[];
   allMarketDividends?: DividendAsset[];
+  portfolio?: PortfolioItem[];
+  capitalTransfers?: CapitalTransfer[];
   usdTryRate: number;
   dateFilter?: DateRangeFilter;
   isAdmin?: boolean;
@@ -144,6 +151,8 @@ function getMonthKeyAndLabel(asset: DividendAsset, lang: 'tr' | 'en' = 'tr'): { 
 export default function DividendView({
   dividendAssets,
   allMarketDividends,
+  portfolio = [],
+  capitalTransfers = [],
   usdTryRate,
   dateFilter,
   isAdmin = false,
@@ -213,6 +222,39 @@ export default function DividendView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [arbitrageModalAsset, setArbitrageModalAsset] = useState<DividendAsset | null>(null);
   const [visibleScheduleLimit, setVisibleScheduleLimit] = useState<number>(36);
+
+  const confirmedDivSummary = useMemo(
+    () => aggregateConfirmedDividendsBySymbol(capitalTransfers, usdTryRate),
+    [capitalTransfers, usdTryRate]
+  );
+
+  const holdingTotalReturnRows = useMemo(() => {
+    if (!portfolio || portfolio.length === 0) return [];
+    const divSymSet = new Set(dividendAssets.map((d) => normalizeTickerKey(d.symbol)));
+    return portfolio
+      .filter((p) => {
+        const key = normalizeTickerKey(p.symbol);
+        return p.shares > 0 && (Boolean(confirmedDivSummary.bySymbol[key]) || p.isDividend || divSymSet.has(key));
+      })
+      .map((p) => {
+        const key = normalizeTickerKey(p.symbol);
+        const div = confirmedDivSummary.bySymbol[key] || null;
+        const tr = computeHoldingTotalReturn({
+          shares: p.shares,
+          entryPrice: p.entryPrice,
+          currentPrice: p.currentPrice,
+          currency: p.currency,
+          confirmedDividends: div,
+        });
+        return { holding: p, key, div, tr };
+      })
+      .sort((a, b) => b.tr.dividendsTRY - a.tr.dividendsTRY || b.tr.totalReturnPct - a.tr.totalReturnPct);
+  }, [portfolio, dividendAssets, confirmedDivSummary]);
+
+  const formatNative = (val: number, curr?: string) => {
+    const sym = (curr || 'TRY').toUpperCase() === 'USD' ? '$' : '₺';
+    return `${sym}${Math.abs(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
 
   // Portfolio KPIs
   const excludedYieldAssets = useMemo(() => {
@@ -632,6 +674,104 @@ export default function DividendView({
         usdTryRate={usdTryRate}
         language={language}
       />
+
+      {/* Per-Ticker Total Return Breakdown (Price Return vs. Confirmed Net Dividends) */}
+      {(holdingTotalReturnRows.length > 0 || confirmedDivSummary.unattributedTRY > 0) && (
+        <div className="bg-white dark:bg-[#0F1624] rounded-xl border border-slate-200 dark:border-[#1E293B] overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-500" />
+                <span>
+                  {language === 'tr'
+                    ? 'Hisse Bazlı Toplam Getiri (Fiyat + Onaylı Net Temettü)'
+                    : 'Per-Ticker Total Return (Price vs. Confirmed Net Dividends)'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {language === 'tr'
+                  ? 'Payda: kalan payların maliyeti. Temettüler defterdeki onaylı net ödemelerdir ve ödeme tarihindeki kur ile çevrilir.'
+                  : 'Denominator: remaining shares cost basis. Dividends are confirmed net ledger payouts converted at payment-time FX.'}
+              </p>
+            </div>
+            {confirmedDivSummary.unattributedTRY > 0 && (
+              <span className="text-[11px] font-mono px-2 py-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                {language === 'tr' ? 'Eşleşmemiş temettü:' : 'Unattributed div:'}{' '}
+                {currencyMode === 'USD'
+                  ? `$${confirmedDivSummary.unattributedUSD.toFixed(2)}`
+                  : `₺${confirmedDivSummary.unattributedTRY.toFixed(2)}`}
+              </span>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-[#1E293B]">
+                <tr>
+                  <th className="px-4 py-2.5 text-left font-medium">{language === 'tr' ? 'Hisse' : 'Ticker'}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{language === 'tr' ? 'Kalan Maliyet' : 'Remaining Cost'}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{language === 'tr' ? 'Fiyat K/Z' : 'Price Return'}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{language === 'tr' ? 'Onaylı Net Temettü' : 'Confirmed Net Div'}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{language === 'tr' ? 'Toplam Getiri' : 'Total Return'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
+                {holdingTotalReturnRows.map(({ holding, div, tr }) => {
+                  const isPricePos = tr.pricePnl >= 0;
+                  const isTotalPos = tr.totalReturn >= 0;
+                  const isUsdHolding = (holding.currency || 'TRY').toUpperCase() === 'USD';
+                  return (
+                    <tr key={holding.symbol} className="hover:bg-slate-50 dark:hover:bg-[#162238]/50 transition-colors">
+                      <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
+                        <button
+                          type="button"
+                          onClick={() => onSelectTicker?.(holding.symbol)}
+                          className="hover:text-blue-500 transition-colors cursor-pointer"
+                        >
+                          {holding.symbol}
+                        </button>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono num-tabular text-slate-600 dark:text-slate-300">
+                        {formatNative(tr.costBasis, holding.currency)}
+                      </td>
+                      <td className={`px-4 py-2.5 text-right font-mono num-tabular ${isPricePos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {isPricePos ? '+' : '-'}{formatNative(tr.pricePnl, holding.currency)}{' '}
+                        <span className="opacity-80">({isPricePos ? '+' : ''}{tr.priceReturnPct.toFixed(2)}%)</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono num-tabular text-purple-600 dark:text-purple-400">
+                        {tr.dividendsNative > 0 ? (
+                          <>
+                            +{formatNative(tr.dividendsNative, holding.currency)}{' '}
+                            <span className="opacity-80">(+{tr.dividendReturnPct.toFixed(2)}%)</span>
+                            {div && isUsdHolding && (
+                              <span
+                                className="block text-[10px] text-slate-400"
+                                title={
+                                  div.hasApproxFx
+                                    ? (language === 'tr' ? 'Yaklaşık ödeme tarihi kuru kullanıldı' : 'Approximate payment-date FX rate used')
+                                    : undefined
+                                }
+                              >
+                                ≈ ₺{tr.dividendsTRY.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                {div.hasApproxFx && <span className="ml-1 text-amber-500">~FX</span>}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className={`px-4 py-2.5 text-right font-mono num-tabular font-bold ${isTotalPos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {isTotalPos ? '+' : '-'}{formatNative(tr.totalReturn, holding.currency)}{' '}
+                        <span>({isTotalPos ? '+' : ''}{tr.totalReturnPct.toFixed(2)}%)</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Scope, Timeframe Presets & Filter Toolbar */}
       <div className="bg-white dark:bg-[#0F1624] rounded-xl p-4 border border-slate-200 dark:border-[#1E293B] space-y-3">

@@ -2,6 +2,7 @@ import { requireAdminSupabase, hasServiceRoleKey } from './supabaseServer';
 import { calculateBistTPlus2Settlement } from './bistCalendar';
 import YahooFinance from 'yahoo-finance2';
 import { upsertDividendEvent } from './dividendPersistence';
+import { pickHistoricalRateOnOrBeforeDate } from './totalReturnMath';
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
@@ -334,6 +335,58 @@ export function calculateAdjustedEntitlement(
  * If payment_date <= today and the user held the stock on ex_date, credits cash directly
  * as a 'DIVIDEND' transfer into portfolio_transfers without altering invested capital.
  */
+async function resolveUsdTryRateForDate(
+  payDate: string,
+  cache: Map<string, { rate: number; approximate: boolean }>
+): Promise<{ rate: number; approximate: boolean } | null> {
+  const dateKey = payDate.slice(0, 10);
+  if (cache.has(dateKey)) return cache.get(dateKey)!;
+
+  // 1. Try historical USD/TRY close on or immediately before payDate (handles weekends/holidays)
+  try {
+    const targetMs = Date.parse(`${dateKey}T23:59:59Z`);
+    if (Number.isFinite(targetMs)) {
+      const period2 = Math.floor(targetMs / 1000) + 86400;
+      const period1 = period2 - 7 * 86400;
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/USDTRY=X?period1=${period1}&period2=${period2}&interval=1d`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const json = await res.json();
+        const result = json?.chart?.result?.[0];
+        const timestamps: number[] = result?.timestamp || [];
+        const closes: Array<number | null> = result?.indicators?.quote?.[0]?.close || [];
+        const bestRate = pickHistoricalRateOnOrBeforeDate(timestamps, closes, dateKey);
+        if (bestRate && bestRate > 0) {
+          const entry = { rate: bestRate, approximate: false };
+          cache.set(dateKey, entry);
+          return entry;
+        }
+      }
+    }
+  } catch {
+    // Fall through to live spot rate fallback
+  }
+
+  // 2. Fallback: live USD/TRY spot rate at sync time (flagged approximate)
+  try {
+    const url = 'https://query1.finance.yahoo.com/v8/finance/chart/USDTRY=X?range=1d&interval=1d';
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const json = await res.json();
+      const price = Number(json?.chart?.result?.[0]?.meta?.regularMarketPrice);
+      if (Number.isFinite(price) && price > 0) {
+        const entry = { rate: Number(price.toFixed(4)), approximate: true };
+        cache.set(dateKey, entry);
+        return entry;
+      }
+    }
+  } catch {
+    // Unable to resolve FX rate
+  }
+
+  return null;
+}
+
 export async function processDueDividendsToCashLedger(): Promise<DividendCreditSummary> {
   const todayStr = new Date().toISOString().slice(0, 10);
   const summary: DividendCreditSummary = {
@@ -396,6 +449,7 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
     }
 
     const existingTags = new Set<string>();
+    const fxRateCache = new Map<string, { rate: number; approximate: boolean }>();
     if (existingTransfers) {
       for (const t of existingTransfers) {
         if (t.notes) {
@@ -529,6 +583,21 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
         }
 
         const currency = div.currency || (divCleanSym.endsWith('.IS') || div.symbol?.endsWith('.IS') ? 'TRY' : 'USD');
+        const isUsd = currency.toUpperCase() === 'USD';
+        let fxRate: number | null = null;
+        let fxApproxTag = '';
+
+        if (isUsd) {
+          const fxResolved = await resolveUsdTryRateForDate(payDate, fxRateCache);
+          if (!fxResolved || !(fxResolved.rate > 0)) {
+            summary.errors.push(`Skipped USD dividend for ${divCleanSym} (${payDate}): unable to resolve payment-date USD/TRY fx_rate`);
+            continue;
+          }
+          fxRate = fxResolved.rate;
+          if (fxResolved.approximate) fxApproxTag = ' [FX_APPROX]';
+        }
+
+        const currSym = isUsd ? '$' : '₺';
         const noteTag = `[DIVIDEND:${portfolioKey}:${divCleanSym}:${exDate}]`;
 
         const { error: insErr } = await supabase
@@ -539,8 +608,9 @@ export async function processDueDividendsToCashLedger(): Promise<DividendCreditS
             transfer_type: 'DIVIDEND',
             amount: totalAmount,
             currency: currency,
+            fx_rate: fxRate,
             transfer_date: payDate,
-            notes: `Nakit Temettü: ${divCleanSym} (${entitledShares} adet @ ₺${rate}) ${noteTag}`
+            notes: `Nakit Temettü: ${divCleanSym} (${entitledShares} adet @ ${currSym}${rate}) ${noteTag}${fxApproxTag}`
           });
 
         if (insErr) {
