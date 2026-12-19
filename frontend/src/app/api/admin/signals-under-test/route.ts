@@ -126,31 +126,43 @@ export async function GET(request: NextRequest) {
     const barsByAsset = new Map<string, OhlcBar[]>();
     const assetIds = assets.map((a) => a.id);
 
-    // Fetch in chunks of 25 assets to stay well under Supabase row limits
-    for (let c = 0; c < assetIds.length; c += 25) {
-      const chunkIds = assetIds.slice(c, c + 25);
-      const { data: rows } = await adminDb
-        .from('price_history')
-        .select('asset_id, date, open, high, low, close')
-        .in('asset_id', chunkIds)
-        .gte('date', cutoffIso)
-        .order('date', { ascending: true })
-        .limit(10000);
+    // Fetch in chunks of 3 assets (3 * ~280 bars = ~840 rows < PostgREST 1000-row cap)
+    // in parallel batches of 10 for fast execution
+    const chunks: string[][] = [];
+    for (let c = 0; c < assetIds.length; c += 3) {
+      chunks.push(assetIds.slice(c, c + 3));
+    }
 
-      for (const r of rows || []) {
-        const o = Number(r.open);
-        const h = Number(r.high);
-        const l = Number(r.low);
-        const cl = Number(r.close);
-        if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(cl) || cl <= 0) {
-          continue;
+    for (let b = 0; b < chunks.length; b += 10) {
+      const batch = chunks.slice(b, b + 10);
+      const batchResults = await Promise.all(
+        batch.map((chunkIds) =>
+          adminDb
+            .from('price_history')
+            .select('asset_id, date, open, high, low, close')
+            .in('asset_id', chunkIds)
+            .gte('date', cutoffIso)
+            .order('date', { ascending: true })
+            .limit(1000)
+        )
+      );
+
+      for (const res of batchResults) {
+        for (const r of res.data || []) {
+          const o = Number(r.open);
+          const h = Number(r.high);
+          const l = Number(r.low);
+          const cl = Number(r.close);
+          if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(cl) || cl <= 0) {
+            continue;
+          }
+          let arr = barsByAsset.get(r.asset_id);
+          if (!arr) {
+            arr = [];
+            barsByAsset.set(r.asset_id, arr);
+          }
+          arr.push({ date: String(r.date).slice(0, 10), open: o, high: h, low: l, close: cl });
         }
-        let arr = barsByAsset.get(r.asset_id);
-        if (!arr) {
-          arr = [];
-          barsByAsset.set(r.asset_id, arr);
-        }
-        arr.push({ date: String(r.date).slice(0, 10), open: o, high: h, low: l, close: cl });
       }
     }
 
@@ -214,9 +226,23 @@ export async function GET(request: NextRequest) {
       return Number(((rec[0] / rec[1]) * 100).toFixed(1));
     };
 
+    const getLatestValidBreadth = (mkt: 'BIST' | 'US'): number | null => {
+      let bestDate = '';
+      let bestPct: number | null = null;
+      for (const [key, rec] of breadthCounts.entries()) {
+        if (!key.startsWith(`${mkt}|`) || rec[1] < 5) continue;
+        const d = key.slice(mkt.length + 1);
+        if (d > bestDate) {
+          bestDate = d;
+          bestPct = Number(((rec[0] / rec[1]) * 100).toFixed(1));
+        }
+      }
+      return bestPct;
+    };
+
     const latestBreadth = {
-      BIST: latestBreadthDate.BIST ? getBreadthPct('BIST', latestBreadthDate.BIST) : null,
-      US: latestBreadthDate.US ? getBreadthPct('US', latestBreadthDate.US) : null,
+      BIST: getLatestValidBreadth('BIST'),
+      US: getLatestValidBreadth('US'),
     };
 
     // 4. Scan last 10 trading bars per asset for Variant D signals still alive above EMA20 Low
