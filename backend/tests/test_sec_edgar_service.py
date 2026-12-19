@@ -32,6 +32,9 @@ def _sample_sec_facts():
                             {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "val": 50600000000},
                             {"form": "10-Q", "start": "2025-01-01", "end": "2025-03-31", "filed": "2025-05-01", "val": 11500000000},
                             {"form": "10-Q", "start": "2025-04-01", "end": "2025-06-30", "filed": "2025-08-01", "val": 12650000000},
+                            {"form": "10-Q", "start": "2025-07-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 13000000000},
+                            # 9-month YTD figure used for Q4 derivation: 50.6B - 37.15B = 13.45B
+                            {"form": "10-Q", "start": "2025-01-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 37150000000},
                         ]
                     }
                 },
@@ -63,6 +66,9 @@ def _sample_sec_facts():
                         "USD/shares": [
                             {"form": "10-K", "start": "2024-01-01", "end": "2024-12-31", "filed": "2025-02-20", "val": 2.30},
                             {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "val": 2.67},
+                            {"form": "10-Q", "start": "2025-01-01", "end": "2025-03-31", "filed": "2025-05-01", "val": 0.65},
+                            {"form": "10-Q", "start": "2025-04-01", "end": "2025-06-30", "filed": "2025-08-01", "val": 0.70},
+                            {"form": "10-Q", "start": "2025-07-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 0.68},
                         ]
                     }
                 },
@@ -113,20 +119,26 @@ def _sample_sec_facts():
     }
 
 
-def test_parse_sec_company_facts_extracts_statements_and_ratios():
+def test_parse_sec_company_facts_extracts_statements_q4_and_ratios():
     parsed = parse_sec_company_facts(_sample_sec_facts())
     assert parsed["source"] == "sec_edgar"
     assert len(parsed["annualFinancials"]) == 2
-    # 2024 uses amended 10-K/A (46B, not 45B)
     assert parsed["annualFinancials"][0]["sales"] == 46000000000
     assert parsed["annualFinancials"][1]["sales"] == 50600000000
-    # YoY sales growth = (50.6 - 46) / 46 = +10.0%
     assert parsed["annualFinancials"][1]["salesGrowth"] == 10.0
-    # EBITDA = EBIT (12.65B) + D&A (1.2B) = 13.85B
     assert parsed["annualFinancials"][1]["ebitda"] == 13850000000
-    # Quarterly
-    assert len(parsed["quarterlyFinancials"]) == 2
-    assert parsed["quarterlyFinancials"][1]["salesGrowth"] == 10.0
+
+    # Quarterly includes filed Q1, Q2, Q3 + derived Q4 (from 9M YTD)
+    qtrs = parsed["quarterlyFinancials"]
+    assert len(qtrs) == 4
+    q4 = qtrs[-1]
+    assert q4["date"] == "2025-12-31"
+    assert q4["derived"] is True
+    assert q4["sales"] == 13450000000.0  # 50.6B - 37.15B
+    # EPS must NEVER be subtracted across quarters -> None on derived Q4
+    assert q4["eps"] is None
+    assert qtrs[0]["derived"] is False
+
     # Balance sheet & derived ratios
     assert parsed["totalDebt"] == 40000000000
     assert parsed["totalCash"] == 9500000000
@@ -135,6 +147,68 @@ def test_parse_sec_company_facts_extracts_statements_and_ratios():
     assert parsed["roePct"] == 46.0
     assert parsed["debtToEquityRatio"] == 1.6
     assert parsed["sharesOutstanding"] == 4300000000
+
+
+def test_q4_left_empty_when_q2_is_missing_and_no_ytd():
+    """All-or-nothing: if Q2 is missing and no 9M YTD exists, Q4 must NOT be fabricated."""
+    facts = {
+        "entityName": "Partial Quarter Corp",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-15", "val": 400},
+                            {"form": "10-Q", "start": "2025-01-01", "end": "2025-03-31", "filed": "2025-05-01", "val": 100},
+                            # Q2 intentionally missing; Q3 present
+                            {"form": "10-Q", "start": "2025-07-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 105},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+    parsed = parse_sec_company_facts(facts)
+    q_dates = [q["date"] for q in parsed["quarterlyFinancials"]]
+    assert "2025-12-31" not in q_dates
+    assert q_dates == ["2025-03-31", "2025-09-30"]
+
+
+def test_53_week_fiscal_year_and_mid_history_tag_switch():
+    """Accepts 53-week fiscal years (~370 days) and merges mid-history XBRL tag switches by end_date."""
+    facts = {
+        "entityName": "Apple-Style 53W Corp",
+        "facts": {
+            "us-gaap": {
+                # Older fiscal year reported under legacy SalesRevenueNet (53-week year: 370 days)
+                "SalesRevenueNet": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2022-09-25", "end": "2023-09-30", "filed": "2023-11-03", "val": 383000},
+                            # Also present for 2024 with a different value -> higher-priority tag should win
+                            {"form": "10-K", "start": "2023-10-01", "end": "2024-09-28", "filed": "2024-11-01", "val": 999999},
+                        ]
+                    }
+                },
+                # Newer fiscal year switched to ASC 606 tag
+                "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2023-10-01", "end": "2024-09-28", "filed": "2024-11-01", "val": 391000},
+                        ]
+                    }
+                },
+            }
+        },
+    }
+    parsed = parse_sec_company_facts(facts)
+    ann = parsed["annualFinancials"]
+    assert len(ann) == 2
+    assert ann[0]["date"] == "2023-09-30"
+    assert ann[0]["sales"] == 383000
+    assert ann[1]["date"] == "2024-09-28"
+    # Higher-priority tag won for 2024
+    assert ann[1]["sales"] == 391000
 
 
 def test_resolve_cik_handles_share_classes_and_ignores_bist(monkeypatch):
