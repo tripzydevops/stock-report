@@ -23,7 +23,7 @@ def _sample_xi29_periods():
             "2BA": 50.0,
             "2O": 800.0,
         },
-        # 2025 cumulative periods: 3M, 6M, 9M, 12M
+        # 2025 cumulative periods: 3M, 6M, 9M, 12M (each restated under TMS 29 at its own index)
         (2025, 3): {
             "3C": 250.0,
             "3DF": 50.0,
@@ -36,30 +36,30 @@ def _sample_xi29_periods():
             "2O": 850.0,
         },
         (2025, 6): {
-            "3C": 550.0,   # Q2 = 300
-            "3DF": 120.0,  # Q2 = 70
-            "4CAB": 25.0,  # Q2 = 15 -> EBITDA = 85
-            "3Z": 70.0,    # Q2 = 40
+            "3C": 550.0,
+            "3DF": 120.0,
+            "4CAB": 25.0,
+            "3Z": 70.0,
             "1AA": 340.0,
             "2AA": 130.0,
             "2BA": 70.0,
             "2O": 900.0,
         },
         (2025, 9): {
-            "3C": 900.0,   # Q3 = 350
-            "3DF": 200.0,  # Q3 = 80
-            "4CAB": 40.0,  # Q3 = 15 -> EBITDA = 95
-            "3Z": 115.0,   # Q3 = 45
+            "3C": 900.0,
+            "3DF": 200.0,
+            "4CAB": 40.0,
+            "3Z": 115.0,
             "1AA": 360.0,
             "2AA": 150.0,
             "2BA": 80.0,
             "2O": 950.0,
         },
         (2025, 12): {
-            "3C": 1200.0,  # Q4 = 300, FY YoY = +20.0%
-            "3DF": 300.0,  # Q4 = 100, opMargin = 25.0%
-            "4CAB": 60.0,  # Q4 = 20 -> Q4 EBITDA = 120, FY EBITDA = 360
-            "3Z": 150.0,   # Q4 = 35, FY YoY = +50.0%
+            "3C": 1200.0,  # FY YoY = +20.0%
+            "3DF": 300.0,  # opMargin = 25.0%
+            "4CAB": 60.0,  # FY EBITDA = 360
+            "3Z": 150.0,   # FY YoY = +50.0%
             "3ZD": 325.0,
             "4C": 210.0,
             "4CB": 90.0,
@@ -71,7 +71,7 @@ def _sample_xi29_periods():
     }
 
 
-def test_parse_xi29_annual_and_decumulated_quarters():
+def test_parse_xi29_returns_filed_cumulative_periods_without_tms29_subtraction():
     parsed = parse_isyatirim_mali_tablo(_sample_xi29_periods(), financial_group="XI_29")
     assert parsed["source"] == "isyatirim"
     assert parsed["financialGroup"] == "XI_29"
@@ -81,6 +81,7 @@ def test_parse_xi29_annual_and_decumulated_quarters():
     ann = parsed["annualFinancials"]
     assert len(ann) == 2
     assert ann[0]["period"] == "2024"
+    assert ann[0]["cumulative"] is False
     assert ann[1]["period"] == "2025"
     assert ann[1]["sales"] == 1200.0
     assert ann[1]["ebit"] == 300.0
@@ -90,19 +91,18 @@ def test_parse_xi29_annual_and_decumulated_quarters():
     assert ann[1]["netIncomeGrowth"] == 50.0
     assert ann[1]["eps"] is None
 
-    # Discrete quarterly de-cumulation
+    # Interim rows must be filed cumulative values (NO mixed-unit TMS 29 subtraction)
     qtrs = parsed["quarterlyFinancials"]
-    assert [q["period"] for q in qtrs] == ["25-Q1", "25-Q2", "25-Q3", "25-Q4"]
-    assert qtrs[0]["derived"] is False
-    assert qtrs[0]["sales"] == 250.0
-    assert qtrs[1]["derived"] is True
-    assert qtrs[1]["sales"] == 300.0
-    assert qtrs[1]["ebitda"] == 85.0
-    assert qtrs[2]["sales"] == 350.0
-    assert qtrs[3]["derived"] is True
-    assert qtrs[3]["sales"] == 300.0
-    assert qtrs[3]["ebitda"] == 120.0
-    assert qtrs[3]["netIncome"] == 35.0
+    assert [q["period"] for q in qtrs] == ["24-12M", "25-3M", "25-6M", "25-9M", "25-12M"]
+    assert all(q["cumulative"] is True for q in qtrs)
+    assert all(q["derived"] is False for q in qtrs)
+    assert [q["sales"] for q in qtrs] == [1000.0, 250.0, 550.0, 900.0, 1200.0]
+    assert [q["ebitda"] for q in qtrs] == [250.0, 60.0, 145.0, 240.0, 360.0]
+    assert [q["netIncome"] for q in qtrs] == [100.0, 30.0, 70.0, 115.0, 150.0]
+    # Growth fields must stay strictly None on cumulative rows
+    assert all(q["salesGrowth"] is None for q in qtrs)
+    assert all(q["ebitdaGrowth"] is None for q in qtrs)
+    assert all(q["netIncomeGrowth"] is None for q in qtrs)
     # EPS must always be strictly None (never kuruş-scaled 3ZD)
     assert all(q["eps"] is None for q in qtrs)
 
@@ -117,22 +117,12 @@ def test_parse_xi29_annual_and_decumulated_quarters():
     assert parsed["debtToEquityRatio"] == 0.3
 
 
-def test_parse_xi29_omits_derived_quarter_when_prior_cumulative_missing():
-    data = {
-        (2025, 6): {"3C": 550.0, "3Z": 70.0, "2O": 900.0},
-        (2025, 9): {"3C": 900.0, "3Z": 115.0, "2O": 950.0},
-    }
-    parsed = parse_isyatirim_mali_tablo(data, financial_group="XI_29")
-    # 25-Q2 omitted because (2025, 3) is missing; 25-Q3 computed from 9M - 6M
-    qtrs = parsed["quarterlyFinancials"]
-    assert [q["period"] for q in qtrs] == ["25-Q3"]
-    assert qtrs[0]["sales"] == 350.0
-    assert qtrs[0]["derived"] is True
-
-
-def test_parse_ufrs_bank_keeps_sales_and_ebit_strictly_none():
+def test_parse_ufrs_bank_decumulates_all_or_nothing_and_keeps_sales_none():
     data = {
         (2024, 12): {"3Z": 80000.0, "2O": 350000.0, "1A": 500000.0},
+        # 2025 missing (2025, 3) -> Q2 must be omitted; Q3 derived from 9M - 6M; Q4 from 12M - 9M
+        (2025, 6): {"3Z": 50000.0, "2O": 380000.0, "1A": 550000.0},
+        (2025, 9): {"3Z": 82000.0, "2O": 410000.0, "1A": 590000.0},
         (2025, 12): {"3Z": 110000.0, "2O": 440000.0, "1A": 632000.0},
     }
     parsed = parse_isyatirim_mali_tablo(data, financial_group="UFRS")
@@ -144,8 +134,30 @@ def test_parse_ufrs_bank_keeps_sales_and_ebit_strictly_none():
     assert ann[1]["ebitda"] is None
     assert ann[1]["netIncome"] == 110000.0
     assert ann[1]["eps"] is None
+
+    qtrs = parsed["quarterlyFinancials"]
+    assert [q["period"] for q in qtrs] == ["25-Q3", "25-Q4"]
+    assert all(q["cumulative"] is False for q in qtrs)
+    assert all(q["derived"] is True for q in qtrs)
+    assert qtrs[0]["netIncome"] == 32000.0
+    assert qtrs[1]["netIncome"] == 28000.0
+    assert qtrs[0]["sales"] is None
+
     assert parsed["totalCash"] == 632000.0
     assert parsed["totalDebt"] is None
     assert parsed["stockholdersEquity"] == 440000.0
     assert parsed["roePct"] == 25.0
     assert parsed["operatingMarginPct"] is None
+
+
+def test_parse_schema_drift_with_unrecognized_item_codes_returns_empty():
+    data = {
+        (2025, 12): {"9ZZ": 12345.0, "8XX": 67890.0},
+        (2025, 9): {"9ZZ": 9000.0},
+    }
+    parsed = parse_isyatirim_mali_tablo(data, financial_group="XI_29")
+    assert parsed["annualFinancials"] == []
+    assert parsed["quarterlyFinancials"] == []
+    assert parsed["totalCash"] is None
+    assert parsed["totalDebt"] is None
+    assert parsed["stockholdersEquity"] is None

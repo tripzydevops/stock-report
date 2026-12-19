@@ -9,11 +9,18 @@ Supports both:
 - `UFRS`:  Banks & financial institutions (revenue/EBIT kept strictly `None`)
 
 Key correctness rules:
-- BIST statements are reported **cumulatively** (3M, 6M, 9M, 12M). Flow items are
-  de-cumulated strictly as `Q2 = 6M - 3M`, `Q3 = 9M - 6M`, `Q4 = 12M - 9M` and flagged
-  `derived: True`. Missing prior cumulative periods omit the derived quarter (all-or-nothing).
+- For `XI_29` (non-bank BIST issuers subject to TMS 29 inflation accounting), each cumulative
+  filing (3M, 6M, 9M, 12M) is restated to its own period-end purchasing power. Subtracting
+  `6M - 3M`, `9M - 6M`, or `12M - 9M` would mix monetary units, so filed cumulative periods
+  are returned directly (`25-3M`, `25-6M`, `25-9M`, `25-12M`, `cumulative: True`,
+  `derived: False`) with growth fields left strictly `None`.
+- For `UFRS` (banks, exempt from TMS 29 under BDDK), flow items are de-cumulated strictly as
+  `Q2 = 6M - 3M`, `Q3 = 9M - 6M`, `Q4 = 12M - 9M` and flagged `derived: True`. Missing prior
+  cumulative periods omit the derived quarter (all-or-nothing).
 - Balance sheet items are point-in-time instants (never subtracted).
 - EPS (`3ZD`) is left strictly `None` (İş Yatırım scales it inconsistently in kuruş/splits).
+- Schema-drift guard logs a warning and falls back (`None`) if raw rows contain zero
+  recognized item codes.
 - Thread-safe rate limiter (`0.15s` min interval) and 1-hour in-memory cache per `(symbol, exchange)`.
 """
 
@@ -265,51 +272,83 @@ def parse_isyatirim_mali_tablo(
             "netIncome": net_inc,
             "eps": None,  # 3ZD is kuruş/split-inconsistent -> strictly None
             "derived": False,
+            "cumulative": False,
         })
     annual_rows = _attach_growth(annual_rows)
 
-    # 2. Discrete quarterly rows (de-cumulated from cumulative 3M/6M/9M/12M)
+    # 2. Quarterly / interim rows
+    # - XI_29 (TMS 29 inflation accounting): return filed cumulative periods directly;
+    #   do NOT subtract across different purchasing-power dates. Growth left strictly None.
+    # - UFRS (banks, TMS 29 exempt under BDDK): de-cumulate discrete quarters all-or-nothing.
     sorted_keys = sorted(period_data.keys())
     quarterly_rows: List[Dict[str, Any]] = []
-    for yr, per in sorted_keys:
-        if per not in (3, 6, 9, 12):
-            continue
-        q_num = per // 3
-        curr_items = period_data[(yr, per)]
-        c_sales, c_ebit, c_da, c_ni = _extract_flow_values(curr_items, group)
-
-        if per == 3:
-            is_derived = False
-            sales, ebit, da, net_inc = c_sales, c_ebit, c_da, c_ni
-        else:
-            prev_key = (yr, per - 3)
-            if prev_key not in period_data:
-                # All-or-nothing: omit derived quarter if prior cumulative period is missing
+    if group == "XI_29":
+        for yr, per in sorted_keys:
+            if per not in (3, 6, 9, 12):
                 continue
-            prev_items = period_data[prev_key]
-            p_sales, p_ebit, p_da, p_ni = _extract_flow_values(prev_items, group)
-            is_derived = True
-            sales = _decumulate(c_sales, p_sales)
-            ebit = _decumulate(c_ebit, p_ebit)
-            da = _decumulate(c_da, p_da)
-            net_inc = _decumulate(c_ni, p_ni)
+            curr_items = period_data[(yr, per)]
+            sales, ebit, da, net_inc = _extract_flow_values(curr_items, group)
+            ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+            if sales is None and ebitda is None and net_inc is None:
+                continue
+            quarterly_rows.append({
+                "period": f"{str(yr)[-2:]}-{per}M",
+                "periodDisplay": f"{yr} {per}M",
+                "date": f"{yr}-{_PERIOD_END_DAY[per]}",
+                "sales": sales,
+                "ebitda": ebitda,
+                "ebit": ebit,
+                "netIncome": net_inc,
+                "eps": None,
+                "derived": False,
+                "cumulative": True,
+                "salesGrowth": None,
+                "ebitdaGrowth": None,
+                "netIncomeGrowth": None,
+                "epsGrowth": None,
+            })
+        quarterly_rows = quarterly_rows[-max_quarterly:]
+    else:
+        for yr, per in sorted_keys:
+            if per not in (3, 6, 9, 12):
+                continue
+            q_num = per // 3
+            curr_items = period_data[(yr, per)]
+            c_sales, c_ebit, c_da, c_ni = _extract_flow_values(curr_items, group)
 
-        ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
-        if sales is None and ebitda is None and net_inc is None:
-            continue
+            if per == 3:
+                is_derived = False
+                sales, ebit, da, net_inc = c_sales, c_ebit, c_da, c_ni
+            else:
+                prev_key = (yr, per - 3)
+                if prev_key not in period_data:
+                    # All-or-nothing: omit derived quarter if prior cumulative period is missing
+                    continue
+                prev_items = period_data[prev_key]
+                p_sales, p_ebit, p_da, p_ni = _extract_flow_values(prev_items, group)
+                is_derived = True
+                sales = _decumulate(c_sales, p_sales)
+                ebit = _decumulate(c_ebit, p_ebit)
+                da = _decumulate(c_da, p_da)
+                net_inc = _decumulate(c_ni, p_ni)
 
-        quarterly_rows.append({
-            "period": f"{str(yr)[-2:]}-Q{q_num}",
-            "periodDisplay": f"{yr} Q{q_num}",
-            "date": f"{yr}-{_PERIOD_END_DAY[per]}",
-            "sales": sales,
-            "ebitda": ebitda,
-            "ebit": ebit,
-            "netIncome": net_inc,
-            "eps": None,  # Never derive/leak kuruş-scaled EPS
-            "derived": is_derived,
-        })
-    quarterly_rows = _attach_growth(quarterly_rows[-max_quarterly:])
+            ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+            if sales is None and ebitda is None and net_inc is None:
+                continue
+
+            quarterly_rows.append({
+                "period": f"{str(yr)[-2:]}-Q{q_num}",
+                "periodDisplay": f"{yr} Q{q_num}",
+                "date": f"{yr}-{_PERIOD_END_DAY[per]}",
+                "sales": sales,
+                "ebitda": ebitda,
+                "ebit": ebit,
+                "netIncome": net_inc,
+                "eps": None,  # Never derive/leak kuruş-scaled EPS
+                "derived": is_derived,
+                "cumulative": False,
+            })
+        quarterly_rows = _attach_growth(quarterly_rows[-max_quarterly:])
 
     # 3. Point-in-time balance sheet from latest populated period
     total_cash: Optional[float] = None
@@ -413,6 +452,15 @@ def _fetch_group_periods(
     merged.update(ann_data)
 
     if not _has_meaningful_data(merged, financial_group):
+        if merged:
+            sample_codes = sorted(next(iter(merged.values())).keys())[:8]
+            logger.warning(
+                "İş Yatırım schema drift suspected for %s (%s): received %d period(s) with no recognized item codes (sample=%s)",
+                company_code,
+                financial_group,
+                len(merged),
+                sample_codes,
+            )
         return {}
 
     # 2. Recent quarterly batches (4 periods per call; up to 3 calls = 12 quarters coverage)
