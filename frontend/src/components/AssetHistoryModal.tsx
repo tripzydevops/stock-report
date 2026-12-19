@@ -110,6 +110,7 @@ export interface FinancialPeriodItem {
   netIncomeGrowth?: number | null;
   eps?: number | null;
   epsGrowth?: number | null;
+  derived?: boolean;
 }
 
 type KoyfinTab = 'overview' | 'estimates' | 'target' | 'graphs';
@@ -906,11 +907,25 @@ export default function AssetHistoryModal({
                                 { period: '26-Q1', sales: 27.09e9, ebitda: 6.98e9, netIncome: 6.45e9, eps: 0.33, salesGrowth: 3.8, ebitdaGrowth: -7.4, netIncomeGrowth: 26.2, epsGrowth: 22.2 },
                                 { period: '26-Q2', sales: 32.23e9, ebitda: 10.26e9, netIncome: 7.04e9, eps: 0.47, salesGrowth: 19.0, ebitdaGrowth: 46.9, netIncomeGrowth: 9.2, epsGrowth: 44.6 }
                               ]
-                          ).map((p, idx) => (
-                            <th key={idx} className="py-2.5 px-3 text-right whitespace-nowrap min-w-[88px]">
-                              {p.period}
-                            </th>
-                          ))}
+                          ).map((p, idx) => {
+                            const isDerived = Boolean((p as { derived?: boolean }).derived);
+                            return (
+                              <th
+                                key={idx}
+                                className="py-2.5 px-3 text-right whitespace-nowrap min-w-[88px]"
+                                title={
+                                  isDerived
+                                    ? isTr
+                                      ? 'Türetilmiş Ç4 (Yıllık 10-K − İlk 9 Ay 10-Q; EPS hariç tutulur)'
+                                      : 'Derived Q4 (Full Year 10-K minus 9M 10-Q; EPS omitted)'
+                                    : undefined
+                                }
+                              >
+                                {p.period}
+                                {isDerived && <span className="ml-0.5 text-amber-500">*</span>}
+                              </th>
+                            );
+                          })}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono">
@@ -1035,6 +1050,13 @@ export default function AssetHistoryModal({
                         </tr>
                       </tbody>
                     </table>
+                    {fundamentals?.quarterlyFinancials?.some((p) => p.derived) && (
+                      <p className="mt-2 text-[10px] text-amber-600 dark:text-amber-400">
+                        {isTr
+                          ? '* Ç4, yıllık 10-K raporundan ilk 9 aylık (10-Q) toplamın çıkarılmasıyla türetilmiştir; EPS boş bırakılır.'
+                          : '* Q4 is derived from FY (10-K) minus 9M (10-Q); EPS is omitted.'}
+                      </p>
+                    )}
                   </div>
                 )}
 
