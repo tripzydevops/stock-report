@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 import yfinance as yf
 from app.services.sec_edgar_service import fetch_sec_edgar_financials
+from app.services.bist_financials_service import fetch_bist_financials
 from app.core.database import get_supabase_client
 
 logger = logging.getLogger(__name__)
@@ -436,42 +437,56 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'currentPrice': _safe_float(info.get('currentPrice') or info.get('regularMarketPrice')),
     }
 
-    # 4b. Prefer official SEC EDGAR XBRL financials for US equities (non-BIST, non-ETF)
-    sec_data = None
-    is_us_equity = not clean_sym.endswith('.IS') and str(info.get('quoteType') or '').upper() != 'ETF'
-    if is_us_equity:
+    # 4b. Prefer official SEC EDGAR XBRL financials for US equities, İş Yatırım for BIST (.IS)
+    primary_data = None
+    financials_source = 'yfinance'
+    is_bist = clean_sym.endswith('.IS')
+    is_us_equity = not is_bist and str(info.get('quoteType') or '').upper() != 'ETF'
+
+    if is_bist:
         try:
-            sec_data = fetch_sec_edgar_financials(clean_sym)
+            primary_data = fetch_bist_financials(clean_sym)
+            if primary_data:
+                financials_source = 'isyatirim'
+        except Exception as exc:
+            logger.debug(f"İş Yatırım fallback to yfinance for {clean_sym}: {exc}")
+    elif is_us_equity:
+        try:
+            primary_data = fetch_sec_edgar_financials(clean_sym)
+            if primary_data:
+                financials_source = 'sec_edgar'
         except Exception as exc:
             logger.debug(f"SEC EDGAR fallback to yfinance for {clean_sym}: {exc}")
 
-    if sec_data:
-        if sec_data.get('annualFinancials'):
-            annual_financials = sec_data['annualFinancials']
-        if sec_data.get('quarterlyFinancials'):
-            quarterly_financials = sec_data['quarterlyFinancials']
-        if sec_data.get('totalDebt') is not None:
-            capital_structure['totalDebt'] = sec_data['totalDebt']
-        if sec_data.get('totalCash') is not None:
-            capital_structure['totalCash'] = sec_data['totalCash']
-        if sec_data.get('freeCashflow') is not None:
-            key_data['freeCashflow'] = sec_data['freeCashflow']
-        if sec_data.get('operatingMarginPct') is not None:
-            key_data['operatingMarginPct'] = sec_data['operatingMarginPct']
-        if sec_data.get('roePct') is not None:
-            key_data['roePct'] = sec_data['roePct']
-        if sec_data.get('debtToEquityRatio') is not None:
-            key_data['debtToEquityRatio'] = sec_data['debtToEquityRatio']
-        if sec_data.get('revenueGrowthPct') is not None:
-            key_data['revenueGrowthPct'] = sec_data['revenueGrowthPct']
-        if sec_data.get('earningsGrowthPct') is not None:
-            key_data['earningsGrowthPct'] = sec_data['earningsGrowthPct']
-        if sec_data.get('sharesOutstanding') is not None:
-            key_data['sharesOutstanding'] = sec_data['sharesOutstanding']
+    if primary_data:
+        if primary_data.get('annualFinancials'):
+            annual_financials = primary_data['annualFinancials']
+        if primary_data.get('quarterlyFinancials'):
+            quarterly_financials = primary_data['quarterlyFinancials']
+        if primary_data.get('totalDebt') is not None:
+            capital_structure['totalDebt'] = primary_data['totalDebt']
+        if primary_data.get('totalCash') is not None:
+            capital_structure['totalCash'] = primary_data['totalCash']
+        if is_bist:
+            capital_structure['financialCurrency'] = 'TRY'
+        if primary_data.get('freeCashflow') is not None:
+            key_data['freeCashflow'] = primary_data['freeCashflow']
+        if primary_data.get('operatingMarginPct') is not None:
+            key_data['operatingMarginPct'] = primary_data['operatingMarginPct']
+        if primary_data.get('roePct') is not None:
+            key_data['roePct'] = primary_data['roePct']
+        if primary_data.get('debtToEquityRatio') is not None:
+            key_data['debtToEquityRatio'] = primary_data['debtToEquityRatio']
+        if primary_data.get('revenueGrowthPct') is not None:
+            key_data['revenueGrowthPct'] = primary_data['revenueGrowthPct']
+        if primary_data.get('earningsGrowthPct') is not None:
+            key_data['earningsGrowthPct'] = primary_data['earningsGrowthPct']
+        if primary_data.get('sharesOutstanding') is not None:
+            key_data['sharesOutstanding'] = primary_data['sharesOutstanding']
 
     payload = {
         'symbol': clean_sym,
-        'financialsSource': 'sec_edgar' if sec_data else 'yfinance',
+        'financialsSource': financials_source,
         'profile': profile,
         'financialsGrowth': financials_growth,
         'annualFinancials': annual_financials,

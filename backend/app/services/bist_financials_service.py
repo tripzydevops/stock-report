@@ -1,0 +1,470 @@
+"""
+İş Yatırım MaliTablo Service for BIST (Turkish) Stock Financials (Non-yfinance).
+
+Uses İş Yatırım's public JSON endpoint natively in TRY:
+  https://www.isyatirim.com.tr/_layouts/15/IsYatirim.Website/Common/Data.aspx/MaliTablo
+
+Supports both:
+- `XI_29`: Standard industrial / commercial IFRS statements
+- `UFRS`:  Banks & financial institutions (revenue/EBIT kept strictly `None`)
+
+Key correctness rules:
+- BIST statements are reported **cumulatively** (3M, 6M, 9M, 12M). Flow items are
+  de-cumulated strictly as `Q2 = 6M - 3M`, `Q3 = 9M - 6M`, `Q4 = 12M - 9M` and flagged
+  `derived: True`. Missing prior cumulative periods omit the derived quarter (all-or-nothing).
+- Balance sheet items are point-in-time instants (never subtracted).
+- EPS (`3ZD`) is left strictly `None` (İş Yatırım scales it inconsistently in kuruş/splits).
+- Thread-safe rate limiter (`0.15s` min interval) and 1-hour in-memory cache per `(symbol, exchange)`.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+import requests
+
+logger = logging.getLogger(__name__)
+
+ISYATIRIM_MALITABLO_URL = (
+    "https://www.isyatirim.com.tr/_layouts/15/IsYatirim.Website/Common/Data.aspx/MaliTablo"
+)
+ISYATIRIM_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; MarketPulse/1.0; +https://vektorfin.com)",
+    "Accept": "application/json",
+}
+
+# Shared thread-safe rate limiter (~6.6 req/s)
+BIST_MIN_INTERVAL_SEC = 0.15
+_RATE_LOCK = threading.Lock()
+_LAST_REQUEST_TS = 0.0
+
+# In-memory cache: (symbol, exchange) -> (cached_at, parsed_payload)
+_BIST_CACHE: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
+_BIST_CACHE_TTL_SEC = 3600.0  # 1h
+_BIST_CACHE_MAX_ITEMS = 500
+
+PeriodKey = Tuple[int, int]  # (year, month_period) where month_period in {3, 6, 9, 12}
+
+_PERIOD_END_DAY = {
+    3: "03-31",
+    6: "06-30",
+    9: "09-30",
+    12: "12-31",
+}
+
+
+def _bist_get(params: Dict[str, Any], timeout: float = 12.0) -> requests.Response:
+    """Shared throttled HTTP GET for İş Yatırım MaliTablo endpoint."""
+    global _LAST_REQUEST_TS
+    with _RATE_LOCK:
+        now = time.monotonic()
+        wait = BIST_MIN_INTERVAL_SEC - (now - _LAST_REQUEST_TS)
+        if wait > 0:
+            time.sleep(wait)
+        _LAST_REQUEST_TS = time.monotonic()
+    return requests.get(
+        ISYATIRIM_MALITABLO_URL,
+        params=params,
+        headers=ISYATIRIM_HEADERS,
+        timeout=timeout,
+    )
+
+
+def _safe_float(val: Any) -> Optional[float]:
+    if val is None or val == "":
+        return None
+    try:
+        f = float(val)
+        return f if f == f else None  # NaN check
+    except (ValueError, TypeError):
+        return None
+
+
+def _calc_pct_change(prev: Optional[float], curr: Optional[float]) -> Optional[float]:
+    if prev is None or curr is None or prev == 0:
+        return None
+    return round(((curr - prev) / abs(prev)) * 100.0, 2)
+
+
+def _get_item(items: Dict[str, Optional[float]], codes: List[str]) -> Optional[float]:
+    for code in codes:
+        val = items.get(code)
+        if val is not None:
+            return val
+    return None
+
+
+def _clean_bist_code(symbol: str) -> str:
+    clean = (symbol or "").strip().upper()
+    if clean.endswith(".IS"):
+        return clean[:-3]
+    return clean
+
+
+def _fetch_batch(
+    company_code: str,
+    exchange: str,
+    financial_group: str,
+    periods: List[PeriodKey],
+) -> Dict[PeriodKey, Dict[str, float]]:
+    """
+    Fetches up to 4 `(year, period)` columns from İş Yatırım MaliTablo and returns
+    `{(year, period): {itemCode: float_value}}` keeping only non-null numeric entries.
+    """
+    out: Dict[PeriodKey, Dict[str, float]] = {}
+    if not periods:
+        return out
+
+    padded = list(periods[:4])
+    params: Dict[str, Any] = {
+        "companyCode": company_code,
+        "exchange": exchange,
+        "financialGroup": financial_group,
+    }
+    for idx, (yr, per) in enumerate(padded, start=1):
+        params[f"year{idx}"] = yr
+        params[f"period{idx}"] = per
+
+    res = _bist_get(params, timeout=12.0)
+    if not res.ok:
+        return out
+
+    payload = res.json()
+    if not payload.get("ok"):
+        return out
+
+    rows = payload.get("value") or []
+    if not rows:
+        return out
+
+    for idx, pk in enumerate(padded, start=1):
+        val_key = f"value{idx}"
+        col_map: Dict[str, float] = {}
+        for row in rows:
+            code = str(row.get("itemCode") or "").strip()
+            if not code:
+                continue
+            num = _safe_float(row.get(val_key))
+            if num is not None:
+                col_map[code] = num
+        if col_map:
+            # Skip columns where every tracked balance-sheet / income-statement code is 0 or missing
+            if any(v != 0.0 for v in col_map.values()):
+                out[pk] = col_map
+
+    return out
+
+
+def _has_meaningful_data(
+    period_data: Dict[PeriodKey, Dict[str, float]],
+    financial_group: str,
+) -> bool:
+    key_codes = ("3Z", "3CN", "2O") if financial_group == "UFRS" else ("3C", "3Z", "2O", "2N")
+    for col in period_data.values():
+        for code in key_codes:
+            val = col.get(code)
+            if val is not None and val != 0.0:
+                return True
+    return False
+
+
+def _attach_growth(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    for i, curr in enumerate(rows):
+        if i > 0:
+            prev = rows[i - 1]
+            curr["salesGrowth"] = _calc_pct_change(prev["sales"], curr["sales"])
+            curr["ebitdaGrowth"] = _calc_pct_change(prev["ebitda"], curr["ebitda"])
+            curr["netIncomeGrowth"] = _calc_pct_change(prev["netIncome"], curr["netIncome"])
+            curr["epsGrowth"] = None
+        else:
+            curr["salesGrowth"] = None
+            curr["ebitdaGrowth"] = None
+            curr["netIncomeGrowth"] = None
+            curr["epsGrowth"] = None
+    return rows
+
+
+def _extract_flow_values(
+    items: Dict[str, float],
+    financial_group: str,
+) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float]]:
+    """Returns `(sales, ebit, da, net_income)` for a single cumulative period."""
+    if financial_group == "UFRS":
+        # Banks do not report industrial sales/EBIT; keep strictly None.
+        net_inc = _get_item(items, ["3Z", "3CN"])
+        return None, None, None, net_inc
+
+    sales = _get_item(items, ["3C"])
+    ebit = _get_item(items, ["3DF", "3H"])
+    da = _get_item(items, ["4CAB", "4B"])
+    net_inc = _get_item(items, ["3Z", "3L"])
+    return sales, ebit, da, net_inc
+
+
+def _decumulate(
+    curr_val: Optional[float],
+    prev_val: Optional[float],
+) -> Optional[float]:
+    if curr_val is None or prev_val is None:
+        return None
+    return round(curr_val - prev_val, 2)
+
+
+def _extract_balance_sheet(
+    items: Dict[str, float],
+    financial_group: str,
+) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    """Returns `(total_cash, total_debt, equity)` as point-in-time instants."""
+    if financial_group == "UFRS":
+        cash = _get_item(items, ["1A"])
+        equity = _get_item(items, ["2O"])
+        return cash, None, equity
+
+    cash = _get_item(items, ["1AA"])
+    st_debt = _get_item(items, ["2AA"])
+    lt_debt = _get_item(items, ["2BA"])
+    total_debt: Optional[float] = None
+    if st_debt is not None or lt_debt is not None:
+        total_debt = (st_debt or 0.0) + (lt_debt or 0.0)
+    equity = _get_item(items, ["2O", "2N"])
+    return cash, total_debt, equity
+
+
+def parse_isyatirim_mali_tablo(
+    period_data: Dict[PeriodKey, Dict[str, float]],
+    financial_group: str = "XI_29",
+    currency: str = "TRY",
+    max_annual: int = 4,
+    max_quarterly: int = 8,
+) -> Dict[str, Any]:
+    """
+    Pure parser converting `{(year, period): {itemCode: float}}` into MarketPulse's
+    normalized financials & balance-sheet structure.
+    """
+    group = "UFRS" if str(financial_group).upper() == "UFRS" else "XI_29"
+
+    # 1. Annual rows (period == 12)
+    annual_keys = sorted(pk for pk in period_data.keys() if pk[1] == 12)[-max_annual:]
+    annual_rows: List[Dict[str, Any]] = []
+    for yr, per in annual_keys:
+        items = period_data[(yr, per)]
+        sales, ebit, da, net_inc = _extract_flow_values(items, group)
+        ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+        if sales is None and ebitda is None and net_inc is None:
+            continue
+        annual_rows.append({
+            "period": str(yr),
+            "periodDisplay": str(yr),
+            "date": f"{yr}-{_PERIOD_END_DAY[per]}",
+            "sales": sales,
+            "ebitda": ebitda,
+            "ebit": ebit,
+            "netIncome": net_inc,
+            "eps": None,  # 3ZD is kuruş/split-inconsistent -> strictly None
+            "derived": False,
+        })
+    annual_rows = _attach_growth(annual_rows)
+
+    # 2. Discrete quarterly rows (de-cumulated from cumulative 3M/6M/9M/12M)
+    sorted_keys = sorted(period_data.keys())
+    quarterly_rows: List[Dict[str, Any]] = []
+    for yr, per in sorted_keys:
+        if per not in (3, 6, 9, 12):
+            continue
+        q_num = per // 3
+        curr_items = period_data[(yr, per)]
+        c_sales, c_ebit, c_da, c_ni = _extract_flow_values(curr_items, group)
+
+        if per == 3:
+            is_derived = False
+            sales, ebit, da, net_inc = c_sales, c_ebit, c_da, c_ni
+        else:
+            prev_key = (yr, per - 3)
+            if prev_key not in period_data:
+                # All-or-nothing: omit derived quarter if prior cumulative period is missing
+                continue
+            prev_items = period_data[prev_key]
+            p_sales, p_ebit, p_da, p_ni = _extract_flow_values(prev_items, group)
+            is_derived = True
+            sales = _decumulate(c_sales, p_sales)
+            ebit = _decumulate(c_ebit, p_ebit)
+            da = _decumulate(c_da, p_da)
+            net_inc = _decumulate(c_ni, p_ni)
+
+        ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+        if sales is None and ebitda is None and net_inc is None:
+            continue
+
+        quarterly_rows.append({
+            "period": f"{str(yr)[-2:]}-Q{q_num}",
+            "periodDisplay": f"{yr} Q{q_num}",
+            "date": f"{yr}-{_PERIOD_END_DAY[per]}",
+            "sales": sales,
+            "ebitda": ebitda,
+            "ebit": ebit,
+            "netIncome": net_inc,
+            "eps": None,  # Never derive/leak kuruş-scaled EPS
+            "derived": is_derived,
+        })
+    quarterly_rows = _attach_growth(quarterly_rows[-max_quarterly:])
+
+    # 3. Point-in-time balance sheet from latest populated period
+    total_cash: Optional[float] = None
+    total_debt: Optional[float] = None
+    equity: Optional[float] = None
+    for pk in reversed(sorted_keys):
+        c, d, eq = _extract_balance_sheet(period_data[pk], group)
+        if total_cash is None and c is not None:
+            total_cash = c
+        if total_debt is None and d is not None:
+            total_debt = d
+        if equity is None and eq is not None:
+            equity = eq
+        if total_cash is not None and equity is not None and (group == "UFRS" or total_debt is not None):
+            break
+
+    # 4. Cash flows from latest annual (12M) period (XI_29 only)
+    latest_cfo: Optional[float] = None
+    free_cashflow: Optional[float] = None
+    if group == "XI_29":
+        for pk in reversed(annual_keys):
+            items = period_data[pk]
+            if latest_cfo is None:
+                latest_cfo = _get_item(items, ["4C"])
+            if free_cashflow is None:
+                free_cashflow = _get_item(items, ["4CB"])
+            if latest_cfo is not None and free_cashflow is not None:
+                break
+
+    # 5. Derived annual ratios (latest annual flow + latest balance sheet)
+    latest_ann = annual_rows[-1] if annual_rows else None
+    operating_margin_pct: Optional[float] = None
+    roe_pct: Optional[float] = None
+    debt_to_equity_ratio: Optional[float] = None
+    revenue_growth_pct: Optional[float] = None
+    earnings_growth_pct: Optional[float] = None
+
+    if latest_ann:
+        if latest_ann.get("ebit") is not None and latest_ann.get("sales") and latest_ann["sales"] > 0:
+            operating_margin_pct = round((latest_ann["ebit"] / latest_ann["sales"]) * 100.0, 2)
+        if latest_ann.get("netIncome") is not None and equity and equity > 0:
+            roe_pct = round((latest_ann["netIncome"] / equity) * 100.0, 2)
+        revenue_growth_pct = latest_ann.get("salesGrowth")
+        earnings_growth_pct = latest_ann.get("netIncomeGrowth")
+
+    if total_debt is not None and equity and equity > 0:
+        debt_to_equity_ratio = round(total_debt / equity, 4)
+
+    return {
+        "source": "isyatirim",
+        "financialGroup": group,
+        "currency": currency,
+        "annualFinancials": annual_rows,
+        "quarterlyFinancials": quarterly_rows,
+        "latestCfo": latest_cfo,
+        "freeCashflow": free_cashflow,
+        "totalCash": total_cash,
+        "totalDebt": total_debt,
+        "stockholdersEquity": equity,
+        "operatingMarginPct": operating_margin_pct,
+        "roePct": roe_pct,
+        "debtToEquityRatio": debt_to_equity_ratio,
+        "revenueGrowthPct": revenue_growth_pct,
+        "earningsGrowthPct": earnings_growth_pct,
+    }
+
+
+def _candidate_quarter_periods(now: datetime) -> List[PeriodKey]:
+    """
+    Generates the last 10 calendar quarters (descending) ending at or before the current
+    quarter, ensuring enough prior cumulative periods exist to de-cumulate up to 8 quarters.
+    """
+    yr = now.year
+    q_end_month = ((now.month - 1) // 3 + 1) * 3
+    out: List[PeriodKey] = []
+    for _ in range(10):
+        out.append((yr, q_end_month))
+        q_end_month -= 3
+        if q_end_month <= 0:
+            q_end_month = 12
+            yr -= 1
+    return out
+
+
+def _fetch_group_periods(
+    company_code: str,
+    exchange: str,
+    financial_group: str,
+    now: datetime,
+) -> Dict[PeriodKey, Dict[str, float]]:
+    merged: Dict[PeriodKey, Dict[str, float]] = {}
+
+    # 1. Annual batch (step back one year if current year has no 12M filing yet)
+    ann_start_year = now.year
+    ann_periods: List[PeriodKey] = [(ann_start_year - i, 12) for i in range(4)]
+    ann_data = _fetch_batch(company_code, exchange, financial_group, ann_periods)
+    if (ann_start_year, 12) not in ann_data:
+        older_yr = ann_start_year - 4
+        older_data = _fetch_batch(company_code, exchange, financial_group, [(older_yr, 12)])
+        merged.update(older_data)
+    merged.update(ann_data)
+
+    if not _has_meaningful_data(merged, financial_group):
+        return {}
+
+    # 2. Recent quarterly batches (4 periods per call; up to 3 calls = 12 quarters coverage)
+    q_candidates = _candidate_quarter_periods(now)
+    for start in range(0, min(len(q_candidates), 12), 4):
+        batch = q_candidates[start : start + 4]
+        batch_data = _fetch_batch(company_code, exchange, financial_group, batch)
+        for pk, col in batch_data.items():
+            merged[pk] = col
+
+    return merged
+
+
+def fetch_bist_financials(
+    symbol: str,
+    exchange: str = "TRY",
+    force_refresh: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """
+    Fetches and parses official İş Yatırım MaliTablo financials for a BIST ticker.
+    Tries `XI_29` (industrial/commercial IFRS) first, then `UFRS` (banks/financials).
+    """
+    clean_sym = (symbol or "").strip().upper()
+    if not clean_sym:
+        return None
+    company_code = _clean_bist_code(clean_sym)
+    if not company_code:
+        return None
+
+    cache_key = (company_code, exchange.upper())
+    now_ts = time.time()
+    if not force_refresh and cache_key in _BIST_CACHE:
+        cached_at, cached_val = _BIST_CACHE[cache_key]
+        if (now_ts - cached_at) < _BIST_CACHE_TTL_SEC:
+            return cached_val
+
+    now_dt = datetime.now(timezone.utc)
+    for group in ("XI_29", "UFRS"):
+        try:
+            period_data = _fetch_group_periods(company_code, exchange.upper(), group, now_dt)
+            if not period_data or not _has_meaningful_data(period_data, group):
+                continue
+            parsed = parse_isyatirim_mali_tablo(period_data, financial_group=group, currency=exchange.upper())
+            if not parsed["annualFinancials"] and not parsed["quarterlyFinancials"]:
+                continue
+
+            if len(_BIST_CACHE) >= _BIST_CACHE_MAX_ITEMS:
+                _BIST_CACHE.clear()
+            _BIST_CACHE[cache_key] = (now_ts, parsed)
+            return parsed
+        except Exception as exc:
+            logger.warning("İş Yatırım %s fetch failed for %s: %s", group, company_code, exc)
+            continue
+
+    return None
