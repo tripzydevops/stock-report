@@ -1,0 +1,314 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAuthenticatedSupabase, getAdminSupabase } from '@/lib/supabaseServer';
+import { resolveAdminActor } from '@/lib/adminAuth';
+
+export const dynamic = 'force-dynamic';
+
+export interface ExperimentalSignalItem {
+  symbol: string;
+  name: string;
+  market: 'BIST' | 'US';
+  currency: string;
+  signalDate: string;
+  latestDate: string;
+  entryPrice: number;
+  latestPrice: number;
+  initialStop: number;
+  trailStop: number;
+  ema20Hi: number;
+  ema20Lo: number;
+  ema200: number;
+  atr14: number;
+  riskPct: number;
+  unrealizedPct: number;
+  marketBreadthPct: number;
+  breadthPassed: boolean;
+  status: 'FRESH' | 'ACTIVE' | 'BREADTH_GATED';
+  barsSinceSignal: number;
+}
+
+interface OhlcBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+function computeEma(values: number[], span: number): number[] {
+  const out = new Array<number>(values.length);
+  const alpha = 2 / (span + 1);
+  let prev = values[0];
+  out[0] = prev;
+  for (let i = 1; i < values.length; i++) {
+    prev = alpha * values[i] + (1 - alpha) * prev;
+    out[i] = prev;
+  }
+  return out;
+}
+
+function computeAtr14(bars: OhlcBar[]): number[] {
+  const n = bars.length;
+  const tr = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const hl = bars[i].high - bars[i].low;
+    if (i === 0) {
+      tr[i] = hl;
+    } else {
+      const prevClose = bars[i - 1].close;
+      tr[i] = Math.max(hl, Math.abs(bars[i].high - prevClose), Math.abs(bars[i].low - prevClose));
+    }
+  }
+  const atr = new Array<number>(n).fill(NaN);
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    sum += tr[i];
+    if (i >= 14) sum -= tr[i - 14];
+    if (i >= 13) atr[i] = sum / 14;
+  }
+  return atr;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const authClient = getAuthenticatedSupabase(request);
+    const adminDb = getAdminSupabase();
+    const actor = await resolveAdminActor({
+      authClient,
+      adminSupabase: adminDb,
+      minRole: 'SUPPORT',
+    });
+    if (!actor.ok) {
+      return NextResponse.json({ error: actor.error || 'Forbidden' }, { status: actor.status || 403 });
+    }
+
+    if (!adminDb) {
+      return NextResponse.json({ error: 'Admin database client unavailable' }, { status: 500 });
+    }
+
+    const marketFilter = (request.nextUrl.searchParams.get('market') || 'ALL').toUpperCase();
+
+    // 1. Load active BIST & US stocks
+    let assetsQuery = adminDb
+      .from('assets')
+      .select('id, symbol, name, market, currency')
+      .eq('is_active', true)
+      .eq('asset_class', 'stock')
+      .in('market', ['BIST', 'US']);
+
+    if (marketFilter === 'BIST' || marketFilter === 'US') {
+      assetsQuery = assetsQuery.eq('market', marketFilter);
+    }
+
+    const { data: assets, error: assetsErr } = await assetsQuery;
+    if (assetsErr) {
+      return NextResponse.json({ error: assetsErr.message }, { status: 500 });
+    }
+    if (!assets || assets.length === 0) {
+      return NextResponse.json({
+        strategy: {
+          id: 'ema20_hilo_variant_d',
+          name: '20 EMA High/Low Channel Trend Follower (Variant D)',
+          rules: 'Long-Only · Breakout > EMA20 High + Bullish Confirm · Close > EMA200 · Market Breadth ≥ 50% · Trail Exit < EMA20 Low',
+        },
+        breadth: { BIST: null, US: null },
+        scannedAssets: 0,
+        signals: [],
+        generatedAt: new Date().toISOString(),
+      });
+    }
+
+    // 2. Fetch ~400 calendar days of daily OHLC bars (guarantees >= 250 trading bars for EMA200)
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 400);
+    const cutoffIso = cutoffDate.toISOString().slice(0, 10);
+
+    const barsByAsset = new Map<string, OhlcBar[]>();
+    const assetIds = assets.map((a) => a.id);
+
+    // Fetch in chunks of 25 assets to stay well under Supabase row limits
+    for (let c = 0; c < assetIds.length; c += 25) {
+      const chunkIds = assetIds.slice(c, c + 25);
+      const { data: rows } = await adminDb
+        .from('price_history')
+        .select('asset_id, date, open, high, low, close')
+        .in('asset_id', chunkIds)
+        .gte('date', cutoffIso)
+        .order('date', { ascending: true })
+        .limit(10000);
+
+      for (const r of rows || []) {
+        const o = Number(r.open);
+        const h = Number(r.high);
+        const l = Number(r.low);
+        const cl = Number(r.close);
+        if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(cl) || cl <= 0) {
+          continue;
+        }
+        let arr = barsByAsset.get(r.asset_id);
+        if (!arr) {
+          arr = [];
+          barsByAsset.set(r.asset_id, arr);
+        }
+        arr.push({ date: String(r.date).slice(0, 10), open: o, high: h, low: l, close: cl });
+      }
+    }
+
+    // 3. Compute indicators per asset & causal daily market breadth
+    interface PreparedAsset {
+      asset: { id: string; symbol: string; name: string; market: 'BIST' | 'US'; currency: string };
+      bars: OhlcBar[];
+      ema20Hi: number[];
+      ema20Lo: number[];
+      ema200: number[];
+      atr14: number[];
+    }
+
+    const prepared: PreparedAsset[] = [];
+    const breadthCounts = new Map<string, [number, number]>(); // `${market}|${date}` -> [above, total]
+    const latestBreadthDate: Record<'BIST' | 'US', string> = { BIST: '', US: '' };
+
+    for (const a of assets) {
+      const bars = barsByAsset.get(a.id);
+      if (!bars || bars.length < 210) continue;
+
+      const highs = bars.map((b) => b.high);
+      const lows = bars.map((b) => b.low);
+      const closes = bars.map((b) => b.close);
+
+      const ema20Hi = computeEma(highs, 20);
+      const ema20Lo = computeEma(lows, 20);
+      const ema200 = computeEma(closes, 200);
+      const atr14 = computeAtr14(bars);
+
+      const mkt = a.market === 'BIST' ? 'BIST' : 'US';
+      for (let i = 200; i < bars.length; i++) {
+        const d = bars[i].date;
+        const key = `${mkt}|${d}`;
+        const rec = breadthCounts.get(key) || [0, 0];
+        rec[1] += 1;
+        if (bars[i].close > ema200[i]) rec[0] += 1;
+        breadthCounts.set(key, rec);
+        if (d > latestBreadthDate[mkt]) latestBreadthDate[mkt] = d;
+      }
+
+      prepared.push({
+        asset: {
+          id: a.id,
+          symbol: a.symbol,
+          name: a.name || a.symbol,
+          market: mkt,
+          currency: a.currency || (mkt === 'BIST' ? 'TRY' : 'USD'),
+        },
+        bars,
+        ema20Hi,
+        ema20Lo,
+        ema200,
+        atr14,
+      });
+    }
+
+    const getBreadthPct = (mkt: 'BIST' | 'US', date: string): number | null => {
+      const rec = breadthCounts.get(`${mkt}|${date}`);
+      if (!rec || rec[1] < 5) return null;
+      return Number(((rec[0] / rec[1]) * 100).toFixed(1));
+    };
+
+    const latestBreadth = {
+      BIST: latestBreadthDate.BIST ? getBreadthPct('BIST', latestBreadthDate.BIST) : null,
+      US: latestBreadthDate.US ? getBreadthPct('US', latestBreadthDate.US) : null,
+    };
+
+    // 4. Scan last 10 trading bars per asset for Variant D signals still alive above EMA20 Low
+    const signals: ExperimentalSignalItem[] = [];
+    const MIN_BREADTH_PCT = 50.0;
+
+    for (const p of prepared) {
+      const { asset, bars, ema20Hi, ema20Lo, ema200, atr14 } = p;
+      const n = bars.length;
+      const lastIdx = n - 1;
+      const scanStart = Math.max(205, n - 10);
+
+      // Find the most recent valid Variant D entry within the last 10 bars
+      for (let i = lastIdx; i >= scanStart; i--) {
+        const atr = atr14[i];
+        if (!Number.isFinite(atr) || atr <= 0) continue;
+
+        const prevClose = bars[i - 1].close;
+        const ret1d = prevClose > 0 ? (bars[i].close - prevClose) / prevClose : 0;
+        if (asset.market === 'BIST' && ret1d <= -0.095) continue;
+
+        const isVariantDEntry =
+          bars[i - 2].close <= ema20Hi[i - 2] &&
+          bars[i - 1].close > ema20Hi[i - 1] &&
+          bars[i].close > bars[i].open &&
+          bars[i].close > ema20Hi[i] &&
+          bars[i].close > ema200[i];
+
+        if (!isVariantDEntry) continue;
+
+        // Check if trade is still alive (no bar after i closed below ema20Lo)
+        let exited = false;
+        for (let k = i + 1; k <= lastIdx; k++) {
+          if (bars[k].close < ema20Lo[k]) {
+            exited = true;
+            break;
+          }
+        }
+        if (exited) break;
+
+        const breadthAtSignal = getBreadthPct(asset.market, bars[i].date) ?? 0;
+        const breadthPassed = breadthAtSignal >= MIN_BREADTH_PCT;
+        const entryPrice = bars[i].close;
+        const latestPrice = bars[lastIdx].close;
+        const initialStop = Math.min(ema20Lo[i], entryPrice - atr);
+        const riskPct = entryPrice > 0 ? ((entryPrice - initialStop) / entryPrice) * 100 : 0;
+        const unrealizedPct = entryPrice > 0 ? ((latestPrice - entryPrice) / entryPrice) * 100 : 0;
+        const barsSinceSignal = lastIdx - i;
+
+        signals.push({
+          symbol: asset.symbol,
+          name: asset.name,
+          market: asset.market,
+          currency: asset.currency,
+          signalDate: bars[i].date,
+          latestDate: bars[lastIdx].date,
+          entryPrice: Number(entryPrice.toFixed(2)),
+          latestPrice: Number(latestPrice.toFixed(2)),
+          initialStop: Number(initialStop.toFixed(2)),
+          trailStop: Number(ema20Lo[lastIdx].toFixed(2)),
+          ema20Hi: Number(ema20Hi[lastIdx].toFixed(2)),
+          ema20Lo: Number(ema20Lo[lastIdx].toFixed(2)),
+          ema200: Number(ema200[lastIdx].toFixed(2)),
+          atr14: Number(atr.toFixed(2)),
+          riskPct: Number(riskPct.toFixed(2)),
+          unrealizedPct: Number(unrealizedPct.toFixed(2)),
+          marketBreadthPct: breadthAtSignal,
+          breadthPassed,
+          status: !breadthPassed ? 'BREADTH_GATED' : barsSinceSignal === 0 ? 'FRESH' : 'ACTIVE',
+          barsSinceSignal,
+        });
+        break;
+      }
+    }
+
+    // Sort: FRESH first, then ACTIVE, then BREADTH_GATED, then newest date
+    const rank = { FRESH: 0, ACTIVE: 1, BREADTH_GATED: 2 };
+    signals.sort((a, b) => rank[a.status] - rank[b.status] || b.signalDate.localeCompare(a.signalDate));
+
+    return NextResponse.json({
+      strategy: {
+        id: 'ema20_hilo_variant_d',
+        name: '20 EMA High/Low Channel Trend Follower (Variant D)',
+        rules: 'Long-Only · Breakout > EMA20 High + Bullish Confirm · Close > EMA200 · Market Breadth ≥ 50% · Trail Exit < EMA20 Low',
+      },
+      breadth: latestBreadth,
+      scannedAssets: prepared.length,
+      signals,
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

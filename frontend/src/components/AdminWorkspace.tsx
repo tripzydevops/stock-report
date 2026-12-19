@@ -18,6 +18,7 @@ import {
   Lock,
   Sliders,
   TrendingUp,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -26,13 +27,14 @@ import AdminBillingPanel from './AdminBillingPanel';
 import AdminUsersPanel from './AdminUsersPanel';
 import AdminSystemPanel from './AdminSystemPanel';
 import AdminBacktestPanel from './AdminBacktestPanel';
+import AdminSignalsUnderTestPanel from './AdminSignalsUnderTestPanel';
 import type {
   AdminOverviewResponse,
   AdminCatalogAssetItem,
   AdminAuditLogEntry,
 } from '../lib/adminHandlers';
 
-type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'backtest' | 'users' | 'billing' | 'system' | 'audit-logs';
+type AdminTab = 'overview' | 'data-ops' | 'catalog' | 'backtest' | 'signals-test' | 'users' | 'billing' | 'system' | 'audit-logs';
 
 export default function AdminWorkspace() {
   const { user, session, isAdmin, isDemoMode, isLoading } = useAuth();
@@ -318,6 +320,7 @@ export default function AdminWorkspace() {
               { id: 'data-ops', labelEn: 'Data Ops & Review Queue', labelTr: 'Veri Op. & İnceleme', icon: FileCheck2 },
               { id: 'catalog', labelEn: 'Asset Catalog & Sectors', labelTr: 'Varlık Kataloğu', icon: Database },
               { id: 'backtest', labelEn: 'DRIP Backtest', labelTr: 'DRIP Backtest', icon: TrendingUp },
+              { id: 'signals-test', labelEn: 'Signals Under Test', labelTr: 'Test Sinyalleri', icon: FlaskConical },
               { id: 'users', labelEn: 'Users & Plans', labelTr: 'Kullanıcılar & Planlar', icon: Users },
               { id: 'billing', labelEn: 'Billing & Crypto', labelTr: 'Ödeme & Kripto', icon: Coins },
               { id: 'system', labelEn: 'AI & Feature Flags', labelTr: 'AI & Ayarlar', icon: Sliders },
@@ -729,6 +732,10 @@ export default function AdminWorkspace() {
 
         {activeTab === 'backtest' && (
           <AdminBacktestPanel buildHeaders={buildHeaders} isTr={isTr} />
+        )}
+
+        {activeTab === 'signals-test' && (
+          <AdminSignalsUnderTestPanel accessToken={accessToken} isTr={isTr} />
         )}
       </main>
     </div>
