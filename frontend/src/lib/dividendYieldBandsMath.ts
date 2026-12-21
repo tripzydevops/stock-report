@@ -5,6 +5,7 @@ export interface YieldPriceBar {
 
 export interface YieldDividendRow {
   ex_date: string;
+  payment_date?: string | null;
   amount?: number | string | null;
   gross_amount?: number | string | null;
   net_amount?: number | string | null;
@@ -55,13 +56,15 @@ export interface DividendYieldBandsResult {
 }
 
 /**
- * Statutory Turkish BIST dividend withholding tax (stopaj):
+ * Statutory Turkish BIST individual dividend withholding tax (stopaj):
+ * - 15% prior to 2021-12-22
+ * - 10% from 2021-12-22 through 2024-12-21 (Presidential Decree No. 4936)
  * - 15% from 2024-12-22 onward (Presidential Decree No. 9286)
- * - 10% prior to 2024-12-22
  */
-export function bistWithholdingRateForDate(exDate: string): number {
-  const d = String(exDate || '').slice(0, 10);
-  return d >= '2024-12-22' ? 0.15 : 0.1;
+export function bistWithholdingRateForDate(dateStr: string): number {
+  const d = String(dateStr || '').slice(0, 10);
+  if (d >= '2021-12-22' && d < '2024-12-22') return 0.1;
+  return 0.15;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -163,8 +166,8 @@ export function buildDividendYieldBands(
 
     let isNet = rawIsNet;
     if (rawIsNet && isBist) {
-      // Gross up BIST net-only payouts using statutory withholding rate so current yield matches gross history
-      const wht = bistWithholdingRateForDate(d.ex_date);
+      // Gross up BIST net-only payouts using statutory individual withholding rate (payment_date preferred over ex_date)
+      const wht = bistWithholdingRateForDate(d.payment_date || d.ex_date);
       amt = net / (1 - wht);
       usedGrossedUpNet = true;
       isNet = false;

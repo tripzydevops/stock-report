@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDividendYieldBands } from '../dividendYieldBandsMath.ts';
+import {
+  bistWithholdingRateForDate,
+  buildDividendYieldBands,
+} from '../dividendYieldBandsMath.ts';
 
 function makeWeeklyDates(startYear, count) {
   const out = [];
@@ -69,6 +72,13 @@ test('grosses up BIST net-only payouts with statutory withholding (15% post-Dec 
   assert.ok(Math.abs(res.current - 5.0) < 1e-6, `expected 5.0%, got ${res.current}`);
   assert.equal(res.p50, 5.0);
   assert.equal(res.percentileRank, 100);
+});
+
+test('bistWithholdingRateForDate enforces exact 2021-12-22 and 2024-12-22 decree boundaries', () => {
+  assert.equal(bistWithholdingRateForDate('2021-12-21'), 0.15);
+  assert.equal(bistWithholdingRateForDate('2021-12-22'), 0.1);
+  assert.equal(bistWithholdingRateForDate('2024-12-21'), 0.1);
+  assert.equal(bistWithholdingRateForDate('2024-12-22'), 0.15);
 });
 
 test('excludes non-BIST net-fallback points from gross percentiles and omits percentileRank when latest is net-based', () => {

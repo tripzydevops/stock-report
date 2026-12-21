@@ -245,8 +245,8 @@ export default function DividendYieldBandsCard({
           {result.usedGrossedUpNet && (
             <p>
               {isTr
-                ? 'Yakın dönem yalnızca net girilen BIST temettüleri, tarihsel brüt seriyle tutarlı olması için yasal stopaj oranıyla (%15; 22 Ara 2024 öncesi %10) brütleştirilmiştir.'
-                : 'Recent BIST net-only payouts were grossed up using the statutory withholding rate (15%; 10% pre-Dec 22, 2024) to keep current yield comparable to historical gross payouts.'}
+                ? 'Yakın dönem yalnızca net girilen BIST temettüleri, yasal bireysel stopaj oranıyla (%15; 22 Ara 2021–21 Ara 2024 arası %10) tahmini olarak brütleştirilmiştir.'
+                : 'Recent BIST net-only payouts are estimated gross using the statutory individual withholding rate (15%; 10% from Dec 22, 2021 to Dec 21, 2024).'}
             </p>
           )}
           {result.usedNetFallback && (
