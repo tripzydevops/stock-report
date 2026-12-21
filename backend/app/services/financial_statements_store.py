@@ -108,6 +108,7 @@ def _build_snapshot(row: Dict[str, Any]) -> Dict[str, Any]:
     for field in _META_FIELDS:
         val = row.get(field)
         snap[field] = _norm_date(val) if field == "filed_at" else val
+    snap["first_filed_at"] = _norm_date(row.get("first_filed_at"))
     for field in _NUMERIC_FIELDS:
         val = row.get(field)
         snap[field] = float(val) if val is not None else None
@@ -172,9 +173,11 @@ def upsert_financial_statements(
     to_insert: List[Dict[str, Any]] = []
     to_revise_archive: List[Dict[str, Any]] = []
     to_revise_update: List[Dict[str, Any]] = []
+    to_backfill_first_filed: List[Tuple[str, str]] = []
 
     for key, incoming in deduped.items():
         ptype, pend, src = key
+        incoming_first_filed = _norm_date(incoming.get("first_filed_at")) or _norm_date(incoming.get("filed_at"))
         record: Dict[str, Any] = {
             "asset_id": asset_id,
             "symbol": symbol,
@@ -195,14 +198,20 @@ def upsert_financial_statements(
 
         existing = existing_map.get(key)
         if existing is None:
+            record["first_filed_at"] = incoming_first_filed
             record["revision_number"] = 1
             to_insert.append(record)
             continue
 
+        existing_first_filed = _norm_date(existing.get("first_filed_at"))
         if not has_statement_changed(existing, record):
+            if existing_first_filed is None and incoming_first_filed is not None:
+                to_backfill_first_filed.append((existing["id"], incoming_first_filed))
             counts["unchanged"] += 1
             continue
 
+        # Never overwrite an already-recorded first_filed_at during a revision
+        record["first_filed_at"] = existing_first_filed or incoming_first_filed
         old_rev = int(existing.get("revision_number") or 1)
         to_revise_archive.append({
             "statement_id": existing["id"],
@@ -226,6 +235,10 @@ def upsert_financial_statements(
             on_conflict="asset_id,period_type,period_end,source",
         ).execute()
     counts["inserted"] = len(to_insert)
+
+    # 2. Backfill missing first_filed_at in-place on unchanged rows (no revision bump)
+    for stmt_id, first_dt in to_backfill_first_filed:
+        client.table("financial_statements").update({"first_filed_at": first_dt}).eq("id", stmt_id).execute()
 
     # 2. Archive superseded revisions BEFORE overwriting current rows
     if to_revise_archive:

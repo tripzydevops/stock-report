@@ -306,3 +306,78 @@ def test_build_sec_statement_rows_10y_depth_filed_at_and_quarterly_cf_null():
     assert q4["eps"] is None
     assert q4["filed_at"] == "2026-02-20"
     assert q4["operating_cash_flow"] is None
+
+
+def test_52_53_week_quarter_labels_with_and_without_fy_fp():
+    # Case 1: With explicit SEC fy/fp metadata (KO 2026-04-03 -> Q1, 2026-10-02 -> Q3)
+    facts_with_meta = {
+        "entityName": "KO-Style 52W",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-Q", "start": "2026-01-01", "end": "2026-04-03", "filed": "2026-04-30", "fy": 2026, "fp": "Q1", "val": 12472},
+                            {"form": "10-Q", "start": "2026-07-04", "end": "2026-10-02", "filed": "2026-10-28", "fy": 2026, "fp": "Q3", "val": 13380},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+    rows_meta = [r for r in parse_sec_company_facts(facts_with_meta)["statementRows"] if r["period_type"] == "quarterly"]
+    assert [(r["period_end"], r["fiscal_period"]) for r in rows_meta] == [
+        ("2026-04-03", "2026-Q1"),
+        ("2026-10-02", "2026-Q3"),
+    ]
+
+    # Case 2: Fallback without fy/fp (day <= 7 snaps to prior month-end) + AAPL derived Q4
+    facts_fallback = {
+        "entityName": "NoMeta 52W",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2022-09-25", "end": "2023-09-30", "filed": "2023-11-03", "fy": 2023, "fp": "FY", "val": 383285},
+                            {"form": "10-Q", "start": "2022-09-25", "end": "2023-07-01", "filed": "2023-08-04", "val": 293787},
+                            {"form": "10-Q", "start": "2026-01-01", "end": "2026-04-03", "filed": "2026-04-30", "val": 12472},
+                            {"form": "10-Q", "start": "2026-07-04", "end": "2026-10-02", "filed": "2026-10-28", "val": 13380},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+    parsed_fb = parse_sec_company_facts(facts_fallback)
+    q_fb = [r for r in parsed_fb["statementRows"] if r["period_type"] == "quarterly"]
+    assert [(r["period_end"], r["fiscal_period"], r["derived"]) for r in q_fb] == [
+        ("2023-09-30", "2023-Q4", True),
+        ("2026-04-03", "2026-Q1", False),
+        ("2026-10-02", "2026-Q3", False),
+    ]
+    # Also verify UI quarterlyFinancials uses the corrected label
+    assert [q["period"] for q in parsed_fb["quarterlyFinancials"]] == ["23-Q4", "26-Q1", "26-Q3"]
+
+
+def test_first_filed_at_tracks_original_while_filed_at_tracks_latest():
+    facts = {
+        "entityName": "Restated Corp",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "fy": 2025, "fp": "FY", "val": 1000},
+                            {"form": "10-K/A", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-10-28", "fy": 2025, "fp": "FY", "val": 1020},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+    ann = [r for r in parse_sec_company_facts(facts)["statementRows"] if r["period_type"] == "annual"]
+    assert len(ann) == 1
+    assert ann[0]["revenue"] == 1020.0
+    assert ann[0]["first_filed_at"] == "2026-02-20"
+    assert ann[0]["filed_at"] == "2026-10-28"

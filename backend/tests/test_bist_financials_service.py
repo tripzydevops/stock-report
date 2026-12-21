@@ -220,3 +220,24 @@ def test_bist_statement_rows_basis_flags_and_null_strictness():
     assert bank_rows[0]["derived"] is False
     assert bank_rows[1]["derived"] is True
     assert bank_rows[1]["net_income"] == 27000.0
+
+
+def test_ufrs_bank_zero_cash_and_equity_become_null_while_xi29_zero_debt_survives():
+    bank_data = {
+        (2025, 3): {"3Z": 25000.0, "2O": 360000.0, "1A": 520000.0},
+        (2025, 6): {"3Z": 52000.0, "2O": 380000.0, "1A": 550000.0},
+        (2025, 9): {"3Z": 82432.0, "2O": 0.0, "1A": 0.0},  # unpopulated bank quarter zeros
+    }
+    bank_parsed = parse_isyatirim_mali_tablo(bank_data, financial_group="UFRS")
+    q3 = [r for r in bank_parsed["statementRows"] if r["fiscal_period"] == "2025-Q3"][0]
+    assert q3["total_cash"] is None
+    assert q3["stockholders_equity"] is None
+    assert q3["first_filed_at"] is None
+
+    xi29_zero_debt = {
+        (2025, 12): {"3C": 1000.0, "3DF": 200.0, "3Z": 100.0, "1AA": 300.0, "2AA": 0.0, "2BA": 0.0, "2O": 800.0}
+    }
+    xi_parsed = parse_isyatirim_mali_tablo(xi29_zero_debt, financial_group="XI_29")
+    fy25 = [r for r in xi_parsed["statementRows"] if r["period_type"] == "annual"][0]
+    assert fy25["total_debt"] == 0.0
+    assert fy25["debt_to_equity"] == 0.0

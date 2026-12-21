@@ -228,6 +228,11 @@ def _extract_balance_sheet(
     if financial_group == "UFRS":
         cash = _get_item(items, ["1A"])
         equity = _get_item(items, ["2O"])
+        # Banks never genuinely have 0.0 cash or 0.0 equity; İş Yatırım uses 0 for unpopulated cells
+        if cash == 0.0:
+            cash = None
+        if equity == 0.0:
+            equity = None
         return cash, None, equity
 
     cash = _get_item(items, ["1AA"])
@@ -309,6 +314,7 @@ def build_bist_statement_rows(
             "currency": curr_code,
             "is_cumulative": False,
             "derived": False,
+            "first_filed_at": None,
             "filed_at": None,
             "revenue": sales,
             "operating_income": ebit,
@@ -356,6 +362,7 @@ def build_bist_statement_rows(
                 "currency": curr_code,
                 "is_cumulative": True,
                 "derived": False,
+                "first_filed_at": None,
                 "filed_at": None,
                 "revenue": sales,
                 "operating_income": ebit,
@@ -407,6 +414,7 @@ def build_bist_statement_rows(
                 "currency": curr_code,
                 "is_cumulative": False,
                 "derived": is_derived,
+                "first_filed_at": None,
                 "filed_at": None,
                 "revenue": None,
                 "operating_income": None,

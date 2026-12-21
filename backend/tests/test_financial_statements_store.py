@@ -42,6 +42,11 @@ class _FakeTableQuery:
         self._on_conflict = on_conflict
         return self
 
+    def update(self, payload):
+        self._op = "update"
+        self._payload = payload
+        return self
+
     def execute(self):
         rows = self._store.tables.setdefault(self._table, [])
         if self._op == "select":
@@ -80,6 +85,17 @@ class _FakeTableQuery:
                     rows.append(new_rec)
                     out.append(new_rec)
             return SimpleNamespace(data=out)
+
+        if self._op == "update":
+            self._store.write_counts[self._table] = self._store.write_counts.get(self._table, 0) + 1
+            for r in rows:
+                ok = True
+                for kind, col, val in self._filters:
+                    if kind == "eq" and r.get(col) != val:
+                        ok = False
+                if ok:
+                    r.update(self._payload)
+            return SimpleNamespace(data=[])
 
         return SimpleNamespace(data=[])
 
@@ -149,6 +165,8 @@ def test_insert_skip_unchanged_and_archive_restatement():
     assert curr["revision_number"] == 2
     assert curr["revenue"] == 1050.0
     assert curr["filed_at"] == "2026-03-15"
+    # first_filed_at must stay immutable at the original filing date
+    assert curr["first_filed_at"] == "2026-02-20"
 
     revs = client.tables["financial_statement_revisions"]
     assert len(revs) == 1
@@ -156,6 +174,21 @@ def test_insert_skip_unchanged_and_archive_restatement():
     assert revs[0]["revision_number"] == 1
     assert revs[0]["filed_at"] == "2026-02-20"
     assert revs[0]["snapshot"]["revenue"] == 1000.0
+    assert revs[0]["snapshot"]["first_filed_at"] == "2026-02-20"
+
+
+def test_backfill_first_filed_at_in_place_without_revision_bump():
+    client = _FakeClient()
+    row = _sample_row()
+    # Pre-seed an existing row with NULL first_filed_at (pre-migration row)
+    seeded = dict(row, id="stmt-1", asset_id="asset-ko-uuid", symbol="KO", revision_number=1, first_filed_at=None)
+    client.tables["financial_statements"].append(seeded)
+
+    res = upsert_financial_statements("asset-ko-uuid", "KO", [_sample_row(first_filed_at="2026-02-10")], client=client)
+    assert res == {"inserted": 0, "revised": 0, "unchanged": 1}
+    assert client.tables["financial_statements"][0]["first_filed_at"] == "2026-02-10"
+    assert client.tables["financial_statements"][0]["revision_number"] == 1
+    assert client.tables["financial_statement_revisions"] == []
 
 
 def test_has_statement_changed_detects_null_and_tolerance():

@@ -723,6 +723,7 @@ CREATE TABLE IF NOT EXISTS public.financial_statements (
     currency TEXT NOT NULL CHECK (char_length(currency) BETWEEN 3 AND 6),
     is_cumulative BOOLEAN NOT NULL DEFAULT FALSE,
     derived BOOLEAN NOT NULL DEFAULT FALSE,
+    first_filed_at DATE,
     filed_at DATE,
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     revision_number INTEGER NOT NULL DEFAULT 1 CHECK (revision_number >= 1),
@@ -754,6 +755,9 @@ CREATE INDEX IF NOT EXISTS idx_financial_statements_symbol_period
 
 CREATE INDEX IF NOT EXISTS idx_financial_statements_source_basis
     ON public.financial_statements (source, accounting_basis);
+
+CREATE INDEX IF NOT EXISTS idx_financial_statements_pit
+    ON public.financial_statements (asset_id, period_type, first_filed_at);
 
 CREATE TABLE IF NOT EXISTS public.financial_statement_revisions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
