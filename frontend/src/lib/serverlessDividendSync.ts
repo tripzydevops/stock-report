@@ -6,6 +6,41 @@ import { pickHistoricalRateOnOrBeforeDate } from './totalReturnMath';
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
+/**
+ * Infers dividend payout frequency from historical ex-dates using median spacing
+ * (handles newly launched monthly ETFs as well as full-year histories).
+ */
+export function inferDividendFrequency(
+  exDates: string[],
+  isBist: boolean
+): { frequency: 'Monthly' | 'Quarterly' | 'Semi-Annual' | 'Annual'; freqDiv: number } {
+  const uniqueMs = Array.from(
+    new Set(
+      (exDates || [])
+        .map((d) => Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`))
+        .filter((ms) => Number.isFinite(ms))
+    )
+  ).sort((a, b) => a - b);
+
+  if (uniqueMs.length >= 2) {
+    const recent = uniqueMs.slice(-13);
+    const gaps: number[] = [];
+    for (let i = 1; i < recent.length; i++) {
+      const days = (recent[i] - recent[i - 1]) / 86_400_000;
+      if (days >= 10) gaps.push(days);
+    }
+    if (gaps.length > 0) {
+      gaps.sort((a, b) => a - b);
+      const medianGap = gaps[Math.floor(gaps.length / 2)];
+      if (medianGap <= 45) return { frequency: 'Monthly', freqDiv: 12 };
+      if (medianGap <= 120) return { frequency: 'Quarterly', freqDiv: 4 };
+      if (medianGap <= 230) return { frequency: 'Semi-Annual', freqDiv: 2 };
+      return { frequency: 'Annual', freqDiv: 1 };
+    }
+  }
+  return isBist ? { frequency: 'Semi-Annual', freqDiv: 2 } : { frequency: 'Quarterly', freqDiv: 4 };
+}
+
 export function toIstanbulCalendarDate(val: string | Date): string {
   try {
     const d = new Date(val);
@@ -121,10 +156,21 @@ export async function syncServerlessDividends(customSymbols?: string[]): Promise
 
       // If exDate is upcoming (>= today)
       if (exDateStr && exDateStr >= todayStr) {
-        // Determine frequency and payout divisor
-        const isMonthlyUS = ['O', 'JEPI', 'JEPQ', 'MAIN'].includes(cleanSym);
-        const frequency = isBist ? 'Semi-Annual' : (isMonthlyUS ? 'Monthly' : 'Quarterly');
-        const freqDiv = isBist ? 2 : (isMonthlyUS ? 12 : 4);
+        const assetId = assetIdMap.get(cleanSym) || assetIdMap.get(tickerSym) || null;
+        // Infer frequency dynamically from recent asset_dividends ex-date spacing
+        const histDates: string[] = [exDateStr];
+        if (assetId) {
+          const { data: histDivs } = await supabase
+            .from('asset_dividends')
+            .select('ex_date')
+            .eq('asset_id', assetId)
+            .order('ex_date', { ascending: false })
+            .limit(13);
+          for (const r of histDivs || []) {
+            if (r?.ex_date) histDates.push(String(r.ex_date).slice(0, 10));
+          }
+        }
+        const { frequency, freqDiv } = inferDividendFrequency(histDates, isBist);
 
         // If payDate is missing:
         if (!payDateStr) {
@@ -159,8 +205,6 @@ export async function syncServerlessDividends(customSymbols?: string[]): Promise
           isConfirmed = false;
           sourceProvenance = 'YAHOO_ANNUALIZED_ESTIMATE';
         }
-
-        const assetId = assetIdMap.get(cleanSym) || assetIdMap.get(tickerSym) || null;
 
         rowsToUpsert.push({
           asset_id: assetId,
