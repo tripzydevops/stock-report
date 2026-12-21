@@ -5,6 +5,7 @@ import {
   FinancialStatementRow,
   NumericStatementKey,
   computeAnnualCagr,
+  findYearBoundaryIndices,
   hasAnyFiniteMetric,
   selectTrendRows,
 } from '@/lib/financialTrendsHelpers';
@@ -54,6 +55,7 @@ interface MiniBarChartCardProps {
   series: BarSeriesDef[];
   formatVal: (val: number | null) => string;
   isTr: boolean;
+  showYearDividers?: boolean;
 }
 
 function MiniBarChartCard({
@@ -65,6 +67,7 @@ function MiniBarChartCard({
   series,
   formatVal,
   isTr,
+  showYearDividers = false,
 }: MiniBarChartCardProps) {
   const activeSeries = series.filter((s) => hasAnyFiniteMetric(rows, s.key));
 
@@ -101,6 +104,8 @@ function MiniBarChartCard({
     : 0;
 
   const showEveryNth = rows.length > 10 ? 2 : 1;
+  const yearBoundaries = showYearDividers ? findYearBoundaryIndices(rows) : [];
+  const yearBoundarySet = new Set(yearBoundaries);
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0A0F1A] p-3.5 flex flex-col gap-2">
@@ -152,12 +157,33 @@ function MiniBarChartCard({
               strokeWidth={1}
             />
 
+            {/* Dashed year-boundary dividers for cumulative BIST YTD staircases */}
+            {yearBoundaries.map((bIdx) => {
+              const bx = padL + bIdx * groupW;
+              return (
+                <line
+                  key={`yr-div-${bIdx}`}
+                  x1={bx}
+                  y1={padT}
+                  x2={bx}
+                  y2={svgH - padB + 4}
+                  stroke="currentColor"
+                  className="text-sky-400/60 dark:text-sky-500/50"
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                />
+              );
+            })}
+
             {rows.map((row, idx) => {
               const cx = padL + idx * groupW + groupW / 2;
               const startX = cx - innerGroupW / 2;
               const shortLabel = row.fiscal_period.replace(/^FY/, '').replace(/^20(\d{2})/, '$1');
               const labelText = row.derived ? `${shortLabel}*` : shortLabel;
-              const showLabel = idx % showEveryNth === 0 || idx === rows.length - 1;
+              const is12M = showYearDividers && row.fiscal_period.endsWith('-12M');
+              const isYearStart = showYearDividers && yearBoundarySet.has(idx);
+              const showLabel =
+                idx % showEveryNth === 0 || idx === rows.length - 1 || is12M || isYearStart;
 
               return (
                 <g key={`${row.period_end}-${row.fiscal_period}`}>
@@ -197,6 +223,8 @@ function MiniBarChartCard({
                         rx={1.5}
                         fill={s.color}
                         opacity={row.derived ? 0.72 : 0.92}
+                        stroke={is12M ? '#0284c7' : undefined}
+                        strokeWidth={is12M ? 0.9 : undefined}
                       >
                         <title>{tip}</title>
                       </rect>
@@ -209,7 +237,14 @@ function MiniBarChartCard({
                       y={svgH - 12}
                       textAnchor="middle"
                       fontSize={9.5}
-                      className={row.derived ? 'fill-amber-600 dark:fill-amber-400' : 'fill-slate-500 dark:fill-slate-400'}
+                      fontWeight={is12M ? 600 : undefined}
+                      className={
+                        is12M
+                          ? 'fill-sky-600 dark:fill-sky-400'
+                          : row.derived
+                          ? 'fill-amber-600 dark:fill-amber-400'
+                          : 'fill-slate-500 dark:fill-slate-400'
+                      }
                     >
                       {labelText}
                     </text>
@@ -252,6 +287,129 @@ export default function FinancialTrendCharts({
   const hasDebt = hasAnyFiniteMetric(selected.rows, 'total_debt');
   const hasRevenue = hasAnyFiniteMetric(selected.rows, 'revenue');
 
+  const isXi29 = selected.accountingBasis === 'XI_29';
+  const showYearDividers = selected.hasCumulative;
+
+  const revenueCard = (
+    <MiniBarChartCard
+      key="revenue"
+      title={hasRevenue ? (isTr ? 'Gelir & Net Kâr' : 'Revenue & Net Income') : (isTr ? 'Net Kâr' : 'Net Income')}
+      badge={
+        revCagr
+          ? `${revCagr.years}Y Rev CAGR ${revCagr.cagrPct >= 0 ? '+' : ''}${revCagr.cagrPct.toFixed(1)}%`
+          : null
+      }
+      subNote={
+        isBankUfrs && !hasRevenue
+          ? isTr
+            ? 'Banka (UFRS): Sanayi geliri raporlanmaz (N/A).'
+            : 'Bank (UFRS): Industrial revenue N/A.'
+          : isXi29 && periodType === 'annual'
+          ? isTr
+            ? 'TMS 29 nedeniyle nominal TRY CAGR gizlenmiştir.'
+            : 'Nominal TRY CAGR omitted under TMS 29.'
+          : undefined
+      }
+      rows={selected.rows}
+      series={[
+        { key: 'revenue', label: isTr ? 'Gelir' : 'Revenue', color: '#3b82f6' },
+        { key: 'net_income', label: isTr ? 'Net Kâr' : 'Net Income', color: '#10b981' },
+      ]}
+      formatVal={(v) => fmtCompactValue(v, currPrefix)}
+      isTr={isTr}
+      showYearDividers={showYearDividers}
+    />
+  );
+
+  const cashFlowCard = (
+    <MiniBarChartCard
+      key="cashflow"
+      title={isTr ? 'Nakit Akışı (CFO & FCF)' : 'Cash Flow (Operating & Free)'}
+      subNote={
+        periodType === 'quarterly' && !isBankUfrs && !showYearDividers
+          ? isTr
+            ? 'Noktalar: yalnızca ayrık 70–105 günlük veri varsa gösterilir.'
+            : 'Dots indicate missing discrete quarterly cash flow (not zero).'
+          : undefined
+      }
+      emptyNote={
+        isBankUfrs
+          ? isTr
+            ? 'UFRS bankaları için CFO / FCF raporlanmaz.'
+            : 'Not reported for UFRS banks.'
+          : undefined
+      }
+      rows={selected.rows}
+      series={[
+        { key: 'operating_cash_flow', label: 'CFO', color: '#06b6d4' },
+        { key: 'free_cash_flow', label: 'FCF', color: '#8b5cf6' },
+      ]}
+      formatVal={(v) => fmtCompactValue(v, currPrefix)}
+      isTr={isTr}
+      showYearDividers={showYearDividers}
+    />
+  );
+
+  const profitabilityCard = (
+    <MiniBarChartCard
+      key="profitability"
+      title={
+        periodType === 'annual'
+          ? isTr ? 'Kârlılık (Faaliyet Marjı & ROE)' : 'Profitability (Op Margin & ROE)'
+          : isTr ? 'Faaliyet Marjı (%)' : 'Operating Margin (%)'
+      }
+      subNote={
+        periodType === 'quarterly'
+          ? isTr
+            ? 'ROE yalnızca yıllık dönemlerde gösterilir.'
+            : 'ROE is shown on annual periods only.'
+          : isXi29
+          ? isTr
+            ? 'Yüzde oranları aynı yıl içindeki pay/paydadan hesaplandığından TMS 29 altında daha karşılaştırılabilirdir.'
+            : 'Margin and ROE ratios are unit-free and more comparable under TMS 29.'
+          : undefined
+      }
+      rows={selected.rows}
+      series={
+        periodType === 'annual'
+          ? [
+              { key: 'operating_margin_pct', label: isTr ? 'Faal. Marj %' : 'Op Margin %', color: '#f59e0b' },
+              { key: 'roe_pct', label: 'ROE %', color: '#ec4899' },
+            ]
+          : [{ key: 'operating_margin_pct', label: isTr ? 'Faal. Marj %' : 'Op Margin %', color: '#f59e0b' }]
+      }
+      formatVal={fmtPct}
+      isTr={isTr}
+      showYearDividers={showYearDividers}
+    />
+  );
+
+  const balanceSheetCard = (
+    <MiniBarChartCard
+      key="balancesheet"
+      title={isTr ? 'Bilanço (Nakit vs. Borç)' : 'Balance Sheet (Cash vs. Debt)'}
+      subNote={
+        !hasDebt
+          ? isTr
+            ? 'Toplam borç bu ihraççı için raporlanmadı (N/A).'
+            : 'Debt N/A for this issuer/basis.'
+          : undefined
+      }
+      rows={selected.rows}
+      series={[
+        { key: 'total_cash', label: isTr ? 'Nakit' : 'Cash', color: '#14b8a6' },
+        { key: 'total_debt', label: isTr ? 'Borç' : 'Debt', color: '#f43f5e' },
+      ]}
+      formatVal={(v) => fmtCompactValue(v, currPrefix)}
+      isTr={isTr}
+      showYearDividers={showYearDividers}
+    />
+  );
+
+  const orderedCards = isXi29
+    ? [profitabilityCard, revenueCard, cashFlowCard, balanceSheetCard]
+    : [revenueCard, cashFlowCard, profitabilityCard, balanceSheetCard];
+
   return (
     <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -283,114 +441,24 @@ export default function FinancialTrendCharts({
         </div>
       </div>
 
+      {isXi29 && periodType === 'annual' && (
+        <div className="rounded-lg bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+          {isTr
+            ? 'TMS 29 (Enflasyon Muhasebesi): Yıllar arası nominal TL barları farklı yıl sonu alım gücü bazlarındadır ve reel büyüme için doğrudan karşılaştırılamaz. Öncelikle Faaliyet Marjı % ve ROE % oranlarına odaklanın.'
+            : 'TMS 29 (Inflation Accounting): Absolute TRY bars across years reflect different year-end purchasing-power bases and are not directly comparable for real growth. Focus on Operating Margin % and ROE % first.'}
+        </div>
+      )}
+
       {selected.hasCumulative && (
         <div className="rounded-lg bg-sky-500/10 border border-sky-500/20 px-3 py-2 text-[11px] text-sky-800 dark:text-sky-200">
           {isTr
-            ? 'TMS 29 enflasyon muhasebesi nedeniyle 3M/6M/9M/12M barları kümülatif dönemlerdir; çeyreklik farklar alınmamıştır.'
-            : 'Under TMS 29 inflation accounting, 3M/6M/9M/12M bars show filed cumulative YTD totals (no cross-index subtraction).'}
+            ? 'TMS 29 enflasyon muhasebesi nedeniyle 3M/6M/9M/12M barları kümülatif dönemlerdir; kesikli çizgiler yılları ayırır ve 12M barları mavi çerçeve ile vurgulanır (çeyreklik farklar alınmamıştır).'
+            : 'Under TMS 29 inflation accounting, 3M/6M/9M/12M bars show filed cumulative YTD totals (no cross-index subtraction). Dashed lines separate years and 12M bars are outlined in blue.'}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* 1. Revenue & Net Income */}
-        <MiniBarChartCard
-          title={hasRevenue ? (isTr ? 'Gelir & Net Kâr' : 'Revenue & Net Income') : (isTr ? 'Net Kâr' : 'Net Income')}
-          badge={
-            revCagr
-              ? `${revCagr.years}Y Rev CAGR ${revCagr.cagrPct >= 0 ? '+' : ''}${revCagr.cagrPct.toFixed(1)}%`
-              : null
-          }
-          subNote={
-            isBankUfrs && !hasRevenue
-              ? isTr
-                ? 'Banka (UFRS): Sanayi geliri raporlanmaz (N/A).'
-                : 'Bank (UFRS): Industrial revenue N/A.'
-              : selected.accountingBasis === 'XI_29' && periodType === 'annual'
-              ? isTr
-                ? 'TMS 29 nedeniyle nominal TRY CAGR gizlenmiştir.'
-                : 'Nominal TRY CAGR omitted under TMS 29.'
-              : undefined
-          }
-          rows={selected.rows}
-          series={[
-            { key: 'revenue', label: isTr ? 'Gelir' : 'Revenue', color: '#3b82f6' },
-            { key: 'net_income', label: isTr ? 'Net Kâr' : 'Net Income', color: '#10b981' },
-          ]}
-          formatVal={(v) => fmtCompactValue(v, currPrefix)}
-          isTr={isTr}
-        />
-
-        {/* 2. Cash Flow */}
-        <MiniBarChartCard
-          title={isTr ? 'Nakit Akışı (CFO & FCF)' : 'Cash Flow (Operating & Free)'}
-          subNote={
-            periodType === 'quarterly' && !isBankUfrs
-              ? isTr
-                ? 'Noktalar: yalnızca ayrık 70–105 günlük veri varsa gösterilir.'
-                : 'Dots indicate missing discrete quarterly cash flow (not zero).'
-              : undefined
-          }
-          emptyNote={
-            isBankUfrs
-              ? isTr
-                ? 'UFRS bankaları için CFO / FCF raporlanmaz.'
-                : 'Not reported for UFRS banks.'
-              : undefined
-          }
-          rows={selected.rows}
-          series={[
-            { key: 'operating_cash_flow', label: 'CFO', color: '#06b6d4' },
-            { key: 'free_cash_flow', label: 'FCF', color: '#8b5cf6' },
-          ]}
-          formatVal={(v) => fmtCompactValue(v, currPrefix)}
-          isTr={isTr}
-        />
-
-        {/* 3. Profitability */}
-        <MiniBarChartCard
-          title={
-            periodType === 'annual'
-              ? isTr ? 'Kârlılık (Faaliyet Marjı & ROE)' : 'Profitability (Op Margin & ROE)'
-              : isTr ? 'Faaliyet Marjı (%)' : 'Operating Margin (%)'
-          }
-          subNote={
-            periodType === 'quarterly'
-              ? isTr
-                ? 'ROE yalnızca yıllık dönemlerde gösterilir.'
-                : 'ROE is shown on annual periods only.'
-              : undefined
-          }
-          rows={selected.rows}
-          series={
-            periodType === 'annual'
-              ? [
-                  { key: 'operating_margin_pct', label: isTr ? 'Faal. Marj %' : 'Op Margin %', color: '#f59e0b' },
-                  { key: 'roe_pct', label: 'ROE %', color: '#ec4899' },
-                ]
-              : [{ key: 'operating_margin_pct', label: isTr ? 'Faal. Marj %' : 'Op Margin %', color: '#f59e0b' }]
-          }
-          formatVal={fmtPct}
-          isTr={isTr}
-        />
-
-        {/* 4. Balance Sheet */}
-        <MiniBarChartCard
-          title={isTr ? 'Bilanço (Nakit vs. Borç)' : 'Balance Sheet (Cash vs. Debt)'}
-          subNote={
-            !hasDebt
-              ? isTr
-                ? 'Toplam borç bu ihraççı için raporlanmadı (N/A).'
-                : 'Debt N/A for this issuer/basis.'
-              : undefined
-          }
-          rows={selected.rows}
-          series={[
-            { key: 'total_cash', label: isTr ? 'Nakit' : 'Cash', color: '#14b8a6' },
-            { key: 'total_debt', label: isTr ? 'Borç' : 'Debt', color: '#f43f5e' },
-          ]}
-          formatVal={(v) => fmtCompactValue(v, currPrefix)}
-          isTr={isTr}
-        />
+        {orderedCards}
       </div>
     </div>
   );

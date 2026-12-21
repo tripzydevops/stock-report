@@ -6,6 +6,7 @@ import {
   selectTrendRows,
   hasAnyFiniteMetric,
   computeAnnualCagr,
+  findYearBoundaryIndices,
 } from '../financialTrendsHelpers.ts';
 
 test('toFiniteOrNull and normalizeStatementRows parse numeric strings and keep null honest', () => {
@@ -178,4 +179,17 @@ test('computeAnnualCagr computes US GAAP CAGR and guards against XI_29 and non-p
     },
   ]);
   assert.equal(computeAnnualCagr(bistRows, 'revenue'), null);
+});
+
+test('findYearBoundaryIndices marks cumulative year rollovers accurately', () => {
+  const rows = normalizeStatementRows([
+    { period_type: 'quarterly', period_end: '2024-12-31', fiscal_period: '2024-12M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+    { period_type: 'quarterly', period_end: '2025-03-31', fiscal_period: '2025-3M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+    { period_type: 'quarterly', period_end: '2025-06-30', fiscal_period: '2025-6M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+    { period_type: 'quarterly', period_end: '2025-09-30', fiscal_period: '2025-9M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+    { period_type: 'quarterly', period_end: '2025-12-31', fiscal_period: '2025-12M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+    { period_type: 'quarterly', period_end: '2026-03-31', fiscal_period: '2026-3M', source: 'isyatirim', accounting_basis: 'XI_29', currency: 'TRY', is_cumulative: true },
+  ]);
+
+  assert.deepEqual(findYearBoundaryIndices(rows), [1, 5]);
 });

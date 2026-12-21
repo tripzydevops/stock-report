@@ -183,3 +183,13 @@ export function computeAnnualCagr(
   const cagrPct = (Math.pow(endVal / startVal, 1 / years) - 1) * 100;
   return Number.isFinite(cagrPct) ? { cagrPct, years } : null;
 }
+
+export function findYearBoundaryIndices(rows: FinancialStatementRow[]): number[] {
+  const indices: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].period_end.slice(0, 4) !== rows[i - 1].period_end.slice(0, 4)) {
+      indices.push(i);
+    }
+  }
+  return indices;
+}
