@@ -42,6 +42,11 @@ import {
 } from '../lib/stockWorkspaceHelpers';
 import type { ScreenerRow } from '../hooks/useScreenerData';
 import type { FinancialPeriodItem, StockFundamentals } from './AssetHistoryModal';
+import FinancialTrendCharts from './FinancialTrendCharts';
+import {
+  normalizeStatementRows,
+  type FinancialStatementRow,
+} from '../lib/financialTrendsHelpers';
 
 type WorkspaceTab = 'summary' | 'financials' | 'dividends' | 'technicals';
 type RangeKey = '1M' | '3M' | '6M' | '1Y' | 'YTD';
@@ -220,6 +225,7 @@ export default function StockDetailWorkspace({
   const [peers, setPeers] = useState<ScreenerRow[]>([]);
   const [fundamentals, setFundamentals] = useState<ExtendedFundamentals | null>(null);
   const [loadingFundamentals, setLoadingFundamentals] = useState(true);
+  const [statementHistory, setStatementHistory] = useState<FinancialStatementRow[]>([]);
 
   const [holding, setHolding] = useState<UserHoldingRecord | null>(null);
   const [dividendTransfers, setDividendTransfers] = useState<CapitalTransfer[]>([]);
@@ -263,6 +269,7 @@ export default function StockDetailWorkspace({
       setDividends([]);
       setSignals([]);
       setPeers([]);
+      setStatementHistory([]);
       setHolding(null);
       setDividendTransfers([]);
       setIsWatchlisted(false);
@@ -363,8 +370,8 @@ export default function StockDetailWorkspace({
             if (!cancelled) setLoadingFundamentals(false);
           });
 
-        // 3. Fetch bars, dividends, signals, peers, FX rate in parallel
-        const [priceRes, divRes, sigRes, peersRes, fxRes] = await Promise.all([
+        // 3. Fetch bars, dividends, signals, peers, FX rate, and multi-year statements in parallel
+        const [priceRes, divRes, sigRes, peersRes, fxRes, stmtRes] = await Promise.all([
           supabase
             .from('price_history')
             .select('date, open, high, low, close, volume')
@@ -399,6 +406,11 @@ export default function StockDetailWorkspace({
             .eq('pair', 'USD/TRY')
             .order('date', { ascending: false })
             .limit(1),
+          supabase
+            .from('financial_statements')
+            .select('period_type, period_end, fiscal_period, source, accounting_basis, currency, is_cumulative, derived, first_filed_at, filed_at, revenue, operating_income, ebitda, net_income, eps, operating_cash_flow, capex, free_cash_flow, total_cash, total_debt, stockholders_equity, shares_outstanding, operating_margin_pct, roe_pct, debt_to_equity')
+            .eq('asset_id', meta.id)
+            .order('period_end', { ascending: true }),
         ]);
 
         if (cancelled) return;
@@ -422,6 +434,7 @@ export default function StockDetailWorkspace({
         setDividends((divRes.data || []) as AssetDividendFull[]);
         setSignals((sigRes.data || []) as TradeSignalRecord[]);
         setPeers((peersRes.data || []) as ScreenerRow[]);
+        setStatementHistory(normalizeStatementRows((stmtRes.data || []) as unknown[]));
         if (fxRes.data && fxRes.data.length > 0 && Number(fxRes.data[0].rate) > 0) {
           setUsdTryRate(Number(fxRes.data[0].rate));
         }
@@ -1317,6 +1330,11 @@ export default function StockDetailWorkspace({
               {/* TAB 2: FINANCIALS */}
               {activeTab === 'financials' && (
                 <div className="space-y-5">
+                  <FinancialTrendCharts
+                    rows={statementHistory}
+                    periodType={finPeriod === 'annual' ? 'annual' : 'quarterly'}
+                    language={language}
+                  />
                   <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
                     <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
                       <div>
