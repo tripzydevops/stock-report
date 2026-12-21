@@ -26,6 +26,7 @@ export interface YieldBandPoint {
   close: number;
   ttmDividend: number;
   yieldPct: number | null;
+  isNetBased: boolean;
 }
 
 export interface DividendYieldBandsResult {
@@ -39,8 +40,10 @@ export interface DividendYieldBandsResult {
   p90: number | null;
   current: number | null;
   currentDate: string | null;
+  currentIsNetBased: boolean;
   percentileRank: number | null;
   validCount: number;
+  paymentCount: number;
   zeroYieldSpans: number;
   clippedCount: number;
   windowStart: string | null;
@@ -112,8 +115,10 @@ export function buildDividendYieldBands(
     p90: null,
     current: null,
     currentDate: null,
+    currentIsNetBased: false,
     percentileRank: null,
     validCount: 0,
+    paymentCount: 0,
     zeroYieldSpans: 0,
     clippedCount: 0,
     windowStart: null,
@@ -125,7 +130,7 @@ export function buildDividendYieldBands(
 
   // Normalize & filter dividends
   let usedNetFallback = false;
-  const parsedDivs: Array<{ ms: number; amount: number }> = [];
+  const parsedDivs: Array<{ ms: number; amount: number; isNet: boolean }> = [];
   for (const d of dividends || []) {
     if (!d?.ex_date) continue;
     const rowCurr = d.currency ? String(d.currency).trim().toUpperCase() : null;
@@ -137,13 +142,12 @@ export function buildDividendYieldBands(
     const gross = Number(d.gross_amount);
     const rawAmt = Number(d.amount);
     const net = Number(d.net_amount);
-    if (!(Number.isFinite(gross) && gross > 0) && !(Number.isFinite(rawAmt) && rawAmt > 0) && Number.isFinite(net) && net > 0) {
-      usedNetFallback = true;
-    }
+    const isNet = !(Number.isFinite(gross) && gross > 0) && !(Number.isFinite(rawAmt) && rawAmt > 0) && Number.isFinite(net) && net > 0;
+    if (isNet) usedNetFallback = true;
 
     const ms = toUtcMs(d.ex_date);
     if (!Number.isFinite(ms)) continue;
-    parsedDivs.push({ ms, amount: amt });
+    parsedDivs.push({ ms, amount: amt, isNet });
   }
 
   if (parsedDivs.length === 0) {
@@ -162,12 +166,13 @@ export function buildDividendYieldBands(
     return empty('insufficient_history');
   }
 
-  // Only start evaluating once we have at least one dividend on or before bar.date
-  const firstDivMs = parsedDivs[0].ms;
+  // Require a full 365-day dividend warm-up before the first charted TTM point
+  const warmupEndMs = parsedDivs[0].ms + 365 * MS_PER_DAY;
   const step = Math.max(1, Math.floor(sampleEvery));
 
   const points: YieldBandPoint[] = [];
-  const validYields: number[] = [];
+  const grossYields: number[] = [];
+  const usedDivIndices = new Set<number>();
   let zeroYieldSpans = 0;
   let clippedCount = 0;
 
@@ -176,53 +181,60 @@ export function buildDividendYieldBands(
     if (!isLast && i % step !== 0) continue;
 
     const bar = validBars[i];
-    if (bar.ms < firstDivMs) continue;
+    if (bar.ms < warmupEndMs) continue;
 
     const windowStartMs = bar.ms - 365 * MS_PER_DAY;
     let ttmDiv = 0;
+    let pointIsNet = false;
     for (let j = 0; j < parsedDivs.length; j++) {
       const dm = parsedDivs[j].ms;
       if (dm > bar.ms) break;
       if (dm > windowStartMs) {
         ttmDiv += parsedDivs[j].amount;
+        if (parsedDivs[j].isNet) pointIsNet = true;
+        usedDivIndices.add(j);
       }
     }
 
     if (ttmDiv <= 0) {
       zeroYieldSpans += 1;
-      points.push({ date: bar.date, close: bar.close, ttmDividend: 0, yieldPct: null });
+      points.push({ date: bar.date, close: bar.close, ttmDividend: 0, yieldPct: null, isNetBased: false });
       continue;
     }
 
     const y = (ttmDiv / bar.close) * 100;
     if (!Number.isFinite(y) || y <= 0) {
       zeroYieldSpans += 1;
-      points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: null });
+      points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: null, isNetBased: pointIsNet });
       continue;
     }
 
     if (y > maxYieldPct) {
       clippedCount += 1;
-      points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: null });
+      points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: null, isNetBased: pointIsNet });
       continue;
     }
 
-    validYields.push(y);
-    points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: y });
+    // Keep net-fallback points out of the gross percentile distribution to prevent withholding skew
+    if (!pointIsNet) {
+      grossYields.push(y);
+    }
+    points.push({ date: bar.date, close: bar.close, ttmDividend: ttmDiv, yieldPct: y, isNetBased: pointIsNet });
   }
 
-  if (validYields.length < minValidPoints) {
+  if (grossYields.length < minValidPoints) {
     return {
       ...empty('insufficient_history'),
       points,
-      validCount: validYields.length,
+      validCount: grossYields.length,
+      paymentCount: usedDivIndices.size,
       zeroYieldSpans,
       clippedCount,
       usedNetFallback,
     };
   }
 
-  const sorted = [...validYields].sort((a, b) => a - b);
+  const sorted = [...grossYields].sort((a, b) => a - b);
   const p10 = percentile(sorted, 10);
   const p25 = percentile(sorted, 25);
   const p50 = percentile(sorted, 50);
@@ -231,16 +243,19 @@ export function buildDividendYieldBands(
 
   let current: number | null = null;
   let currentDate: string | null = null;
+  let currentIsNetBased = false;
   for (let i = points.length - 1; i >= 0; i--) {
     if (points[i].yieldPct !== null) {
       current = points[i].yieldPct;
       currentDate = points[i].date;
+      currentIsNetBased = points[i].isNetBased;
       break;
     }
   }
 
+  // Only rank current against gross percentiles when current itself is gross-based
   let percentileRank: number | null = null;
-  if (current !== null) {
+  if (current !== null && !currentIsNetBased) {
     const belowOrEq = sorted.filter((v) => v <= current!).length;
     percentileRank = Math.round((belowOrEq / sorted.length) * 100);
   }
@@ -262,8 +277,10 @@ export function buildDividendYieldBands(
     p90,
     current,
     currentDate,
+    currentIsNetBased,
     percentileRank,
-    validCount: validYields.length,
+    validCount: grossYields.length,
+    paymentCount: usedDivIndices.size,
     zeroYieldSpans,
     clippedCount,
     windowStart,

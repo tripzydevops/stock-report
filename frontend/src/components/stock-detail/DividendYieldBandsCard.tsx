@@ -115,7 +115,7 @@ export default function DividendYieldBandsCard({
             </h2>
             {result.current !== null && (
               <span className="text-xs font-mono font-bold text-emerald-500">
-                {result.current.toFixed(2)}%
+                {result.current.toFixed(2)}%{result.currentIsNetBased ? (isTr ? ' (net)' : ' (net)') : ''}
               </span>
             )}
             {result.percentileRank !== null && (
@@ -123,6 +123,9 @@ export default function DividendYieldBandsCard({
                 P{result.percentileRank} ({windowLabel})
               </span>
             )}
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-100 dark:bg-[#0A0F1A] text-slate-500 dark:text-slate-400">
+              {result.paymentCount} {isTr ? 'ödeme' : 'payouts'}
+            </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {isTr
