@@ -43,6 +43,7 @@ import {
 import type { ScreenerRow } from '../hooks/useScreenerData';
 import type { FinancialPeriodItem, StockFundamentals } from './AssetHistoryModal';
 import FinancialTrendCharts from './FinancialTrendCharts';
+import ValuationBandsCard from './ValuationBandsCard';
 import {
   normalizeStatementRows,
   type FinancialStatementRow,
@@ -377,7 +378,7 @@ export default function StockDetailWorkspace({
             .select('date, open, high, low, close, volume')
             .eq('asset_id', meta.id)
             .order('date', { ascending: false })
-            .limit(320),
+            .limit(1000),
           supabase
             .from('asset_dividends')
             .select('ex_date, payment_date, amount, gross_amount, net_amount, currency, yield_pct, payout_ratio, frequency, review_status')
@@ -1333,6 +1334,13 @@ export default function StockDetailWorkspace({
                   <FinancialTrendCharts
                     rows={statementHistory}
                     periodType={finPeriod === 'annual' ? 'annual' : 'quarterly'}
+                    language={language}
+                  />
+                  <ValuationBandsCard
+                    bars={bars}
+                    statements={statementHistory}
+                    fallbackShares={fundamentals?.keyData?.sharesOutstanding ?? null}
+                    market={assetMeta?.market || 'US'}
                     language={language}
                   />
                   <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
