@@ -50,7 +50,18 @@ export interface DividendYieldBandsResult {
   windowEnd: string | null;
   spanYears: number;
   usedNetFallback: boolean;
+  usedGrossedUpNet: boolean;
   isBist: boolean;
+}
+
+/**
+ * Statutory Turkish BIST dividend withholding tax (stopaj):
+ * - 15% from 2024-12-22 onward (Presidential Decree No. 9286)
+ * - 10% prior to 2024-12-22
+ */
+export function bistWithholdingRateForDate(exDate: string): number {
+  const d = String(exDate || '').slice(0, 10);
+  return d >= '2024-12-22' ? 0.15 : 0.1;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -125,25 +136,41 @@ export function buildDividendYieldBands(
     windowEnd: null,
     spanYears: 0,
     usedNetFallback: false,
+    usedGrossedUpNet: false,
     isBist,
   });
 
   // Normalize & filter dividends
   let usedNetFallback = false;
+  let usedGrossedUpNet = false;
   const parsedDivs: Array<{ ms: number; amount: number; isNet: boolean }> = [];
   for (const d of dividends || []) {
     if (!d?.ex_date) continue;
     const rowCurr = d.currency ? String(d.currency).trim().toUpperCase() : null;
     if (targetCurr && rowCurr && rowCurr !== targetCurr) continue;
 
-    const amt = resolvePerShare(d);
+    let amt = resolvePerShare(d);
     if (!Number.isFinite(amt) || amt <= 0) continue;
 
     const gross = Number(d.gross_amount);
     const rawAmt = Number(d.amount);
     const net = Number(d.net_amount);
-    const isNet = !(Number.isFinite(gross) && gross > 0) && !(Number.isFinite(rawAmt) && rawAmt > 0) && Number.isFinite(net) && net > 0;
-    if (isNet) usedNetFallback = true;
+    const rawIsNet =
+      !(Number.isFinite(gross) && gross > 0) &&
+      !(Number.isFinite(rawAmt) && rawAmt > 0) &&
+      Number.isFinite(net) &&
+      net > 0;
+
+    let isNet = rawIsNet;
+    if (rawIsNet && isBist) {
+      // Gross up BIST net-only payouts using statutory withholding rate so current yield matches gross history
+      const wht = bistWithholdingRateForDate(d.ex_date);
+      amt = net / (1 - wht);
+      usedGrossedUpNet = true;
+      isNet = false;
+    } else if (rawIsNet) {
+      usedNetFallback = true;
+    }
 
     const ms = toUtcMs(d.ex_date);
     if (!Number.isFinite(ms)) continue;
@@ -231,6 +258,7 @@ export function buildDividendYieldBands(
       zeroYieldSpans,
       clippedCount,
       usedNetFallback,
+      usedGrossedUpNet,
     };
   }
 
@@ -287,6 +315,7 @@ export function buildDividendYieldBands(
     windowEnd,
     spanYears,
     usedNetFallback,
+    usedGrossedUpNet,
     isBist,
   };
 }

@@ -232,14 +232,21 @@ export default function DividendYieldBandsCard({
         ))}
       </div>
 
-      {/* Footnotes: BIST inflation regime, net fallback, zero-yield spans */}
-      {(result.isBist || result.usedNetFallback || result.zeroYieldSpans > 0) && (
+      {/* Footnotes: BIST inflation regime, gross-up / net fallback, zero-yield spans */}
+      {(result.isBist || result.usedGrossedUpNet || result.usedNetFallback || result.zeroYieldSpans > 0) && (
         <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
           {result.isBist && (
             <p>
               {isTr
                 ? 'Not (BIST): Temettü verimi aynı tarihli iki nominal TL tutarın oranı olduğu için TMS 29 düzeltmesinden etkilenmez; ancak yüksek enflasyon ve faiz rejimleri farklı yıllardaki nominal verimleri doğrudan kıyaslamayı zorlaştırabilir.'
                 : 'Note (BIST): Yield is a same-date nominal TRY ratio (unaffected by TMS 29 restatements), but shifting inflation and interest-rate regimes mean older nominal yields are not strictly equivalent to today.'}
+            </p>
+          )}
+          {result.usedGrossedUpNet && (
+            <p>
+              {isTr
+                ? 'Yakın dönem yalnızca net girilen BIST temettüleri, tarihsel brüt seriyle tutarlı olması için yasal stopaj oranıyla (%15; 22 Ara 2024 öncesi %10) brütleştirilmiştir.'
+                : 'Recent BIST net-only payouts were grossed up using the statutory withholding rate (15%; 10% pre-Dec 22, 2024) to keep current yield comparable to historical gross payouts.'}
             </p>
           )}
           {result.usedNetFallback && (

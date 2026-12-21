@@ -49,24 +49,44 @@ test('computes trailing 12M dividend yield bands with 365-day warmup and zero lo
   assert.ok(res.paymentCount >= 11);
 });
 
-test('excludes net-fallback points from gross percentiles and omits percentileRank when latest is net-based', () => {
+test('grosses up BIST net-only payouts with statutory withholding (15% post-Dec 2024, 10% pre-Dec 2024)', () => {
   const dates = makeWeeklyDates(2022, 200); // ~3.8 years
   const bars = dates.map((date) => ({ date, close: 100 }));
-  // Gross payouts in 2022-2024, then net-only payout in 2025
+  // Gross 5.0 in 2022-2024, then net 4.25 in 2025 (= 5.0 gross at 15% WHT)
   const dividends = [
     { ex_date: '2022-03-10', amount: 5.0, currency: 'TRY' },
     { ex_date: '2023-03-10', amount: 5.0, currency: 'TRY' },
     { ex_date: '2024-03-10', amount: 5.0, currency: 'TRY' },
-    { ex_date: '2025-06-10', amount: 0, gross_amount: null, net_amount: 3.0, currency: 'TRY' },
+    { ex_date: '2025-06-10', amount: 0, gross_amount: null, net_amount: 4.25, currency: 'TRY' },
   ];
 
   const res = buildDividendYieldBands(bars, dividends, { currency: 'TRY', isBist: true, sampleEvery: 1 });
   assert.equal(res.available, true);
+  assert.equal(res.usedGrossedUpNet, true);
+  assert.equal(res.usedNetFallback, false);
+  assert.equal(res.currentIsNetBased, false);
+  // Grossed-up 4.25 / 0.85 = 5.0% -> matches historical gross 5.0% and gets a valid percentileRank
+  assert.ok(Math.abs(res.current - 5.0) < 1e-6, `expected 5.0%, got ${res.current}`);
+  assert.equal(res.p50, 5.0);
+  assert.equal(res.percentileRank, 100);
+});
+
+test('excludes non-BIST net-fallback points from gross percentiles and omits percentileRank when latest is net-based', () => {
+  const dates = makeWeeklyDates(2022, 200);
+  const bars = dates.map((date) => ({ date, close: 100 }));
+  const dividends = [
+    { ex_date: '2022-03-10', amount: 5.0, currency: 'USD' },
+    { ex_date: '2023-03-10', amount: 5.0, currency: 'USD' },
+    { ex_date: '2024-03-10', amount: 5.0, currency: 'USD' },
+    { ex_date: '2025-06-10', amount: 0, gross_amount: null, net_amount: 3.0, currency: 'USD' },
+  ];
+
+  const res = buildDividendYieldBands(bars, dividends, { currency: 'USD', isBist: false, sampleEvery: 1 });
+  assert.equal(res.available, true);
   assert.equal(res.usedNetFallback, true);
+  assert.equal(res.usedGrossedUpNet, false);
   assert.equal(res.currentIsNetBased, true);
-  // Current is net-based -> must NOT be ranked against gross percentiles
   assert.equal(res.percentileRank, null);
-  // Gross median must stay 5.0% (not dragged down by net 3.0%)
   assert.equal(res.p50, 5.0);
 });
 
