@@ -1,45 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inferDividendFrequency } from '../dividendFrequency.ts';
+import {
+  inferDividendFrequency,
+  resolveDividendFrequency,
+} from '../dividendFrequency.ts';
 
 test('classifies clean monthly, quarterly, and semi-annual series', () => {
-  const monthly = inferDividendFrequency(
-    ['2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30', '2026-10-30', '2026-11-30'],
-    false
+  assert.deepEqual(
+    inferDividendFrequency(['2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30', '2026-10-30', '2026-11-30']),
+    { frequency: 'Monthly', freqDiv: 12 }
   );
-  assert.deepEqual(monthly, { frequency: 'Monthly', freqDiv: 12 });
-
-  const quarterly = inferDividendFrequency(
-    ['2026-03-15', '2026-06-15', '2026-09-15', '2026-12-15'],
-    false
+  assert.deepEqual(
+    inferDividendFrequency(['2026-03-15', '2026-06-15', '2026-09-15', '2026-12-15']),
+    { frequency: 'Quarterly', freqDiv: 4 }
   );
-  assert.deepEqual(quarterly, { frequency: 'Quarterly', freqDiv: 4 });
-
-  const semiAnnual = inferDividendFrequency(
-    ['2024-04-03', '2024-09-27', '2025-03-28', '2025-09-30'],
-    true
+  assert.deepEqual(
+    inferDividendFrequency(['2024-04-03', '2024-09-27', '2025-03-28', '2025-09-30']),
+    { frequency: 'Semi-Annual', freqDiv: 2 }
   );
-  assert.deepEqual(semiAnnual, { frequency: 'Semi-Annual', freqDiv: 2 });
 });
 
-test('falls back safely on single or sparse payouts without guessing Annual', () => {
-  assert.deepEqual(inferDividendFrequency(['2026-11-30'], false), { frequency: 'Quarterly', freqDiv: 4 });
-  assert.deepEqual(inferDividendFrequency(['2026-11-30'], true), { frequency: 'Semi-Annual', freqDiv: 2 });
-  assert.deepEqual(inferDividendFrequency(['2026-05-01', '2026-11-30'], false), { frequency: 'Quarterly', freqDiv: 4 });
+test('returns null on sparse payouts (< 3 ex-dates) and preserves stored frequency on sync', () => {
+  assert.equal(inferDividendFrequency(['2026-11-30']), null);
+  assert.equal(inferDividendFrequency(['2026-05-01', '2026-11-30']), null);
+
+  // When inference returns null, existing stored frequency survives unchanged
+  assert.deepEqual(resolveDividendFrequency(null, 'Monthly', false), {
+    frequency: 'Monthly',
+    freqDiv: 12,
+    provisional: false,
+  });
+
+  // Brand-new asset with no stored frequency gets a provisional default
+  assert.deepEqual(resolveDividendFrequency(null, null, true), {
+    frequency: 'Annual',
+    freqDiv: 1,
+    provisional: true,
+  });
+  assert.deepEqual(resolveDividendFrequency(null, null, false), {
+    frequency: 'Quarterly',
+    freqDiv: 4,
+    provisional: true,
+  });
 });
 
 test('handles monthly series with a special dividend or one missing month', () => {
-  // Special dividend 4 days after regular payout
-  const withSpecial = inferDividendFrequency(
-    ['2026-07-31', '2026-08-31', '2026-09-04', '2026-09-30', '2026-10-30', '2026-11-30'],
-    false
+  assert.deepEqual(
+    inferDividendFrequency(['2026-07-31', '2026-08-31', '2026-09-04', '2026-09-30', '2026-10-30', '2026-11-30']),
+    { frequency: 'Monthly', freqDiv: 12 }
   );
-  assert.deepEqual(withSpecial, { frequency: 'Monthly', freqDiv: 12 });
-
-  // One missing month (August skipped -> 61-day gap among 30-day gaps)
-  const withMissingMonth = inferDividendFrequency(
-    ['2026-06-30', '2026-07-31', '2026-09-30', '2026-10-30', '2026-11-30'],
-    false
+  assert.deepEqual(
+    inferDividendFrequency(['2026-06-30', '2026-07-31', '2026-09-30', '2026-10-30', '2026-11-30']),
+    { frequency: 'Monthly', freqDiv: 12 }
   );
-  assert.deepEqual(withMissingMonth, { frequency: 'Monthly', freqDiv: 12 });
 });

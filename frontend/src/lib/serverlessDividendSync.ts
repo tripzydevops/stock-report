@@ -3,7 +3,7 @@ import { calculateBistTPlus2Settlement } from './bistCalendar';
 import YahooFinance from 'yahoo-finance2';
 import { upsertDividendEvent } from './dividendPersistence';
 import { pickHistoricalRateOnOrBeforeDate } from './totalReturnMath';
-import { inferDividendFrequency } from './dividendFrequency';
+import { inferDividendFrequency, resolveDividendFrequency } from './dividendFrequency';
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
@@ -123,20 +123,27 @@ export async function syncServerlessDividends(customSymbols?: string[]): Promise
       // If exDate is upcoming (>= today)
       if (exDateStr && exDateStr >= todayStr) {
         const assetId = assetIdMap.get(cleanSym) || assetIdMap.get(tickerSym) || null;
-        // Infer frequency dynamically from recent asset_dividends ex-date spacing
+        // Infer frequency dynamically from recent asset_dividends ex-date spacing;
+        // if sparse (< 3 ex-dates), preserve any already-stored frequency before falling back.
         const histDates: string[] = [exDateStr];
+        let storedFreq: string | null = null;
         if (assetId) {
           const { data: histDivs } = await supabase
             .from('asset_dividends')
-            .select('ex_date')
+            .select('ex_date, frequency')
             .eq('asset_id', assetId)
             .order('ex_date', { ascending: false })
             .limit(13);
           for (const r of histDivs || []) {
             if (r?.ex_date) histDates.push(String(r.ex_date).slice(0, 10));
+            if (!storedFreq && r?.frequency) storedFreq = String(r.frequency);
           }
         }
-        const { frequency, freqDiv } = inferDividendFrequency(histDates, isBist);
+        const { frequency, freqDiv } = resolveDividendFrequency(
+          inferDividendFrequency(histDates),
+          storedFreq,
+          isBist
+        );
 
         // If payDate is missing:
         if (!payDateStr) {
