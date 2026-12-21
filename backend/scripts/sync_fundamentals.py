@@ -159,11 +159,30 @@ def _collect_priority_symbols(
     return ordered[:limit]
 
 
+def _parse_explicit_symbols(raw: str) -> List[str]:
+    if not raw:
+        return []
+    out: List[str] = []
+    seen: Set[str] = set()
+    for part in raw.split(","):
+        sym = part.strip().upper()
+        if sym and sym not in seen:
+            seen.add(sym)
+            out.append(sym)
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Batch sync company fundamentals to Supabase.")
     parser.add_argument("--limit", type=int, default=150, help="Max symbols to sync per run.")
     parser.add_argument("--stale-days", type=int, default=30, help="Skip general universe symbols updated within N days.")
     parser.add_argument("--priority-stale-days", type=int, default=7, help="Skip priority symbols updated within N days.")
+    parser.add_argument(
+        "--symbols",
+        type=str,
+        default="",
+        help="Optional comma-separated symbols to force re-sync (bypasses staleness), e.g. KO,ASELS.IS",
+    )
     parser.add_argument("--delay", type=float, default=0.4, help="Delay in seconds between requests.")
     parser.add_argument(
         "--max-fail-ratio",
@@ -173,15 +192,20 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    symbols = _collect_priority_symbols(
-        limit=args.limit,
-        stale_days=args.stale_days,
-        priority_stale_days=args.priority_stale_days,
-    )
-    print(
-        f"Syncing fundamentals for {len(symbols)} symbols "
-        f"(limit={args.limit}, stale_days={args.stale_days}, priority_stale_days={args.priority_stale_days})..."
-    )
+    explicit = _parse_explicit_symbols(args.symbols)
+    if explicit:
+        symbols = explicit
+        print(f"Force re-syncing fundamentals for {len(symbols)} explicit symbol(s): {', '.join(symbols)}")
+    else:
+        symbols = _collect_priority_symbols(
+            limit=args.limit,
+            stale_days=args.stale_days,
+            priority_stale_days=args.priority_stale_days,
+        )
+        print(
+            f"Syncing fundamentals for {len(symbols)} symbols "
+            f"(limit={args.limit}, stale_days={args.stale_days}, priority_stale_days={args.priority_stale_days})..."
+        )
 
     ok = 0
     failed = 0

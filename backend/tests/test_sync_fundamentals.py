@@ -9,7 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from scripts.sync_fundamentals import _collect_priority_symbols
+from scripts.sync_fundamentals import _collect_priority_symbols, _parse_explicit_symbols
 
 
 class _FakeQuery:
@@ -125,3 +125,9 @@ def test_tiered_staleness_respects_priority_and_general_windows():
         now=now,
     )
     assert selected == ["HOLD_STALE", "WATCH_STALE", "GEN_45D"]
+
+
+def test_parse_explicit_symbols_normalizes_and_deduplicates():
+    assert _parse_explicit_symbols("ko, ASELS.IS , KO, , brk.b") == ["KO", "ASELS.IS", "BRK.B"]
+    assert _parse_explicit_symbols("") == []
+    assert _parse_explicit_symbols("   ") == []

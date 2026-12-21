@@ -10,6 +10,10 @@ on:
         description: 'Max symbols to sync in this run'
         required: false
         default: '200'
+      symbols:
+        description: 'Optional comma-separated symbols to force re-sync (bypasses staleness), e.g. KO,ASELS.IS'
+        required: false
+        default: ''
 
 concurrency:
   group: market-pulse-fundamentals
@@ -44,4 +48,4 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_KEY }}
         run: |
-          python backend/scripts/sync_fundamentals.py --limit "${{ github.event.inputs.limit || '200' }}" --stale-days 30 --priority-stale-days 7
+          python backend/scripts/sync_fundamentals.py --limit "${{ github.event.inputs.limit || '200' }}" --stale-days 30 --priority-stale-days 7 --symbols "${{ github.event.inputs.symbols || '' }}"
