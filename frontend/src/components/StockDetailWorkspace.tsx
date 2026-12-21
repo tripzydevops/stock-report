@@ -35,6 +35,7 @@ import {
   SCREENER_STORAGE_KEY,
   buildStockDetailHref,
   countActiveScreenerFilters,
+  parseStockSymbol,
   scoreToLetterGrade,
   type GradeTone,
 } from '../lib/stockWorkspaceHelpers';
@@ -265,8 +266,17 @@ export default function StockDetailWorkspace({
       setDividendTransfers([]);
       setIsWatchlisted(false);
 
-      const upperRaw = symbol.trim().toUpperCase();
-      const candidateSymbols = Array.from(new Set([upperRaw, cleanSym, isSym].filter(Boolean)));
+      const parsedSym = parseStockSymbol(symbol);
+      if (!parsedSym.ok) {
+        const displayBad = symbol.trim().toUpperCase() || symbol;
+        setScreenerRow(null);
+        setAssetMeta(null);
+        setLoadingFundamentals(false);
+        setError(isTr ? `${displayBad} veritabanında bulunamadı.` : `${displayBad} was not found in your database.`);
+        setLoading(false);
+        return;
+      }
+      const { rawSymbol: upperRaw, candidates: candidateSymbols } = parsedSym;
 
       // 1. Kick off fundamentals API fetch in parallel (preserve .IS for BIST tickers)
       fetch(`/api/assets/${encodeURIComponent(upperRaw)}/fundamentals`)

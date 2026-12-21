@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { parseStockSymbol } from '@/lib/stockWorkspaceHelpers';
 
 export async function GET(
   request: Request,
@@ -11,12 +12,12 @@ export async function GET(
       return NextResponse.json({ error: 'Symbol is required' }, { status: 400 });
     }
 
-    const rawUpper = symbol.trim().toUpperCase();
-    const cleanSym = rawUpper.replace(/\.IS$/i, '').trim();
-    if (!/^[A-Z0-9.\-]{1,16}$/.test(cleanSym)) {
+    const parsedSym = parseStockSymbol(symbol);
+    if (!parsedSym.ok) {
       return NextResponse.json({ error: 'Invalid symbol' }, { status: 400 });
     }
-    const isBist = rawUpper.endsWith('.IS') || cleanSym.length === 5 || [
+    const { cleanSymbol: cleanSym, hasIsSuffix, candidates } = parsedSym;
+    const isBist = hasIsSuffix || cleanSym.length === 5 || [
       'TURSG', 'ISMEN', 'AKBNK', 'THYAO', 'FROTO', 'BIMAS', 'ASELS', 'TUPRS',
       'KCHOL', 'EREGL', 'SISE', 'YKBNK', 'SAHOL', 'ENKAI', 'HALKB', 'VAKBN',
       'KRDMD', 'PETKM', 'TCELL', 'AEFES', 'AGHOL', 'CCOLA', 'BRSAN'
@@ -112,7 +113,7 @@ except Exception as e:
     const { data: assetInfos } = await supabase
       .from('assets')
       .select('*')
-      .in('symbol', [cleanSym, `${cleanSym}.IS`])
+      .in('symbol', candidates)
       .limit(1);
     const assetInfo = assetInfos?.[0];
 

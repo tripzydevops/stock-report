@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   resolveCanonicalStockSymbol,
   buildStockDetailHref,
+  parseStockSymbol,
   scoreToLetterGrade,
   countActiveScreenerFilters,
 } from '../stockWorkspaceHelpers.ts';
@@ -67,6 +68,50 @@ describe('stockWorkspaceHelpers', () => {
         }),
         5
       );
+    });
+  });
+
+  describe('parseStockSymbol', () => {
+    it('accepts valid US, share-class, BIST, lowercase, whitespace-padded, and 16-char symbols', () => {
+      for (const input of ['BRK.B', 'BF-B', 'ASELS.IS', ' ko ', 'sasa.is', 'A'.repeat(16)]) {
+        const res = parseStockSymbol(input);
+        assert.equal(res.ok, true, `Expected ${input} to be valid`);
+      }
+      const padded = parseStockSymbol(' ko ');
+      assert.equal(padded.ok, true);
+      if (padded.ok) {
+        assert.equal(padded.rawSymbol, 'KO');
+        assert.equal(padded.cleanSymbol, 'KO');
+        assert.equal(padded.hasIsSuffix, false);
+      }
+    });
+
+    it('rejects malformed, empty, whitespace-only, non-string, and 17-char symbols', () => {
+      for (const input of ['KO,PEP', 'A)B', '', '   ', '.IS', null, undefined, 'A'.repeat(17)]) {
+        assert.deepEqual(parseStockSymbol(input), { ok: false }, `Expected ${String(input)} to be rejected`);
+      }
+    });
+
+    it('returns deterministic candidate arrays in stable order', () => {
+      const asels = parseStockSymbol('ASELS.IS');
+      assert.equal(asels.ok, true);
+      if (asels.ok) assert.deepEqual(asels.candidates, ['ASELS.IS', 'ASELS']);
+
+      const sasaIs = parseStockSymbol('sasa.is');
+      assert.equal(sasaIs.ok, true);
+      if (sasaIs.ok) assert.deepEqual(sasaIs.candidates, ['SASA.IS', 'SASA']);
+
+      const sasaBare = parseStockSymbol('SASA');
+      assert.equal(sasaBare.ok, true);
+      if (sasaBare.ok) assert.deepEqual(sasaBare.candidates, ['SASA', 'SASA.IS']);
+
+      const ko = parseStockSymbol('KO');
+      assert.equal(ko.ok, true);
+      if (ko.ok) assert.deepEqual(ko.candidates, ['KO', 'KO.IS']);
+
+      const brkb = parseStockSymbol('BRK.B');
+      assert.equal(brkb.ok, true);
+      if (brkb.ok) assert.deepEqual(brkb.candidates, ['BRK.B']);
     });
   });
 });

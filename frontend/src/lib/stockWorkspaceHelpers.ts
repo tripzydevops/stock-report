@@ -48,6 +48,52 @@ export function buildStockDetailHref(
   return `/stock/${encodeURIComponent(canonical)}?from=${encodeURIComponent(safeFrom)}`;
 }
 
+export type ParsedStockSymbol =
+  | {
+      ok: true;
+      rawSymbol: string;
+      cleanSymbol: string;
+      hasIsSuffix: boolean;
+      candidates: string[];
+    }
+  | { ok: false };
+
+const VALID_CLEAN_SYMBOL_RE = /^[A-Z0-9](?:[A-Z0-9.\-]{0,14}[A-Z0-9])?$/;
+
+/**
+ * Normalizes and validates a stock ticker for both client and server routes.
+ * Pure helper (no browser/DOM globals) so API routes and client components share
+ * a single source of truth.
+ */
+export function parseStockSymbol(rawInput: unknown): ParsedStockSymbol {
+  if (typeof rawInput !== 'string') return { ok: false };
+  const rawSymbol = rawInput.trim().toUpperCase();
+  if (!rawSymbol) return { ok: false };
+
+  const hasIsSuffix = rawSymbol.length > 3 && rawSymbol.endsWith('.IS');
+  const cleanSymbol = hasIsSuffix ? rawSymbol.slice(0, -3) : rawSymbol;
+
+  if (cleanSymbol.length < 1 || cleanSymbol.length > 16) return { ok: false };
+  if (!VALID_CLEAN_SYMBOL_RE.test(cleanSymbol)) return { ok: false };
+
+  let candidates: string[];
+  if (hasIsSuffix) {
+    candidates = [rawSymbol, cleanSymbol];
+  } else if (!cleanSymbol.includes('.') && !cleanSymbol.includes('-')) {
+    candidates = [cleanSymbol, `${cleanSymbol}.IS`];
+  } else {
+    candidates = [cleanSymbol];
+  }
+
+  return {
+    ok: true,
+    rawSymbol,
+    cleanSymbol,
+    hasIsSuffix,
+    candidates,
+  };
+}
+
 export interface PersistedScreenerState {
   assetTab?: string;
   viewMode?: string;
