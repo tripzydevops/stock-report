@@ -10,11 +10,12 @@ Priority order:
 3. Open trade_signals
 4. Remaining active BIST & US assets
 
-Skips symbols refreshed within the last `--stale-days` (default: 7) so scheduled runs
-rotate cleanly through the universe without hitting rate limits.
+Skips symbols refreshed within `--stale-days` (default: 30) for the general universe
+and `--priority-stale-days` (default: 7) for portfolio/watchlist/open signals, rotating
+remaining active symbols oldest-first (never-synced first) so no stock is starved.
 
 Usage:
-    python backend/scripts/sync_fundamentals.py --limit 150 --stale-days 7
+    python backend/scripts/sync_fundamentals.py --limit 200 --stale-days 30 --priority-stale-days 7
 """
 
 import argparse
@@ -23,7 +24,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 # Ensure `backend/` is on sys.path so `app.*` imports resolve cleanly
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -37,43 +38,59 @@ from app.services.fundamental_service import (
 )
 
 
-def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
-    client = get_supabase_client()
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=stale_days)).isoformat()
+def _collect_priority_symbols(
+    limit: int,
+    stale_days: int = 30,
+    priority_stale_days: int = 7,
+    client=None,
+    now: Optional[datetime] = None,
+) -> List[str]:
+    if client is None:
+        client = get_supabase_client()
+    now_dt = now or datetime.now(timezone.utc)
+    priority_cutoff = (now_dt - timedelta(days=priority_stale_days)).isoformat()
+    general_cutoff = (now_dt - timedelta(days=stale_days)).isoformat()
 
-    # Recently updated symbols to skip (paged so PostgREST's 1,000-row cap never causes re-syncs)
-    fresh_symbols: Set[str] = set()
+    # Load updated_at for cached symbols (paged so PostgREST's 1,000-row cap never hides rows)
+    updated_map: Dict[str, str] = {}
     page_size = 1000
     for offset in range(0, 20000, page_size):
-        fresh_res = (
+        res = (
             client.table("asset_fundamentals")
             .select("symbol, updated_at")
-            .gte("updated_at", cutoff)
             .order("symbol")
             .range(offset, offset + page_size - 1)
             .execute()
         )
-        batch = fresh_res.data or []
+        batch = res.data or []
         for r in batch:
-            if r.get("symbol"):
-                fresh_symbols.add(str(r["symbol"]).upper().replace(".IS", ""))
+            raw_sym = r.get("symbol")
+            ts = r.get("updated_at")
+            if raw_sym and ts:
+                clean = str(raw_sym).strip().upper().replace(".IS", "")
+                ts_str = str(ts)
+                if clean not in updated_map or ts_str > updated_map[clean]:
+                    updated_map[clean] = ts_str
         if len(batch) < page_size:
             break
+
+    def is_fresh(clean: str, cutoff: str) -> bool:
+        return clean in updated_map and updated_map[clean] >= cutoff
 
     ordered: List[str] = []
     seen: Set[str] = set()
 
-    def add_sym(raw_sym: str) -> None:
+    def add_sym(raw_sym: str, cutoff: str) -> None:
         if not raw_sym:
             return
         sym = str(raw_sym).strip().upper()
         clean = sym.replace(".IS", "")
-        if clean in seen or clean in fresh_symbols:
+        if clean in seen or is_fresh(clean, cutoff):
             return
         seen.add(clean)
         ordered.append(sym)
 
-    # 1. Open portfolio positions
+    # 1. Open portfolio positions (priority staleness window)
     pos_res = (
         client.table("portfolio_positions")
         .select("assets(symbol)")
@@ -83,15 +100,15 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
     )
     for r in pos_res.data or []:
         asset = r.get("assets") or {}
-        add_sym(asset.get("symbol", ""))
+        add_sym(asset.get("symbol", ""), priority_cutoff)
 
-    # 2. Watchlist items
+    # 2. Watchlist items (priority staleness window)
     wl_res = client.table("watchlist_items").select("assets(symbol)").execute()
     for r in wl_res.data or []:
         asset = r.get("assets") or {}
-        add_sym(asset.get("symbol", ""))
+        add_sym(asset.get("symbol", ""), priority_cutoff)
 
-    # 3. Open trade signals
+    # 3. Open trade signals (priority staleness window)
     sig_res = (
         client.table("trade_signals")
         .select("assets(symbol)")
@@ -100,15 +117,16 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
     )
     for r in sig_res.data or []:
         asset = r.get("assets") or {}
-        add_sym(asset.get("symbol", ""))
+        add_sym(asset.get("symbol", ""), priority_cutoff)
 
-    # 4. Remaining active BIST & US equities (page through full universe so later rows aren't cut off)
+    # 4. Remaining active BIST & US equities — page ALL rows first, then sort oldest-first
     if len(ordered) < limit:
-        page_size = 1000
+        candidates: List[Tuple[bool, str, str, str]] = []
+        cand_seen: Set[str] = set()
         for offset in range(0, 10000, page_size):
             assets_res = (
                 client.table("assets")
-                .select("symbol")
+                .select("id, symbol")
                 .eq("is_active", True)
                 .in_("market", ["BIST", "US"])
                 .order("id")
@@ -117,10 +135,25 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
             )
             batch = assets_res.data or []
             for r in batch:
-                add_sym(r.get("symbol", ""))
-                if len(ordered) >= limit:
-                    break
-            if len(ordered) >= limit or len(batch) < page_size:
+                raw_sym = r.get("symbol", "")
+                if not raw_sym:
+                    continue
+                sym = str(raw_sym).strip().upper()
+                clean = sym.replace(".IS", "")
+                if clean in seen or clean in cand_seen or is_fresh(clean, general_cutoff):
+                    continue
+                cand_seen.add(clean)
+                is_synced = clean in updated_map
+                candidates.append((is_synced, updated_map.get(clean, ""), str(r.get("id", "")), sym))
+            if len(batch) < page_size:
+                break
+
+        # Never-synced (False) first, then oldest updated_at ascending, then asset id tie-breaker
+        candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+        for _, _, _, sym in candidates:
+            seen.add(sym.replace(".IS", ""))
+            ordered.append(sym)
+            if len(ordered) >= limit:
                 break
 
     return ordered[:limit]
@@ -129,7 +162,8 @@ def _collect_priority_symbols(limit: int, stale_days: int) -> List[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Batch sync company fundamentals to Supabase.")
     parser.add_argument("--limit", type=int, default=150, help="Max symbols to sync per run.")
-    parser.add_argument("--stale-days", type=int, default=7, help="Skip symbols updated within N days.")
+    parser.add_argument("--stale-days", type=int, default=30, help="Skip general universe symbols updated within N days.")
+    parser.add_argument("--priority-stale-days", type=int, default=7, help="Skip priority symbols updated within N days.")
     parser.add_argument("--delay", type=float, default=0.4, help="Delay in seconds between requests.")
     parser.add_argument(
         "--max-fail-ratio",
@@ -139,8 +173,15 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    symbols = _collect_priority_symbols(limit=args.limit, stale_days=args.stale_days)
-    print(f"Syncing fundamentals for {len(symbols)} symbols (limit={args.limit}, stale_days={args.stale_days})...")
+    symbols = _collect_priority_symbols(
+        limit=args.limit,
+        stale_days=args.stale_days,
+        priority_stale_days=args.priority_stale_days,
+    )
+    print(
+        f"Syncing fundamentals for {len(symbols)} symbols "
+        f"(limit={args.limit}, stale_days={args.stale_days}, priority_stale_days={args.priority_stale_days})..."
+    )
 
     ok = 0
     failed = 0
