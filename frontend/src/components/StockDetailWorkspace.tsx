@@ -42,16 +42,26 @@ import {
 } from '../lib/stockWorkspaceHelpers';
 import type { ScreenerRow } from '../hooks/useScreenerData';
 import type { FinancialPeriodItem, StockFundamentals } from './AssetHistoryModal';
-import FinancialTrendCharts from './FinancialTrendCharts';
-import ValuationBandsCard from './ValuationBandsCard';
 import {
   normalizeStatementRows,
   type FinancialStatementRow,
 } from '../lib/financialTrendsHelpers';
-
-type WorkspaceTab = 'summary' | 'financials' | 'dividends' | 'technicals';
-type RangeKey = '1M' | '3M' | '6M' | '1Y' | 'YTD';
-type FinPeriod = 'quarterly' | 'annual' | 'ltm';
+import StockSummaryTab from './stock-detail/StockSummaryTab';
+import StockFinancialsTab from './stock-detail/StockFinancialsTab';
+import StockDividendsTab from './stock-detail/StockDividendsTab';
+import StockSignalsPeersTab from './stock-detail/StockSignalsPeersTab';
+import {
+  fmtCompact,
+  fmtMoney,
+  type WorkspaceTab,
+  type RangeKey,
+  type FinPeriod,
+  type OhlcBar,
+  type AssetDividendFull,
+  type TradeSignalRecord,
+  type UserHoldingRecord,
+  type ExtendedFundamentals,
+} from './stock-detail/types';
 
 const VALID_FROM_TABS: TabId[] = [
   'signals',
@@ -82,84 +92,6 @@ const HUB_LABELS: Record<TabId, { en: string; tr: string }> = {
   help: { en: 'Help Center', tr: 'Yardım Merkezi' },
   assistant: { en: 'AI Assistant', tr: 'AI Asistan' },
 };
-
-interface OhlcBar {
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-}
-
-interface AssetDividendFull extends AssetDividendRow {
-  payment_date?: string | null;
-  currency?: string | null;
-  yield_pct?: number | null;
-  payout_ratio?: number | null;
-  frequency?: string | null;
-}
-
-interface TradeSignalRecord {
-  id: string;
-  strategy: string;
-  status: string;
-  signal_date: string;
-  entry_price: number | null;
-  stop_loss: number | null;
-  target_1: number | null;
-  target_2: number | null;
-  risk_reward_ratio: number | null;
-  confidence_score: number | null;
-}
-
-interface UserHoldingRecord {
-  id: string;
-  shares: number;
-  entryPrice: number;
-  currency: string;
-  bucket?: string | null;
-  isDividend: boolean;
-}
-
-interface ExtendedFundamentals extends StockFundamentals {
-  financialsSource?: 'sec_edgar' | 'isyatirim' | 'yfinance' | string;
-}
-
-function fmtCompact(val: number | null | undefined, prefix = '', suffix = '', digits = 2): string {
-  if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
-  const num = Number(val);
-  const abs = Math.abs(num);
-  const sign = num < 0 ? '-' : '';
-  if (abs >= 1e12) return `${sign}${prefix}${(abs / 1e12).toFixed(digits)}T${suffix}`;
-  if (abs >= 1e9) return `${sign}${prefix}${(abs / 1e9).toFixed(digits)}B${suffix}`;
-  if (abs >= 1e6) return `${sign}${prefix}${(abs / 1e6).toFixed(digits)}M${suffix}`;
-  if (abs >= 1e3 && !suffix) return `${sign}${prefix}${(abs / 1e3).toFixed(digits)}k`;
-  return `${sign}${prefix}${abs.toFixed(digits)}${suffix}`;
-}
-
-function fmtMoney(val: number | null | undefined, curr = 'USD'): string {
-  if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
-  const sym = curr.toUpperCase() === 'TRY' ? '₺' : curr.toUpperCase() === 'EUR' ? '€' : '$';
-  const abs = Math.abs(Number(val));
-  const sign = Number(val) < 0 ? '-' : '';
-  return `${sign}${sym}${abs.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function gradeBadgeClass(tone: GradeTone): string {
-  switch (tone) {
-    case 'emerald':
-      return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
-    case 'sky':
-      return 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30';
-    case 'amber':
-      return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30';
-    case 'rose':
-      return 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30';
-    default:
-      return 'bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700';
-  }
-}
 
 function computeEma(values: number[], span: number): number[] {
   if (values.length === 0) return [];
@@ -1084,626 +1016,74 @@ export default function StockDetailWorkspace({
             <>
               {/* TAB 1: SUMMARY */}
               {activeTab === 'summary' && (
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                  {/* Left 8/12: Interactive Return Chart + Key Valuation Stats + Bio */}
-                  <div className="xl:col-span-8 space-y-5 min-w-0">
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                              {chartMode === 'total'
-                                ? isTr
-                                  ? 'Toplam Getiri (Temettü Düzeltilmiş)'
-                                  : 'Total Return (Div-Adjusted)'
-                                : isTr
-                                  ? 'Fiyat Getirisi (0%-endeksli)'
-                                  : 'Price Return (0%-indexed)'}
-                            </h2>
-                            {chartActivePct !== null && (
-                              <span
-                                className={`text-xs font-mono font-bold ${
-                                  chartActivePct >= 0 ? 'text-emerald-500' : 'text-rose-500'
-                                }`}
-                              >
-                                {chartActivePct >= 0 ? '+' : ''}
-                                {chartActivePct.toFixed(2)}% ({chartRange})
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {isTr
-                              ? 'Temettüler temettü düşüş (ex-date) kapanışında yeniden yatırılmış varsayılır.'
-                              : 'Dividends reinvested at each ex-date close (uses gross where available, net fallback on BIST).'}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setChartMode('total')}
-                              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
-                                chartMode === 'total' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                              }`}
-                            >
-                              {isTr ? 'Toplam Getiri' : 'Total Return'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setChartMode('price')}
-                              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
-                                chartMode === 'price' ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                              }`}
-                            >
-                              {isTr ? 'Sadece Fiyat' : 'Price Only'}
-                            </button>
-                          </div>
-
-                          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5">
-                            {(['1M', '3M', '6M', '1Y', 'YTD'] as RangeKey[]).map((rk) => (
-                              <button
-                                key={rk}
-                                type="button"
-                                onClick={() => setChartRange(rk)}
-                                className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
-                                  chartRange === rk ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                                }`}
-                              >
-                                {rk}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {renderChart()}
-
-                      <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-200 dark:border-[#1E293B] text-xs text-slate-500 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-3 h-0.5 bg-emerald-500 inline-block rounded" />
-                          <span>{chartMode === 'total' ? (isTr ? 'Toplam Getiri' : 'Total Return') : (isTr ? 'Fiyat Getirisi' : 'Price Return')}</span>
-                        </span>
-                        {chartMode === 'total' && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="w-3 border-t-2 border-dashed border-indigo-400 inline-block" />
-                            <span>{isTr ? 'Fiyat Baz Çizgisi' : 'Price Baseline'}</span>
-                          </span>
-                        )}
-                        {chartSpreadPct !== null && chartSpreadPct > 0 && (
-                          <span className="ml-auto font-mono font-semibold text-emerald-500">
-                            {isTr ? 'Temettü katkısı:' : 'Dividend boost:'} +{chartSpreadPct.toFixed(2)}%
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Key Stats Grid */}
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-3">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isTr ? 'Temel Değerleme & Finansal Oranlar' : 'Key Valuation & Financial Stats'}
-                      </h2>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {keyStats.map((s) => (
-                          <div key={s.label} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B]">
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.label}</div>
-                            <div className="text-sm font-bold font-mono tabular-nums mt-1 text-slate-900 dark:text-white">
-                              {s.value}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Company Profile Bio */}
-                    {fundamentals?.profile?.description && (
-                      <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-2">
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {isTr ? 'Şirket Profili' : 'Company Profile'}
-                        </h2>
-                        <p className={`text-xs text-slate-600 dark:text-slate-300 leading-relaxed ${showFullBio ? '' : 'line-clamp-3'}`}>
-                          {fundamentals.profile.description}
-                        </p>
-                        {fundamentals.profile.description.length > 260 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowFullBio((v) => !v)}
-                            className="text-xs font-semibold text-blue-500 hover:underline cursor-pointer"
-                          >
-                            {showFullBio ? (isTr ? 'Daha az göster' : 'Show less') : (isTr ? 'Devamını oku' : 'Read more')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right 4/12: Your Position & Factor Scorecard */}
-                  <div className="xl:col-span-4 space-y-5 min-w-0">
-                    {/* Your Position & Total Return */}
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <Briefcase className="w-4 h-4 text-blue-500" />
-                          <span>{isTr ? 'Pozisyonum & Toplam Getiri' : 'Your Position & Total Return'}</span>
-                        </h2>
-                        {holding?.bucket && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-500/15 text-indigo-500 capitalize">
-                            {holding.bucket}
-                          </span>
-                        )}
-                      </div>
-
-                      {holding && holdingTR ? (
-                        <div className="space-y-2.5 text-xs">
-                          <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-[#1E293B]">
-                            <span className="text-slate-500 dark:text-slate-400">{isTr ? 'Adet' : 'Shares Held'}</span>
-                            <span className="font-mono font-semibold">{holding.shares.toLocaleString()}</span>
-                          </div>
-                          <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-[#1E293B]">
-                            <span className="text-slate-500 dark:text-slate-400">{isTr ? 'Kalan Maliyet' : 'Remaining Cost Basis'}</span>
-                            <span className="font-mono font-semibold">{fmtMoney(holdingTR.costBasis, holding.currency)}</span>
-                          </div>
-                          <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-[#1E293B]">
-                            <span className="text-slate-500 dark:text-slate-400">{isTr ? 'Fiyat K/Z' : 'Unrealized Price P&L'}</span>
-                            <span className={`font-mono font-semibold ${holdingTR.pricePnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {holdingTR.pricePnl >= 0 ? '+' : ''}
-                              {fmtMoney(holdingTR.pricePnl, holding.currency)} ({holdingTR.priceReturnPct >= 0 ? '+' : ''}
-                              {holdingTR.priceReturnPct.toFixed(2)}%)
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-start py-1.5 border-b border-slate-200 dark:border-[#1E293B]">
-                            <span className="text-slate-500 dark:text-slate-400">{isTr ? 'Onaylı Net Temettü' : 'Confirmed Net Dividends'}</span>
-                            <div className="text-right font-mono">
-                              <div className="font-semibold text-purple-600 dark:text-purple-400">
-                                +{fmtMoney(holdingTR.dividendsNative, holding.currency)} (+{holdingTR.dividendReturnPct.toFixed(2)}%)
-                              </div>
-                              {holding.currency.toUpperCase() === 'USD' && holdingTR.dividendsTRY > 0 && (
-                                <div className="text-[11px] text-slate-400">
-                                  ≈ ₺{holdingTR.dividendsTRY.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                                  {tickerConfirmedDiv?.hasApproxFx && <span className="ml-1 text-amber-500">~FX</span>}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex justify-between items-center p-3 rounded-xl bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B]">
-                            <span className="font-bold">{isTr ? 'Toplam Getiri' : 'Total Return'}</span>
-                            <span className={`font-mono font-bold text-sm ${holdingTR.totalReturn >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {holdingTR.totalReturn >= 0 ? '+' : ''}
-                              {fmtMoney(holdingTR.totalReturn, holding.currency)} ({holdingTR.totalReturnPct >= 0 ? '+' : ''}
-                              {holdingTR.totalReturnPct.toFixed(2)}%)
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="py-4 text-center space-y-3 text-xs text-slate-500 dark:text-slate-400">
-                          <p>{isTr ? 'Portföyünüzde bu hisseden açık pozisyon bulunmuyor.' : 'You do not currently hold an open position in this asset.'}</p>
-                          <button
-                            type="button"
-                            onClick={handleAddTrade}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>{isTr ? 'Portföye Ekle' : 'Add to Portfolio'}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Factor Grades & Quant Scorecard */}
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {isTr ? 'Kantitatif Skor Kartı' : 'Factor Grades & Quant Score'}
-                          </h2>
-                          {screenerRow?.value_band && (
-                            <span className="text-[11px] font-semibold text-indigo-500">{screenerRow.value_band}</span>
-                          )}
-                        </div>
-                        <div className="text-right font-mono">
-                          <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                            {screenerRow?.composite_score != null ? screenerRow.composite_score.toFixed(0) : '—'}
-                          </span>
-                          <span className="text-xs text-slate-400"> / 100</span>
-                        </div>
-                      </div>
-                      <div className="divide-y divide-slate-200 dark:divide-[#1E293B] text-xs">
-                        {factorRows.map((f) => {
-                          const { grade, tone } = scoreToLetterGrade(f.score);
-                          return (
-                            <div key={f.label} className="flex items-center justify-between py-2.5">
-                              <span className="text-slate-600 dark:text-slate-300">{f.label}</span>
-                              <div className="flex items-center gap-2">
-                                {f.score !== null && <span className="font-mono text-slate-400">{f.score.toFixed(0)}</span>}
-                                <span className={`px-2 py-0.5 rounded border font-mono font-bold text-xs min-w-[34px] text-center ${gradeBadgeClass(tone)}`}>
-                                  {grade}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <StockSummaryTab
+                  isTr={isTr}
+                  chartMode={chartMode}
+                  setChartMode={setChartMode}
+                  chartRange={chartRange}
+                  setChartRange={setChartRange}
+                  chartActivePct={chartActivePct}
+                  chartSpreadPct={chartSpreadPct}
+                  renderChart={renderChart}
+                  keyStats={keyStats}
+                  fundamentals={fundamentals}
+                  showFullBio={showFullBio}
+                  setShowFullBio={setShowFullBio}
+                  holding={holding}
+                  holdingTR={holdingTR}
+                  tickerConfirmedDiv={tickerConfirmedDiv}
+                  handleAddTrade={handleAddTrade}
+                  screenerRow={screenerRow}
+                  factorRows={factorRows}
+                />
               )}
 
               {/* TAB 2: FINANCIALS */}
               {activeTab === 'financials' && (
-                <div className="space-y-5">
-                  <FinancialTrendCharts
-                    rows={statementHistory}
-                    periodType={finPeriod === 'annual' ? 'annual' : 'quarterly'}
-                    language={language}
-                  />
-                  <ValuationBandsCard
-                    bars={bars}
-                    statements={statementHistory}
-                    fallbackShares={fundamentals?.keyData?.sharesOutstanding ?? null}
-                    market={assetMeta?.market || 'US'}
-                    language={language}
-                  />
-                  <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {isTr ? 'Gelir Tablosu & Büyüme' : 'Income Statement & Growth'}
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{sourceLabel}</p>
-                      </div>
-                      <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-xs">
-                        {(['quarterly', 'annual', 'ltm'] as FinPeriod[]).map((fp) => (
-                          <button
-                            key={fp}
-                            type="button"
-                            onClick={() => setFinPeriod(fp)}
-                            className={`px-3 py-1 rounded-md font-semibold cursor-pointer ${
-                              finPeriod === fp ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                          >
-                            {fp === 'quarterly' ? (isTr ? 'Çeyreklik' : 'Quarterly') : fp === 'annual' ? (isTr ? 'Yıllık' : 'Annual') : 'LTM & CAGR'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {finPeriod === 'quarterly' && renderFinancialsTable(fundamentals?.quarterlyFinancials || [], true)}
-                    {finPeriod === 'annual' && renderFinancialsTable(fundamentals?.annualFinancials || [], false)}
-                    {finPeriod === 'ltm' && (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-[#1E293B]">
-                            <tr>
-                              <th className="px-4 py-3 text-left font-semibold">{isTr ? 'Metrik' : 'Metric'}</th>
-                              <th className="px-4 py-3 text-right font-semibold">LTM</th>
-                              <th className="px-4 py-3 text-right font-semibold">5Y CAGR</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                            {(fundamentals?.financialsGrowth || []).map((g, i) => (
-                              <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                <td className="px-4 py-3 font-medium">{isTr ? g.labelTr || g.metric : g.metric}</td>
-                                <td className="px-4 py-3 text-right font-mono font-bold">{fmtCompact(g.ltm, currPrefix)}</td>
-                                <td className={`px-4 py-3 text-right font-mono font-semibold ${(g.cagr5y ?? 0) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                                  {g.cagr5y !== null && g.cagr5y !== undefined ? `${g.cagr5y >= 0 ? '+' : ''}${g.cagr5y.toFixed(1)}%` : '—'}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Capital Structure Card */}
-                  {fundamentals?.capitalStructure && (
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-3">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isTr ? 'Sermaye Yapısı & Bilanço' : 'Capital Structure & Balance Sheet'}
-                      </h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                        {[
-                          { label: isTr ? 'Piyasa Değeri' : 'Market Cap', value: fmtCompact(fundamentals.capitalStructure.marketCap, currPrefix) },
-                          { label: 'Enterprise Value', value: fmtCompact(fundamentals.capitalStructure.enterpriseValue, currPrefix) },
-                          { label: isTr ? 'Toplam Nakit' : 'Total Cash', value: fmtCompact(fundamentals.capitalStructure.totalCash, currPrefix) },
-                          { label: isTr ? 'Toplam Borç' : 'Total Debt', value: fmtCompact(fundamentals.capitalStructure.totalDebt, currPrefix) },
-                          { label: isTr ? 'Defter Değeri' : 'Book Value / Sh', value: fundamentals.capitalStructure.bookValue != null ? fmtMoney(fundamentals.capitalStructure.bookValue, currency) : '—' },
-                        ].map((item) => (
-                          <div key={item.label} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B]">
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.label}</div>
-                            <div className="text-sm font-bold font-mono mt-1">{item.value}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <StockFinancialsTab
+                  isTr={isTr}
+                  language={language}
+                  statementHistory={statementHistory}
+                  finPeriod={finPeriod}
+                  setFinPeriod={setFinPeriod}
+                  bars={bars}
+                  fundamentals={fundamentals}
+                  market={assetMeta?.market || 'US'}
+                  sourceLabel={sourceLabel}
+                  currPrefix={currPrefix}
+                  currency={currency}
+                  renderFinancialsTable={renderFinancialsTable}
+                />
               )}
 
               {/* TAB 3: DIVIDENDS */}
               {activeTab === 'dividends' && (
-                <div className="space-y-5">
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{isTr ? 'Temettü Verimi' : 'Dividend Yield'}</div>
-                      <div className="text-lg font-bold font-mono mt-1">
-                        {screenerRow?.dividend_yield_pct != null ? `${screenerRow.dividend_yield_pct.toFixed(2)}%` : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{isTr ? 'Maliyete Göre Verim' : 'Yield on Cost'}</div>
-                      <div className="text-lg font-bold font-mono mt-1">
-                        {holding && holdingTR && holdingTR.costBasis > 0 && latestDivPerShare
-                          ? `${(((latestDivPerShare * (latestDivRow?.frequency === 'quarterly' ? 4 : latestDivRow?.frequency === 'monthly' ? 12 : 1)) / holding.entryPrice) * 100).toFixed(2)}%`
-                          : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{isTr ? 'Son Hisse Başı Temettü' : 'Latest Payout / Share'}</div>
-                      <div className="text-lg font-bold font-mono mt-1">
-                        {latestDivPerShare ? fmtMoney(latestDivPerShare, latestDivRow?.currency || currency) : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{isTr ? 'Onaylı Alınan (Net)' : 'Confirmed Received (Net)'}</div>
-                      <div className="text-lg font-bold font-mono mt-1 text-purple-600 dark:text-purple-400">
-                        {tickerConfirmedDiv ? `+${fmtMoney(tickerConfirmedDiv.nativeAmount, tickerConfirmedDiv.nativeCurrency)}` : '—'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* User Confirmed Net Payout Ledger */}
-                  <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B]">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isTr ? 'Hesaba Geçen Onaylı Net Temettüler' : 'Confirmed Net Payout Ledger'}
-                      </h2>
-                    </div>
-                    {tickerDivTransfers.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        {isTr ? 'Bu hisse için henüz onaylı temettü kaydı yok.' : 'No confirmed dividend ledger payouts recorded for this ticker yet.'}
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 border-b border-slate-200 dark:border-[#1E293B]">
-                            <tr>
-                              <th className="px-4 py-2.5 text-left">{isTr ? 'Ödeme Tarihi' : 'Pay Date'}</th>
-                              <th className="px-4 py-2.5 text-right">{isTr ? 'Net Tutar' : 'Net Amount'}</th>
-                              <th className="px-4 py-2.5 text-right">{isTr ? 'Ödeme Kuru' : 'Pay-Date FX'}</th>
-                              <th className="px-4 py-2.5 text-left">{isTr ? 'Not' : 'Notes'}</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                            {tickerDivTransfers.map((t) => (
-                              <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                <td className="px-4 py-2.5 font-mono">{t.transferDate}</td>
-                                <td className="px-4 py-2.5 text-right font-mono font-semibold text-emerald-500">
-                                  +{fmtMoney(t.amount, t.currency)}
-                                </td>
-                                <td className="px-4 py-2.5 text-right font-mono text-slate-400">
-                                  {t.fxRate ? t.fxRate.toFixed(4) : '—'}
-                                </td>
-                                <td className="px-4 py-2.5 text-slate-500 truncate max-w-xs">{t.notes || '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Historical asset_dividends schedule */}
-                  <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B]">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isTr ? 'Geçmiş Temettü Takvimi' : 'Historical Dividend Schedule'}
-                      </h2>
-                    </div>
-                    {dividends.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        {isTr ? 'Temettü geçmişi bulunamadı.' : 'No dividend distribution history found for this asset.'}
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 border-b border-slate-200 dark:border-[#1E293B]">
-                            <tr>
-                              <th className="px-4 py-2.5 text-left">Ex-Date</th>
-                              <th className="px-4 py-2.5 text-left">{isTr ? 'Ödeme Tarihi' : 'Pay Date'}</th>
-                              <th className="px-4 py-2.5 text-right">{isTr ? 'Tutar / Adet' : 'Amount / Share'}</th>
-                              <th className="px-4 py-2.5 text-right">{isTr ? 'Verim %' : 'Yield %'}</th>
-                              <th className="px-4 py-2.5 text-center">{isTr ? 'Sıklık' : 'Freq'}</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                            {dividends.slice(0, 20).map((d, i) => {
-                              const eff = resolveAssetDividendPerShare(d);
-                              return (
-                                <tr key={`${d.ex_date}-${i}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                  <td className="px-4 py-2.5 font-mono">{String(d.ex_date).slice(0, 10)}</td>
-                                  <td className="px-4 py-2.5 font-mono text-slate-400">
-                                    {d.payment_date ? String(d.payment_date).slice(0, 10) : '—'}
-                                  </td>
-                                  <td className="px-4 py-2.5 text-right font-mono font-semibold">
-                                    {eff > 0 ? fmtMoney(eff, d.currency || currency) : '—'}
-                                  </td>
-                                  <td className="px-4 py-2.5 text-right font-mono text-slate-400">
-                                    {d.yield_pct != null ? `${Number(d.yield_pct).toFixed(2)}%` : '—'}
-                                  </td>
-                                  <td className="px-4 py-2.5 text-center text-slate-400 capitalize">{d.frequency || '—'}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <StockDividendsTab
+                  isTr={isTr}
+                  currency={currency}
+                  screenerRow={screenerRow}
+                  holding={holding}
+                  holdingTR={holdingTR}
+                  latestDivPerShare={latestDivPerShare}
+                  latestDivRow={latestDivRow}
+                  tickerConfirmedDiv={tickerConfirmedDiv}
+                  tickerDivTransfers={tickerDivTransfers}
+                  dividends={dividends}
+                />
               )}
 
               {/* TAB 4: SIGNALS & TECHNICALS */}
               {activeTab === 'technicals' && (
-                <div className="space-y-5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500">{isTr ? 'EMA-200 Trendi' : 'Trend vs EMA-200'}</div>
-                      <div className={`text-base font-bold font-mono mt-1 ${techSnapshot?.aboveEma200 ? 'text-emerald-500' : techSnapshot?.aboveEma200 === false ? 'text-rose-500' : 'text-slate-400'}`}>
-                        {techSnapshot?.aboveEma200 === true ? 'ABOVE' : techSnapshot?.aboveEma200 === false ? 'BELOW' : '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
-                        EMA200: {techSnapshot?.ema200 ? fmtMoney(techSnapshot.ema200, currency) : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500">RSI (14)</div>
-                      <div className="text-base font-bold font-mono mt-1">
-                        {screenerRow?.rsi_14 != null ? screenerRow.rsi_14.toFixed(1) : '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {screenerRow?.rsi_14 != null
-                          ? screenerRow.rsi_14 >= 70
-                            ? 'Overbought'
-                            : screenerRow.rsi_14 <= 30
-                              ? 'Oversold'
-                              : 'Neutral'
-                          : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500">20 EMA Channel (Var D)</div>
-                      <div
-                        className={`text-base font-bold font-mono mt-1 ${
-                          techSnapshot?.channelState === 'BREAKOUT'
-                            ? 'text-emerald-500'
-                            : techSnapshot?.channelState === 'BELOW'
-                              ? 'text-rose-500'
-                              : 'text-amber-500'
-                        }`}
-                      >
-                        {techSnapshot?.channelState || '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
-                        {techSnapshot ? `Hi ${techSnapshot.ema20Hi.toFixed(2)} · Lo ${techSnapshot.ema20Lo.toFixed(2)}` : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
-                      <div className="text-[11px] text-slate-500">ATR (14) %</div>
-                      <div className="text-base font-bold font-mono mt-1">
-                        {screenerRow?.atr_pct != null ? `${screenerRow.atr_pct.toFixed(2)}%` : '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {isTr ? 'Günlük ortalama oynaklık' : 'Avg daily volatility'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Trade Signals */}
-                  <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B]">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isTr ? 'Aktif & Son İşlem Sinyalleri' : 'Active & Recent Trade Signals'}
-                      </h2>
-                    </div>
-                    {signals.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        {isTr ? 'Bu hisse için kayıtlı sinyal yok.' : 'No recorded trade signals for this asset.'}
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 border-b border-slate-200 dark:border-[#1E293B]">
-                            <tr>
-                              <th className="px-4 py-2.5 text-left">{isTr ? 'Strateji' : 'Strategy'}</th>
-                              <th className="px-3 py-2.5 text-center">{isTr ? 'Durum' : 'Status'}</th>
-                              <th className="px-3 py-2.5 text-center">{isTr ? 'Tarih' : 'Date'}</th>
-                              <th className="px-3 py-2.5 text-right">{isTr ? 'Giriş' : 'Entry'}</th>
-                              <th className="px-3 py-2.5 text-right">Stop</th>
-                              <th className="px-3 py-2.5 text-right">{isTr ? 'Hedef 1' : 'Target 1'}</th>
-                              <th className="px-3 py-2.5 text-right">R/R</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                            {signals.map((sig) => (
-                              <tr key={sig.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                <td className="px-4 py-2.5 font-semibold">{sig.strategy}</td>
-                                <td className="px-3 py-2.5 text-center uppercase text-[11px] font-bold">
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full ${
-                                      sig.status === 'open'
-                                        ? 'bg-emerald-500/15 text-emerald-500'
-                                        : 'bg-slate-200 dark:bg-slate-800 text-slate-400'
-                                    }`}
-                                  >
-                                    {sig.status}
-                                  </span>
-                                </td>
-                                <td className="px-3 py-2.5 text-center font-mono text-slate-400">{sig.signal_date}</td>
-                                <td className="px-3 py-2.5 text-right font-mono">{fmtMoney(sig.entry_price, currency)}</td>
-                                <td className="px-3 py-2.5 text-right font-mono text-rose-500">{fmtMoney(sig.stop_loss, currency)}</td>
-                                <td className="px-3 py-2.5 text-right font-mono text-emerald-500">{fmtMoney(sig.target_1, currency)}</td>
-                                <td className="px-3 py-2.5 text-right font-mono">{sig.risk_reward_ratio != null ? `${Number(sig.risk_reward_ratio).toFixed(2)}x` : '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Same-Sector Peers */}
-                  {peers.length > 0 && (
-                    <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">
-                      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E293B]">
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {isTr ? 'Aynı Sektör Benzerleri' : 'Same-Sector Peers'} ({assetMeta?.sector})
-                        </h2>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-[#0A0F1A] text-slate-500 border-b border-slate-200 dark:border-[#1E293B]">
-                            <tr>
-                              <th className="px-4 py-2.5 text-left">{isTr ? 'Hisse' : 'Ticker'}</th>
-                              <th className="px-3 py-2.5 text-right">{isTr ? 'Fiyat' : 'Price'}</th>
-                              <th className="px-3 py-2.5 text-right">{isTr ? 'Skor' : 'Score'}</th>
-                              <th className="px-3 py-2.5 text-right">P/E</th>
-                              <th className="px-3 py-2.5 text-right">{isTr ? 'Temettü %' : 'Div Yield'}</th>
-                              <th className="px-3 py-2.5 text-right">RSI</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                            {peers.map((peer) => (
-                              <tr key={peer.asset_id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                <td className="px-4 py-2.5">
-                                  <Link
-                                    href={buildStockDetailHref(peer.symbol, validFromTab, peer.market)}
-                                    className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white hover:text-blue-500"
-                                  >
-                                    <span>{peer.symbol}</span>
-                                    <ExternalLink className="w-3 h-3 opacity-50" />
-                                  </Link>
-                                  <span className="block text-[11px] text-slate-400 truncate max-w-[180px]">{peer.name}</span>
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono">{fmtMoney(peer.latest_price, peer.currency)}</td>
-                                <td className="px-3 py-2.5 text-right font-mono font-bold">
-                                  {peer.composite_score != null ? peer.composite_score.toFixed(0) : '—'}
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono">
-                                  {peer.pe_ratio != null && peer.pe_ratio > 0 ? `${peer.pe_ratio.toFixed(1)}x` : '—'}
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono">
-                                  {peer.dividend_yield_pct != null ? `${peer.dividend_yield_pct.toFixed(2)}%` : '—'}
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono">{peer.rsi_14 != null ? peer.rsi_14.toFixed(1) : '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <StockSignalsPeersTab
+                  isTr={isTr}
+                  currency={currency}
+                  techSnapshot={techSnapshot}
+                  screenerRow={screenerRow}
+                  signals={signals}
+                  peers={peers}
+                  sector={assetMeta?.sector}
+                  validFromTab={validFromTab}
+                />
               )}
             </>
           )}
