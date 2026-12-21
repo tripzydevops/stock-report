@@ -94,6 +94,30 @@ export function parseStockSymbol(rawInput: unknown): ParsedStockSymbol {
   };
 }
 
+/**
+ * Selects the row whose normalized uppercase `symbol` matches the earliest
+ * entry in `candidates`, or `null` if none match. Ensures exact-match symbols
+ * (e.g. `KO`) deterministically beat fallback candidates (e.g. `KO.IS`) regardless
+ * of Postgres `.in(...)` return order.
+ */
+export function pickBestCandidateRow<T extends { symbol?: string | null }>(
+  rows: readonly T[] | null | undefined,
+  candidates: readonly string[]
+): T | null {
+  if (!rows || rows.length === 0 || !candidates || candidates.length === 0) {
+    return null;
+  }
+  for (const cand of candidates) {
+    const normCand = String(cand || '').trim().toUpperCase();
+    if (!normCand) continue;
+    const match = rows.find(
+      (r) => r && typeof r.symbol === 'string' && r.symbol.trim().toUpperCase() === normCand
+    );
+    if (match) return match;
+  }
+  return null;
+}
+
 export interface PersistedScreenerState {
   assetTab?: string;
   viewMode?: string;

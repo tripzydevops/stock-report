@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSupabase } from '@/lib/supabaseServer';
-import { parseStockSymbol } from '@/lib/stockWorkspaceHelpers';
+import { parseStockSymbol, pickBestCandidateRow } from '@/lib/stockWorkspaceHelpers';
 
 export async function GET(
   request: Request,
@@ -27,14 +27,14 @@ export async function GET(
     const supabase = getServerSupabase();
 
     // 1. Fetch cached fundamentals directly from Supabase asset_fundamentals
+    const fundCandidates = isBist ? [`${cleanSym}.IS`, cleanSym] : candidates;
     const { data: records } = await supabase
       .from('asset_fundamentals')
-      .select('data, updated_at')
-      .in('symbol', isBist ? [cleanSym, `${cleanSym}.IS`] : [cleanSym])
-      .order('updated_at', { ascending: false })
-      .limit(1);
+      .select('symbol, data, updated_at')
+      .in('symbol', fundCandidates)
+      .order('updated_at', { ascending: false });
 
-    const record = records?.[0];
+    const record = pickBestCandidateRow(records, fundCandidates);
     if (record && record.data) {
       return NextResponse.json({
         success: true,
@@ -113,9 +113,8 @@ except Exception as e:
     const { data: assetInfos } = await supabase
       .from('assets')
       .select('*')
-      .in('symbol', candidates)
-      .limit(1);
-    const assetInfo = assetInfos?.[0];
+      .in('symbol', candidates);
+    const assetInfo = pickBestCandidateRow(assetInfos, candidates);
 
     if (assetInfo) {
       const fallbackPayload = {

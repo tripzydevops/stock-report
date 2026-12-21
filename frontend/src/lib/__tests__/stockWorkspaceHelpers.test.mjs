@@ -5,6 +5,7 @@ import {
   resolveCanonicalStockSymbol,
   buildStockDetailHref,
   parseStockSymbol,
+  pickBestCandidateRow,
   scoreToLetterGrade,
   countActiveScreenerFilters,
 } from '../stockWorkspaceHelpers.ts';
@@ -112,6 +113,44 @@ describe('stockWorkspaceHelpers', () => {
       const brkb = parseStockSymbol('BRK.B');
       assert.equal(brkb.ok, true);
       if (brkb.ok) assert.deepEqual(brkb.candidates, ['BRK.B']);
+    });
+  });
+
+  describe('pickBestCandidateRow', () => {
+    it('picks KO ahead of KO.IS regardless of row order', () => {
+      const cands = ['KO', 'KO.IS'];
+      assert.deepEqual(
+        pickBestCandidateRow([{ symbol: 'KO.IS', name: 'BIST' }, { symbol: 'KO', name: 'US' }], cands),
+        { symbol: 'KO', name: 'US' }
+      );
+      assert.deepEqual(
+        pickBestCandidateRow([{ symbol: 'KO', name: 'US' }, { symbol: 'KO.IS', name: 'BIST' }], cands),
+        { symbol: 'KO', name: 'US' }
+      );
+    });
+
+    it('matches symbols case-insensitively', () => {
+      assert.deepEqual(
+        pickBestCandidateRow([{ symbol: 'ko', name: 'Lowercase' }], ['KO', 'KO.IS']),
+        { symbol: 'ko', name: 'Lowercase' }
+      );
+    });
+
+    it('returns the fallback row when only the fallback exists', () => {
+      assert.deepEqual(
+        pickBestCandidateRow([{ symbol: 'KO.IS', name: 'BIST' }], ['KO', 'KO.IS']),
+        { symbol: 'KO.IS', name: 'BIST' }
+      );
+      assert.deepEqual(
+        pickBestCandidateRow([{ symbol: 'SASA.IS', name: 'Sasa' }], ['SASA', 'SASA.IS']),
+        { symbol: 'SASA.IS', name: 'Sasa' }
+      );
+    });
+
+    it('returns null on empty rows or when no row matches any candidate', () => {
+      assert.equal(pickBestCandidateRow([], ['KO', 'KO.IS']), null);
+      assert.equal(pickBestCandidateRow(null, ['KO', 'KO.IS']), null);
+      assert.equal(pickBestCandidateRow([{ symbol: 'PEP', name: 'Pepsi' }], ['KO', 'KO.IS']), null);
     });
   });
 });

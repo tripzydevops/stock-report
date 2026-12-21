@@ -36,6 +36,7 @@ import {
   buildStockDetailHref,
   countActiveScreenerFilters,
   parseStockSymbol,
+  pickBestCandidateRow,
   scoreToLetterGrade,
   type GradeTone,
 } from '../lib/stockWorkspaceHelpers';
@@ -278,28 +279,14 @@ export default function StockDetailWorkspace({
       }
       const { rawSymbol: upperRaw, candidates: candidateSymbols } = parsedSym;
 
-      // 1. Kick off fundamentals API fetch in parallel (preserve .IS for BIST tickers)
-      fetch(`/api/assets/${encodeURIComponent(upperRaw)}/fundamentals`)
-        .then((r) => r.json())
-        .then((json) => {
-          if (!cancelled && json?.success && json?.data) {
-            setFundamentals(json.data);
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setLoadingFundamentals(false);
-        });
-
       try {
-        // 2. Look up asset in v_asset_screener (falls back to assets table)
+        // 1. Look up asset in v_asset_screener (falls back to assets table)
         const { data: scrData } = await supabase
           .from('v_asset_screener')
           .select('*')
-          .in('symbol', candidateSymbols)
-          .limit(1);
+          .in('symbol', candidateSymbols);
 
-        let matchedScr: ScreenerRow | null = null;
+        const matchedScr = pickBestCandidateRow(scrData as ScreenerRow[] | null, candidateSymbols);
         let meta: {
           id: string;
           symbol: string;
@@ -310,8 +297,7 @@ export default function StockDetailWorkspace({
           sector: string | null;
         } | null = null;
 
-        if (scrData && scrData.length > 0) {
-          matchedScr = scrData[0] as ScreenerRow;
+        if (matchedScr) {
           meta = {
             id: String(matchedScr.asset_id),
             symbol: String(matchedScr.symbol),
@@ -325,10 +311,20 @@ export default function StockDetailWorkspace({
           const { data: assetData } = await supabase
             .from('assets')
             .select('id, symbol, name, market, asset_class, currency, sector')
-            .in('symbol', candidateSymbols)
-            .limit(1);
-          if (assetData && assetData.length > 0) {
-            const a = assetData[0];
+            .in('symbol', candidateSymbols);
+          const a = pickBestCandidateRow(
+            assetData as Array<{
+              id: string;
+              symbol: string;
+              name: string | null;
+              market: string | null;
+              asset_class: string | null;
+              currency: string | null;
+              sector: string | null;
+            }> | null,
+            candidateSymbols
+          );
+          if (a) {
             meta = {
               id: String(a.id),
               symbol: String(a.symbol),
@@ -346,10 +342,26 @@ export default function StockDetailWorkspace({
         setAssetMeta(meta);
 
         if (!meta) {
+          setLoadingFundamentals(false);
           setError(isTr ? `${upperRaw} veritabanında bulunamadı.` : `${upperRaw} was not found in your database.`);
           setLoading(false);
           return;
         }
+
+        const resolvedCleanSym = normalizeTickerKey(meta.symbol);
+
+        // 2. Kick off fundamentals API fetch using the winning row's canonical symbol (preserves .IS)
+        fetch(`/api/assets/${encodeURIComponent(meta.symbol)}/fundamentals`)
+          .then((r) => r.json())
+          .then((json) => {
+            if (!cancelled && json?.success && json?.data) {
+              setFundamentals(json.data);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setLoadingFundamentals(false);
+          });
 
         // 3. Fetch bars, dividends, signals, peers, FX rate in parallel
         const [priceRes, divRes, sigRes, peersRes, fxRes] = await Promise.all([
@@ -419,7 +431,7 @@ export default function StockDetailWorkspace({
           const rawWl = localStorage.getItem('market_pulse_watchlist_tickers');
           if (rawWl) {
             const arr = JSON.parse(rawWl);
-            if (Array.isArray(arr) && arr.includes(cleanSym)) setIsWatchlisted(true);
+            if (Array.isArray(arr) && arr.includes(resolvedCleanSym)) setIsWatchlisted(true);
           }
         } catch {}
 
@@ -447,7 +459,7 @@ export default function StockDetailWorkspace({
 
           const matchedPos = (posRes.data || []).find(
             (p: Record<string, unknown>) =>
-              p.asset_id === meta!.id || normalizeTickerKey(String(p.symbol || '')) === cleanSym
+              p.asset_id === meta!.id || normalizeTickerKey(String(p.symbol || '')) === resolvedCleanSym
           );
           if (matchedPos) {
             setHolding({
@@ -524,21 +536,22 @@ export default function StockDetailWorkspace({
     return buildDividendAdjustedSeries(slice, dividends);
   }, [bars, dividends, chartRange]);
 
-  // User confirmed dividends & per-holding Total Return
+  // User confirmed dividends & per-holding Total Return (keyed to winning row's symbol)
+  const activeCleanSym = useMemo(() => normalizeTickerKey(assetMeta?.symbol || symbol), [assetMeta?.symbol, symbol]);
   const confirmedDivSummary = useMemo(
     () => aggregateConfirmedDividendsBySymbol(dividendTransfers, usdTryRate),
     [dividendTransfers, usdTryRate]
   );
-  const tickerConfirmedDiv = confirmedDivSummary.bySymbol[cleanSym] || null;
+  const tickerConfirmedDiv = confirmedDivSummary.bySymbol[activeCleanSym] || null;
   const tickerDivTransfers = useMemo(
     () =>
       dividendTransfers
         .filter((t) => {
           const m = (t.notes || '').match(/\[DIVIDEND:[^:\]]*:([^:\]]+)(?::[^\]]*)?\]/i);
-          return m && normalizeTickerKey(m[1]) === cleanSym;
+          return m && normalizeTickerKey(m[1]) === activeCleanSym;
         })
         .sort((a, b) => b.transferDate.localeCompare(a.transferDate)),
-    [dividendTransfers, cleanSym]
+    [dividendTransfers, activeCleanSym]
   );
 
   const holdingTR = useMemo(() => {
@@ -587,8 +600,8 @@ export default function StockDetailWorkspace({
       const raw = localStorage.getItem('market_pulse_watchlist_tickers');
       const list: string[] = raw ? JSON.parse(raw) : [];
       const set = new Set(Array.isArray(list) ? list : []);
-      if (next) set.add(cleanSym);
-      else set.delete(cleanSym);
+      if (next) set.add(activeCleanSym);
+      else set.delete(activeCleanSym);
       localStorage.setItem('market_pulse_watchlist_tickers', JSON.stringify(Array.from(set)));
     } catch {}
 

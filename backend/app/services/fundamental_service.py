@@ -241,7 +241,7 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
     Handles both BIST (.IS) and US equities seamlessly.
     """
     clean_sym = symbol.replace('.IS', '').strip().upper()
-    is_bist = symbol.endswith('.IS') or len(clean_sym) == 5 or clean_sym in {
+    is_bist = symbol.strip().upper().endswith('.IS') or len(clean_sym) == 5 or clean_sym in {
         'TURSG', 'ISMEN', 'AKBNK', 'THYAO', 'FROTO', 'BIMAS', 'ASELS', 'TUPRS',
         'KCHOL', 'EREGL', 'SISE', 'YKBNK', 'SAHOL', 'ENKAI', 'HALKB', 'VAKBN',
         'KRDMD', 'PETKM', 'TCELL', 'AEFES', 'AGHOL', 'CCOLA', 'BRSAN'
@@ -440,7 +440,6 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
     # 4b. Prefer official SEC EDGAR XBRL financials for US equities, İş Yatırım for BIST (.IS)
     primary_data = None
     financials_source = 'yfinance'
-    is_bist = clean_sym.endswith('.IS')
     is_us_equity = not is_bist and str(info.get('quoteType') or '').upper() != 'ETF'
 
     if is_bist:

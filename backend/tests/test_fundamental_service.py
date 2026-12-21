@@ -70,3 +70,40 @@ def test_extract_multi_period_quarterly():
     assert q_res[1]['period'] == '25-Q2'
     assert q_res[1]['salesGrowth'] == 25.0
     assert q_res[1]['netIncomeGrowth'] == 50.0
+
+
+def test_fetch_stock_fundamentals_routes_4_letter_bist_to_isyatirim(monkeypatch):
+    from unittest.mock import MagicMock
+    from app.services import fundamental_service
+
+    mock_ticker = MagicMock()
+    mock_ticker.info = {
+        'shortName': 'SASA Polyester',
+        'sector': 'Basic Materials',
+        'quoteType': 'EQUITY',
+        'currency': 'TRY',
+        'financialCurrency': 'TRY',
+    }
+    mock_ticker.financials = None
+    mock_ticker.quarterly_financials = None
+    mock_ticker.cashflow = None
+
+    called = {}
+    def fake_bist(sym):
+        called['symbol'] = sym
+        return {
+            'source': 'isyatirim',
+            'financialGroup': 'XI_29',
+            'currency': 'TRY',
+            'annualFinancials': [{'period': '2025', 'sales': 100.0}],
+            'quarterlyFinancials': [],
+        }
+
+    monkeypatch.setattr(fundamental_service.yf, 'Ticker', lambda sym: mock_ticker)
+    monkeypatch.setattr(fundamental_service, 'fetch_bist_financials', fake_bist)
+
+    res = fundamental_service.fetch_stock_fundamentals('SASA.IS')
+    assert called.get('symbol') == 'SASA'
+    assert res is not None
+    assert res['financialsSource'] == 'isyatirim'
+    assert res['capitalStructure']['financialCurrency'] == 'TRY'
