@@ -247,20 +247,21 @@ def _extract_duration_facts(
     return merged
 
 
-def _derive_q4_flow_facts(
+def _derive_q4_flow_facts_with_filed(
     annual_map: Dict[str, DurationFact],
     ytd9m_map: Dict[str, DurationFact],
     qtr_map: Dict[str, DurationFact],
-) -> Dict[str, float]:
+) -> Dict[str, Tuple[float, str]]:
     """
-    Derives Q4 flow values (`{fy_end_date: q4_val}`) for flow items only (never EPS/balance sheet).
+    Derives Q4 flow values (`{fy_end_date: (q4_val, effective_filed_date)}`) for flow items only.
     1. Prefers `FY - 9M_YTD` where 9M_YTD starts within ±5 days of `fy_start` and ends 70..115 days before `fy_end`.
     2. Fallback: `FY - (Q1 + Q2 + Q3)` ONLY when all 3 distinct discrete quarters exist inside `[fy_start - 5d, fy_end - 65d]`.
+    `effective_filed_date` is `max(fy_filed, constituent_filed_dates)` so it is never earlier than the 10-K.
     All-or-nothing: omits `fy_end` if required inputs are incomplete.
     """
-    derived: Dict[str, float] = {}
+    derived: Dict[str, Tuple[float, str]] = {}
 
-    for fy_end, (fy_start, fy_val, _) in annual_map.items():
+    for fy_end, (fy_start, fy_val, fy_filed) in annual_map.items():
         if fy_end in qtr_map:
             continue
         d_fy_start = _parse_date(fy_start)
@@ -269,8 +270,8 @@ def _derive_q4_flow_facts(
             continue
 
         # 1. Preferred: 9-month YTD subtraction
-        matched_ytd: Optional[float] = None
-        for ytd_end, (ytd_start, ytd_val, _) in ytd9m_map.items():
+        matched_ytd: Optional[Tuple[float, str]] = None
+        for ytd_end, (ytd_start, ytd_val, ytd_filed) in ytd9m_map.items():
             d_ytd_start = _parse_date(ytd_start)
             d_ytd_end = _parse_date(ytd_end)
             if d_ytd_start is None or d_ytd_end is None:
@@ -278,31 +279,335 @@ def _derive_q4_flow_facts(
             start_diff = abs((d_ytd_start - d_fy_start).days)
             rem_days = (d_fy_end - d_ytd_end).days
             if start_diff <= 5 and 70 <= rem_days <= 115:
-                matched_ytd = ytd_val
+                matched_ytd = (ytd_val, ytd_filed)
                 break
 
         if matched_ytd is not None:
-            derived[fy_end] = round(fy_val - matched_ytd, 2)
+            eff_filed = max([d for d in (fy_filed, matched_ytd[1]) if d], default="")
+            derived[fy_end] = (round(fy_val - matched_ytd[0], 2), eff_filed)
             continue
 
         # 2. Fallback: exact 3 discrete quarters inside the fiscal year (all-or-nothing)
-        fy_quarters: List[Tuple[datetime, datetime, float]] = []
-        for q_end, (q_start, q_val, _) in qtr_map.items():
+        fy_quarters: List[Tuple[datetime, datetime, float, str]] = []
+        for q_end, (q_start, q_val, q_filed) in qtr_map.items():
             d_qs = _parse_date(q_start)
             d_qe = _parse_date(q_end)
             if d_qs is None or d_qe is None:
                 continue
             if (d_qs - d_fy_start).days >= -5 and (d_fy_end - d_qe).days >= 65:
-                fy_quarters.append((d_qs, d_qe, q_val))
+                fy_quarters.append((d_qs, d_qe, q_val, q_filed))
 
         if len(fy_quarters) == 3:
             fy_quarters.sort(key=lambda x: x[0])
-            # Verify quarters are non-overlapping
             if fy_quarters[1][0] >= fy_quarters[0][1] and fy_quarters[2][0] >= fy_quarters[1][1]:
                 q3_sum = sum(q[2] for q in fy_quarters)
-                derived[fy_end] = round(fy_val - q3_sum, 2)
+                eff_filed = max([d for d in [fy_filed] + [q[3] for q in fy_quarters] if d], default="")
+                derived[fy_end] = (round(fy_val - q3_sum, 2), eff_filed)
 
     return derived
+
+
+def _derive_q4_flow_facts(
+    annual_map: Dict[str, DurationFact],
+    ytd9m_map: Dict[str, DurationFact],
+    qtr_map: Dict[str, DurationFact],
+) -> Dict[str, float]:
+    """Backward-compatible wrapper returning `{fy_end_date: q4_val}`."""
+    return {
+        k: v[0]
+        for k, v in _derive_q4_flow_facts_with_filed(annual_map, ytd9m_map, qtr_map).items()
+    }
+
+
+def _extract_instant_facts(
+    namespace: Dict[str, Any],
+    concepts: List[str],
+    unit: str,
+    allowed_forms: Set[str],
+) -> Dict[str, Tuple[float, str]]:
+    """
+    Merges point-in-time instant facts across priority-ordered `concepts` keyed by `end_date`.
+    Returns `{end_date: (val, filed_date)}`. Higher-priority concepts win per `end_date`;
+    within a single concept & `end_date`, the latest `filed` date wins (amendments).
+    """
+    merged: Dict[str, Tuple[float, str]] = {}
+    for concept in concepts:
+        node = namespace.get(concept)
+        if not node:
+            continue
+        entries = node.get("units", {}).get(unit)
+        if not entries:
+            continue
+        concept_by_end: Dict[str, Tuple[float, str]] = {}
+        for e in entries:
+            form = str(e.get("form") or "")
+            if form not in allowed_forms:
+                continue
+            val = _safe_float(e.get("val"))
+            end_date = str(e.get("end") or "")[:10]
+            filed = str(e.get("filed") or "")
+            if val is None or not end_date:
+                continue
+            existing = concept_by_end.get(end_date)
+            if existing is None or filed >= existing[1]:
+                concept_by_end[end_date] = (val, filed)
+        for end_date, fact in concept_by_end.items():
+            if end_date not in merged:
+                merged[end_date] = fact
+    return merged
+
+
+def _max_filed_date(dates: List[Optional[str]]) -> Optional[str]:
+    valid = [str(d)[:10] for d in dates if d]
+    return max(valid) if valid else None
+
+
+def build_sec_statement_rows(
+    facts_json: Dict[str, Any],
+    max_annual: int = 10,
+    max_quarterly: int = 16,
+) -> List[Dict[str, Any]]:
+    """
+    Extracts normalized multi-year annual (up to 10Y) and quarterly (up to 16Q) rows
+    suitable for persistence in `public.financial_statements`.
+    - Balance sheet items are per-period instants matching `end_date`.
+    - Quarterly cash flows are populated ONLY when a discrete 70–105 day fact exists.
+    - ROE is populated ONLY on annual rows when net_income is present and equity > 0.
+    - Derived Q4 rows set `derived=True`, `eps=None`, and `filed_at >= 10-K filed date`.
+    """
+    facts = facts_json.get("facts") or {}
+    us_gaap = facts.get("us-gaap") or {}
+    dei = facts.get("dei") or {}
+
+    forms_10k = {"10-K", "10-K/A"}
+    forms_10q = {"10-Q", "10-Q/A"}
+    forms_all = forms_10k | forms_10q
+
+    # Annual flow facts
+    ann_rev = _extract_duration_facts(us_gaap, REVENUE_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_ebit = _extract_duration_facts(us_gaap, OPERATING_INCOME_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_da = _extract_duration_facts(us_gaap, DA_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_ni = _extract_duration_facts(us_gaap, NET_INCOME_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_eps = _extract_duration_facts(us_gaap, EPS_CONCEPTS, "USD/shares", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_cfo = _extract_duration_facts(us_gaap, CFO_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    ann_capex = _extract_duration_facts(us_gaap, CAPEX_CONCEPTS, "USD", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+
+    # Discrete quarterly flow facts
+    q_rev = _extract_duration_facts(us_gaap, REVENUE_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_ebit = _extract_duration_facts(us_gaap, OPERATING_INCOME_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_da = _extract_duration_facts(us_gaap, DA_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_ni = _extract_duration_facts(us_gaap, NET_INCOME_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_eps = _extract_duration_facts(us_gaap, EPS_CONCEPTS, "USD/shares", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_cfo = _extract_duration_facts(us_gaap, CFO_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+    q_capex = _extract_duration_facts(us_gaap, CAPEX_CONCEPTS, "USD", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
+
+    # 9M YTD for Q4 flow derivation
+    ytd_rev = _extract_duration_facts(us_gaap, REVENUE_CONCEPTS, "USD", forms_10q, YTD_9M_MIN_DAYS, YTD_9M_MAX_DAYS)
+    ytd_ebit = _extract_duration_facts(us_gaap, OPERATING_INCOME_CONCEPTS, "USD", forms_10q, YTD_9M_MIN_DAYS, YTD_9M_MAX_DAYS)
+    ytd_da = _extract_duration_facts(us_gaap, DA_CONCEPTS, "USD", forms_10q, YTD_9M_MIN_DAYS, YTD_9M_MAX_DAYS)
+    ytd_ni = _extract_duration_facts(us_gaap, NET_INCOME_CONCEPTS, "USD", forms_10q, YTD_9M_MIN_DAYS, YTD_9M_MAX_DAYS)
+
+    q4_rev = _derive_q4_flow_facts_with_filed(ann_rev, ytd_rev, q_rev)
+    q4_ebit = _derive_q4_flow_facts_with_filed(ann_ebit, ytd_ebit, q_ebit)
+    q4_da = _derive_q4_flow_facts_with_filed(ann_da, ytd_da, q_da)
+    q4_ni = _derive_q4_flow_facts_with_filed(ann_ni, ytd_ni, q_ni)
+
+    # Per-period balance sheet instants (10-K / 10-Q)
+    bs_cash = _extract_instant_facts(us_gaap, CASH_CONCEPTS, "USD", forms_all)
+    bs_lt_debt = _extract_instant_facts(us_gaap, LONG_TERM_DEBT_CONCEPTS, "USD", forms_all)
+    bs_st_debt = _extract_instant_facts(us_gaap, SHORT_TERM_DEBT_CONCEPTS, "USD", forms_all)
+    bs_equity = _extract_instant_facts(us_gaap, EQUITY_CONCEPTS, "USD", forms_all)
+    bs_shares = _extract_instant_facts(us_gaap, SHARES_CONCEPTS, "shares", forms_all)
+    dei_shares = _extract_instant_facts(dei, ["EntityCommonStockSharesOutstanding"], "shares", forms_all)
+
+    def _balance_sheet_for(end_date: str) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], List[Optional[str]]]:
+        filed_list: List[Optional[str]] = []
+        cash = bs_cash[end_date][0] if end_date in bs_cash else None
+        if end_date in bs_cash:
+            filed_list.append(bs_cash[end_date][1])
+        lt_d = bs_lt_debt[end_date][0] if end_date in bs_lt_debt else None
+        if end_date in bs_lt_debt:
+            filed_list.append(bs_lt_debt[end_date][1])
+        st_d = bs_st_debt[end_date][0] if end_date in bs_st_debt else None
+        if end_date in bs_st_debt:
+            filed_list.append(bs_st_debt[end_date][1])
+        total_debt: Optional[float] = None
+        if lt_d is not None or st_d is not None:
+            total_debt = (lt_d or 0.0) + (st_d or 0.0)
+        eq = bs_equity[end_date][0] if end_date in bs_equity else None
+        if end_date in bs_equity:
+            filed_list.append(bs_equity[end_date][1])
+        shares_val: Optional[float] = None
+        if end_date in bs_shares:
+            shares_val = bs_shares[end_date][0]
+            filed_list.append(bs_shares[end_date][1])
+        elif end_date in dei_shares:
+            shares_val = dei_shares[end_date][0]
+            filed_list.append(dei_shares[end_date][1])
+        return cash, total_debt, eq, shares_val, filed_list
+
+    rows: List[Dict[str, Any]] = []
+
+    # 1. Annual rows
+    ann_dates = sorted(set(ann_rev) | set(ann_ebit) | set(ann_ni) | set(ann_eps))[-max_annual:]
+    for d in ann_dates:
+        filed_dates: List[Optional[str]] = []
+        rev = ann_rev[d][1] if d in ann_rev else None
+        if d in ann_rev:
+            filed_dates.append(ann_rev[d][2])
+        ebit = ann_ebit[d][1] if d in ann_ebit else None
+        if d in ann_ebit:
+            filed_dates.append(ann_ebit[d][2])
+        da = ann_da[d][1] if d in ann_da else None
+        if d in ann_da:
+            filed_dates.append(ann_da[d][2])
+        ebitda = (ebit + da) if (ebit is not None and da is not None) else ebit
+        ni = ann_ni[d][1] if d in ann_ni else None
+        if d in ann_ni:
+            filed_dates.append(ann_ni[d][2])
+        eps = ann_eps[d][1] if d in ann_eps else None
+        if d in ann_eps:
+            filed_dates.append(ann_eps[d][2])
+        if rev is None and ebitda is None and ni is None and eps is None:
+            continue
+
+        cfo = ann_cfo[d][1] if d in ann_cfo else None
+        if d in ann_cfo:
+            filed_dates.append(ann_cfo[d][2])
+        capex_raw = ann_capex[d][1] if d in ann_capex else None
+        capex = abs(capex_raw) if capex_raw is not None else None
+        if d in ann_capex:
+            filed_dates.append(ann_capex[d][2])
+        fcf = (cfo - capex) if (cfo is not None and capex is not None) else None
+
+        cash, total_debt, eq, shares_val, bs_filed = _balance_sheet_for(d)
+        filed_dates.extend(bs_filed)
+
+        op_margin = round((ebit / rev) * 100.0, 4) if (ebit is not None and rev and rev > 0) else None
+        roe = round((ni / eq) * 100.0, 4) if (ni is not None and eq and eq > 0) else None
+        dte = round(total_debt / eq, 4) if (total_debt is not None and eq and eq > 0) else None
+
+        rows.append({
+            "period_type": "annual",
+            "period_end": d,
+            "fiscal_period": f"FY{d[:4]}",
+            "source": "sec_edgar",
+            "accounting_basis": "US_GAAP",
+            "currency": "USD",
+            "is_cumulative": False,
+            "derived": False,
+            "filed_at": _max_filed_date(filed_dates),
+            "revenue": rev,
+            "operating_income": ebit,
+            "ebitda": ebitda,
+            "net_income": ni,
+            "eps": eps,
+            "operating_cash_flow": cfo,
+            "capex": capex,
+            "free_cash_flow": fcf,
+            "total_cash": cash,
+            "total_debt": total_debt,
+            "stockholders_equity": eq,
+            "shares_outstanding": shares_val,
+            "operating_margin_pct": op_margin,
+            "roe_pct": roe,
+            "debt_to_equity": dte,
+        })
+
+    # 2. Quarterly rows (discrete 10-Q + derived Q4 flow)
+    q_dates = sorted(
+        set(q_rev) | set(q_ebit) | set(q_ni) | set(q_eps)
+        | set(q4_rev) | set(q4_ebit) | set(q4_ni)
+    )[-max_quarterly:]
+    for d in q_dates:
+        year_str = d[:4]
+        month_num = int(d[5:7]) if len(d) >= 7 and d[5:7].isdigit() else 12
+        q_num = (month_num - 1) // 3 + 1
+        is_derived = (d not in q_rev and d not in q_ebit and d not in q_ni and d not in q_eps)
+        filed_dates = []
+
+        if is_derived:
+            rev = q4_rev[d][0] if d in q4_rev else None
+            if d in q4_rev:
+                filed_dates.append(q4_rev[d][1])
+            ebit = q4_ebit[d][0] if d in q4_ebit else None
+            if d in q4_ebit:
+                filed_dates.append(q4_ebit[d][1])
+            da = q4_da[d][0] if d in q4_da else None
+            if d in q4_da:
+                filed_dates.append(q4_da[d][1])
+            ebitda = (ebit + da) if (ebit is not None and da is not None) else ebit
+            ni = q4_ni[d][0] if d in q4_ni else None
+            if d in q4_ni:
+                filed_dates.append(q4_ni[d][1])
+            eps = None  # Never subtract EPS across quarters
+            cfo = None
+            capex = None
+            fcf = None
+        else:
+            rev = q_rev[d][1] if d in q_rev else None
+            if d in q_rev:
+                filed_dates.append(q_rev[d][2])
+            ebit = q_ebit[d][1] if d in q_ebit else None
+            if d in q_ebit:
+                filed_dates.append(q_ebit[d][2])
+            da = q_da[d][1] if d in q_da else None
+            if d in q_da:
+                filed_dates.append(q_da[d][2])
+            ebitda = (ebit + da) if (ebit is not None and da is not None) else ebit
+            ni = q_ni[d][1] if d in q_ni else None
+            if d in q_ni:
+                filed_dates.append(q_ni[d][2])
+            eps = q_eps[d][1] if d in q_eps else None
+            if d in q_eps:
+                filed_dates.append(q_eps[d][2])
+            # Only populate quarterly cash flows when a discrete 70–105 day fact exists
+            cfo = q_cfo[d][1] if d in q_cfo else None
+            if d in q_cfo:
+                filed_dates.append(q_cfo[d][2])
+            capex_raw = q_capex[d][1] if d in q_capex else None
+            capex = abs(capex_raw) if capex_raw is not None else None
+            if d in q_capex:
+                filed_dates.append(q_capex[d][2])
+            fcf = (cfo - capex) if (cfo is not None and capex is not None) else None
+
+        if rev is None and ebitda is None and ni is None and eps is None:
+            continue
+
+        cash, total_debt, eq, shares_val, bs_filed = _balance_sheet_for(d)
+        filed_dates.extend(bs_filed)
+
+        op_margin = round((ebit / rev) * 100.0, 4) if (ebit is not None and rev and rev > 0) else None
+        dte = round(total_debt / eq, 4) if (total_debt is not None and eq and eq > 0) else None
+
+        rows.append({
+            "period_type": "quarterly",
+            "period_end": d,
+            "fiscal_period": f"{year_str}-Q{q_num}",
+            "source": "sec_edgar",
+            "accounting_basis": "US_GAAP",
+            "currency": "USD",
+            "is_cumulative": False,
+            "derived": is_derived,
+            "filed_at": _max_filed_date(filed_dates),
+            "revenue": rev,
+            "operating_income": ebit,
+            "ebitda": ebitda,
+            "net_income": ni,
+            "eps": eps,
+            "operating_cash_flow": cfo,
+            "capex": capex,
+            "free_cash_flow": fcf,
+            "total_cash": cash,
+            "total_debt": total_debt,
+            "stockholders_equity": eq,
+            "shares_outstanding": shares_val,
+            "operating_margin_pct": op_margin,
+            "roe_pct": None,  # Annualized/point-in-time ROE reserved for annual rows
+            "debt_to_equity": dte,
+        })
+
+    return rows
 
 
 def _extract_latest_instant(
@@ -528,6 +833,7 @@ def parse_sec_company_facts(facts_json: Dict[str, Any]) -> Dict[str, Any]:
         "debtToEquityRatio": debt_to_equity_ratio,
         "revenueGrowthPct": revenue_growth_pct,
         "earningsGrowthPct": earnings_growth_pct,
+        "statementRows": build_sec_statement_rows(facts_json),
     }
 
 

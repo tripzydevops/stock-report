@@ -240,6 +240,195 @@ def _extract_balance_sheet(
     return cash, total_debt, equity
 
 
+def _extract_cash_flow(
+    items: Dict[str, float],
+    financial_group: str,
+) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    """Returns `(operating_cash_flow, capex_abs, free_cash_flow)` for XI_29 only."""
+    if financial_group == "UFRS":
+        return None, None, None
+    cfo = _get_item(items, ["4C"])
+    fcf = _get_item(items, ["4CB"])
+    capex_raw = _get_item(items, ["4CAA", "4B"])
+    # Prefer direct capex item only when present; otherwise compute from CFO - FCF if both exist
+    capex: Optional[float] = None
+    if capex_raw is not None:
+        capex = abs(capex_raw)
+    elif cfo is not None and fcf is not None:
+        capex = max(cfo - fcf, 0.0)
+    return cfo, capex, fcf
+
+
+def build_bist_statement_rows(
+    period_data: Dict[PeriodKey, Dict[str, float]],
+    financial_group: str = "XI_29",
+    currency: str = "TRY",
+    max_annual: int = 8,
+    max_quarterly: int = 12,
+) -> List[Dict[str, Any]]:
+    """
+    Extracts normalized multi-year annual (up to 8Y) and quarterly/interim rows
+    for persistence in `public.financial_statements`.
+    - `XI_29` (TMS 29): annual (`12M`) has `is_cumulative=False`; interim (`3M/6M/9M/12M`)
+      preserves filed cumulative figures with `is_cumulative=True`, `derived=False`.
+    - `UFRS` (banks): `revenue`/`operating_income`/`ebitda`/`operating_margin_pct`/`debt_to_equity`
+      stay strictly `None`; discrete quarters are de-cumulated all-or-nothing with `is_cumulative=False`.
+    - `eps` and `filed_at` are always `None`.
+    """
+    group = "UFRS" if str(financial_group).upper() == "UFRS" else "XI_29"
+    curr_code = currency.upper()
+    rows: List[Dict[str, Any]] = []
+
+    # 1. Annual rows (period == 12)
+    annual_keys = sorted(pk for pk in period_data.keys() if pk[1] == 12)[-max_annual:]
+    for yr, per in annual_keys:
+        items = period_data[(yr, per)]
+        sales, ebit, da, net_inc = _extract_flow_values(items, group)
+        ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+        if sales is None and ebitda is None and net_inc is None:
+            continue
+        cash, total_debt, eq = _extract_balance_sheet(items, group)
+        cfo, capex, fcf = _extract_cash_flow(items, group)
+        op_margin = (
+            round((ebit / sales) * 100.0, 4)
+            if (group == "XI_29" and ebit is not None and sales and sales > 0)
+            else None
+        )
+        roe = round((net_inc / eq) * 100.0, 4) if (net_inc is not None and eq and eq > 0) else None
+        dte = (
+            round(total_debt / eq, 4)
+            if (group == "XI_29" and total_debt is not None and eq and eq > 0)
+            else None
+        )
+        rows.append({
+            "period_type": "annual",
+            "period_end": f"{yr}-{_PERIOD_END_DAY[per]}",
+            "fiscal_period": f"FY{yr}",
+            "source": "isyatirim",
+            "accounting_basis": group,
+            "currency": curr_code,
+            "is_cumulative": False,
+            "derived": False,
+            "filed_at": None,
+            "revenue": sales,
+            "operating_income": ebit,
+            "ebitda": ebitda,
+            "net_income": net_inc,
+            "eps": None,
+            "operating_cash_flow": cfo,
+            "capex": capex,
+            "free_cash_flow": fcf,
+            "total_cash": cash,
+            "total_debt": total_debt,
+            "stockholders_equity": eq,
+            "shares_outstanding": None,
+            "operating_margin_pct": op_margin,
+            "roe_pct": roe,
+            "debt_to_equity": dte,
+        })
+
+    # 2. Quarterly / interim rows
+    sorted_keys = sorted(period_data.keys())
+    q_rows: List[Dict[str, Any]] = []
+    if group == "XI_29":
+        for yr, per in sorted_keys:
+            if per not in (3, 6, 9, 12):
+                continue
+            items = period_data[(yr, per)]
+            sales, ebit, da, net_inc = _extract_flow_values(items, group)
+            ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+            if sales is None and ebitda is None and net_inc is None:
+                continue
+            cash, total_debt, eq = _extract_balance_sheet(items, group)
+            cfo, capex, fcf = _extract_cash_flow(items, group)
+            op_margin = (
+                round((ebit / sales) * 100.0, 4)
+                if (ebit is not None and sales and sales > 0)
+                else None
+            )
+            dte = round(total_debt / eq, 4) if (total_debt is not None and eq and eq > 0) else None
+            q_rows.append({
+                "period_type": "quarterly",
+                "period_end": f"{yr}-{_PERIOD_END_DAY[per]}",
+                "fiscal_period": f"{yr}-{per}M",
+                "source": "isyatirim",
+                "accounting_basis": group,
+                "currency": curr_code,
+                "is_cumulative": True,
+                "derived": False,
+                "filed_at": None,
+                "revenue": sales,
+                "operating_income": ebit,
+                "ebitda": ebitda,
+                "net_income": net_inc,
+                "eps": None,
+                "operating_cash_flow": cfo,
+                "capex": capex,
+                "free_cash_flow": fcf,
+                "total_cash": cash,
+                "total_debt": total_debt,
+                "stockholders_equity": eq,
+                "shares_outstanding": None,
+                "operating_margin_pct": op_margin,
+                "roe_pct": None,
+                "debt_to_equity": dte,
+            })
+    else:
+        for yr, per in sorted_keys:
+            if per not in (3, 6, 9, 12):
+                continue
+            q_num = per // 3
+            curr_items = period_data[(yr, per)]
+            c_sales, c_ebit, c_da, c_ni = _extract_flow_values(curr_items, group)
+            if per == 3:
+                is_derived = False
+                sales, ebit, da, net_inc = c_sales, c_ebit, c_da, c_ni
+            else:
+                prev_key = (yr, per - 3)
+                if prev_key not in period_data:
+                    continue
+                prev_items = period_data[prev_key]
+                p_sales, p_ebit, p_da, p_ni = _extract_flow_values(prev_items, group)
+                is_derived = True
+                sales = _decumulate(c_sales, p_sales)
+                ebit = _decumulate(c_ebit, p_ebit)
+                da = _decumulate(c_da, p_da)
+                net_inc = _decumulate(c_ni, p_ni)
+            ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else ebit
+            if sales is None and ebitda is None and net_inc is None:
+                continue
+            cash, _total_debt, eq = _extract_balance_sheet(curr_items, group)
+            q_rows.append({
+                "period_type": "quarterly",
+                "period_end": f"{yr}-{_PERIOD_END_DAY[per]}",
+                "fiscal_period": f"{yr}-Q{q_num}",
+                "source": "isyatirim",
+                "accounting_basis": group,
+                "currency": curr_code,
+                "is_cumulative": False,
+                "derived": is_derived,
+                "filed_at": None,
+                "revenue": None,
+                "operating_income": None,
+                "ebitda": None,
+                "net_income": net_inc,
+                "eps": None,
+                "operating_cash_flow": None,
+                "capex": None,
+                "free_cash_flow": None,
+                "total_cash": cash,
+                "total_debt": None,
+                "stockholders_equity": eq,
+                "shares_outstanding": None,
+                "operating_margin_pct": None,
+                "roe_pct": None,
+                "debt_to_equity": None,
+            })
+
+    rows.extend(q_rows[-max_quarterly:])
+    return rows
+
+
 def parse_isyatirim_mali_tablo(
     period_data: Dict[PeriodKey, Dict[str, float]],
     financial_group: str = "XI_29",
@@ -443,6 +632,11 @@ def parse_isyatirim_mali_tablo(
         "debtToEquityRatio": debt_to_equity_ratio,
         "revenueGrowthPct": revenue_growth_pct,
         "earningsGrowthPct": earnings_growth_pct,
+        "statementRows": build_bist_statement_rows(
+            period_data,
+            financial_group=group,
+            currency=currency,
+        ),
     }
 
 
@@ -471,11 +665,16 @@ def _fetch_group_periods(
 ) -> Dict[PeriodKey, Dict[str, float]]:
     merged: Dict[PeriodKey, Dict[str, float]] = {}
 
-    # 1. Annual batch (step back one year if current year has no 12M filing yet)
+    # 1. Annual batches (up to 8 years in 2 throttled calls of 4 periods each)
     ann_start_year = now.year
-    ann_periods: List[PeriodKey] = [(ann_start_year - i, 12) for i in range(4)]
-    ann_data = _fetch_batch(company_code, exchange, financial_group, ann_periods)
-    if (ann_start_year, 12) not in ann_data:
+    ann_periods_recent: List[PeriodKey] = [(ann_start_year - i, 12) for i in range(4)]
+    ann_data = _fetch_batch(company_code, exchange, financial_group, ann_periods_recent)
+    if ann_data:
+        ann_periods_older: List[PeriodKey] = [(ann_start_year - i, 12) for i in range(4, 8)]
+        older_data = _fetch_batch(company_code, exchange, financial_group, ann_periods_older)
+        merged.update(older_data)
+    else:
+        # Fallback if current year has no 12M filing yet and recent batch came back empty
         older_yr = ann_start_year - 4
         older_data = _fetch_batch(company_code, exchange, financial_group, [(older_yr, 12)])
         merged.update(older_data)

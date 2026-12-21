@@ -183,3 +183,40 @@ def test_partial_schema_drift_warns_for_xi29_only_not_ufrs_banks(caplog):
         )
     warnings_ufrs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings_ufrs == []
+
+
+def test_bist_statement_rows_basis_flags_and_null_strictness():
+    xi29_parsed = parse_isyatirim_mali_tablo(_sample_xi29_periods(), financial_group="XI_29")
+    rows = xi29_parsed["statementRows"]
+    ann = [r for r in rows if r["period_type"] == "annual"]
+    interim = [r for r in rows if r["period_type"] == "quarterly"]
+
+    assert [r["fiscal_period"] for r in ann] == ["FY2024", "FY2025"]
+    assert all(r["accounting_basis"] == "XI_29" for r in rows)
+    assert all(r["currency"] == "TRY" for r in rows)
+    assert all(r["eps"] is None for r in rows)
+    assert all(r["filed_at"] is None for r in rows)
+    assert all(r["is_cumulative"] is False for r in ann)
+    assert all(r["is_cumulative"] is True for r in interim)
+    assert ann[0]["total_debt"] == 150.0
+    assert ann[1]["total_debt"] == 300.0
+    assert ann[1]["free_cash_flow"] == 90.0
+    assert ann[1]["roe_pct"] == 15.0
+    assert ann[1]["debt_to_equity"] == 0.3
+
+    bank_data = {
+        (2025, 3): {"3Z": 25000.0, "2O": 360000.0, "1A": 520000.0},
+        (2025, 6): {"3Z": 52000.0, "2O": 380000.0, "1A": 550000.0},
+    }
+    bank_parsed = parse_isyatirim_mali_tablo(bank_data, financial_group="UFRS")
+    bank_rows = bank_parsed["statementRows"]
+    assert [r["fiscal_period"] for r in bank_rows] == ["2025-Q1", "2025-Q2"]
+    assert all(r["accounting_basis"] == "UFRS" for r in bank_rows)
+    assert all(r["is_cumulative"] is False for r in bank_rows)
+    assert all(r["revenue"] is None for r in bank_rows)
+    assert all(r["operating_income"] is None for r in bank_rows)
+    assert all(r["debt_to_equity"] is None for r in bank_rows)
+    assert all(r["eps"] is None for r in bank_rows)
+    assert bank_rows[0]["derived"] is False
+    assert bank_rows[1]["derived"] is True
+    assert bank_rows[1]["net_income"] == 27000.0

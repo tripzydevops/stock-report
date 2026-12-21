@@ -220,3 +220,89 @@ def test_resolve_cik_handles_share_classes_and_ignores_bist(monkeypatch):
     assert resolve_cik("KO") == "0000021344"
     assert resolve_cik("BRK.B") == "0001067983"
     assert resolve_cik("THYAO.IS") is None
+
+
+def test_build_sec_statement_rows_10y_depth_filed_at_and_quarterly_cf_null():
+    revs = []
+    for yr in range(2015, 2026):
+        revs.append({"form": "10-K", "start": f"{yr}-01-01", "end": f"{yr}-12-31", "filed": f"{yr+1}-02-20", "val": yr * 1000})
+    # Add 2025 Q1 discrete + 9M YTD (no discrete Q1 CFO -> quarterly CFO must stay None)
+    revs.append({"form": "10-Q", "start": "2025-01-01", "end": "2025-03-31", "filed": "2025-05-01", "val": 500000})
+    revs.append({"form": "10-Q", "start": "2025-01-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 1500000})
+
+    facts = {
+        "entityName": "Ten Year Corp",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {"units": {"USD": revs}},
+                "NetIncomeLoss": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "val": 200000},
+                        ]
+                    }
+                },
+                "NetCashProvidedByUsedInOperatingActivities": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "val": 300000},
+                            # Cumulative 9M CFO must NOT populate a discrete Q3 cash flow
+                            {"form": "10-Q", "start": "2025-01-01", "end": "2025-09-30", "filed": "2025-11-01", "val": 220000},
+                        ]
+                    }
+                },
+                "PaymentsToAcquirePropertyPlantAndEquipment": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "filed": "2026-02-20", "val": -50000},
+                        ]
+                    }
+                },
+                "StockholdersEquity": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "end": "2025-12-31", "filed": "2026-02-20", "val": 1000000},
+                            {"form": "10-Q", "end": "2025-03-31", "filed": "2025-05-01", "val": 950000},
+                        ]
+                    }
+                },
+                "LongTermDebtNoncurrent": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "end": "2025-12-31", "filed": "2026-02-20", "val": 400000},
+                        ]
+                    }
+                },
+            }
+        },
+    }
+
+    parsed = parse_sec_company_facts(facts)
+    stmt_rows = parsed["statementRows"]
+    ann_rows = [r for r in stmt_rows if r["period_type"] == "annual"]
+    q_rows = [r for r in stmt_rows if r["period_type"] == "quarterly"]
+
+    # Up to 10 annual years preserved in statementRows (2016..2025)
+    assert len(ann_rows) == 10
+    assert ann_rows[0]["fiscal_period"] == "FY2016"
+    assert ann_rows[-1]["fiscal_period"] == "FY2025"
+    assert ann_rows[-1]["accounting_basis"] == "US_GAAP"
+    assert ann_rows[-1]["currency"] == "USD"
+    assert ann_rows[-1]["filed_at"] == "2026-02-20"
+    assert ann_rows[-1]["capex"] == 50000.0
+    assert ann_rows[-1]["free_cash_flow"] == 250000.0
+    assert ann_rows[-1]["total_debt"] == 400000.0
+    assert ann_rows[-1]["roe_pct"] == 20.0
+    assert ann_rows[-1]["debt_to_equity"] == 0.4
+
+    # Quarterly rows: Q1 filed + Q4 derived from FY - 9M YTD
+    assert [r["fiscal_period"] for r in q_rows] == ["2025-Q1", "2025-Q4"]
+    q1, q4 = q_rows
+    assert q1["operating_cash_flow"] is None
+    assert q1["free_cash_flow"] is None
+    assert q1["stockholders_equity"] == 950000.0
+    assert q1["roe_pct"] is None
+    assert q4["derived"] is True
+    assert q4["eps"] is None
+    assert q4["filed_at"] == "2026-02-20"
+    assert q4["operating_cash_flow"] is None

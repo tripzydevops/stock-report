@@ -495,29 +495,48 @@ def fetch_stock_fundamentals(symbol: str) -> Optional[Dict[str, Any]]:
         'analysts': analysts,
         'updatedAt': datetime.now(timezone.utc).isoformat()
     }
+    if primary_data and primary_data.get('statementRows'):
+        payload['_statementRows'] = primary_data['statementRows']
 
     return payload
 
 
 def save_fundamentals_to_supabase(payload: Dict[str, Any]) -> bool:
-    """Upserts fundamental data into the asset_fundamentals Supabase table."""
+    """Upserts fundamental cache into asset_fundamentals and multi-year history into financial_statements."""
     try:
         supabase = get_supabase_client()
         symbol = payload['symbol']
+        fin_source = payload.get('financialsSource')
+        statement_rows = payload.get('_statementRows')
+        cache_payload = {k: v for k, v in payload.items() if k != '_statementRows'}
 
-        # Get asset id
-        asset_res = supabase.table('assets').select('id').or_(f"symbol.eq.{symbol},symbol.eq.{symbol}.IS").limit(1).execute()
-        asset_id = asset_res.data[0]['id'] if asset_res.data else None
+        # Resolve asset_id deterministically (prefer .IS for BIST/isyatirim, bare symbol for US)
+        candidates = [f"{symbol}.IS", symbol] if fin_source == 'isyatirim' else [symbol, f"{symbol}.IS"]
+        asset_res = supabase.table('assets').select('id, symbol').in_('symbol', candidates).execute()
+        asset_row = None
+        if asset_res.data:
+            by_sym = {str(r.get('symbol') or '').upper(): r for r in asset_res.data}
+            for cand in candidates:
+                if cand.upper() in by_sym:
+                    asset_row = by_sym[cand.upper()]
+                    break
+        asset_id = asset_row['id'] if asset_row else None
+        resolved_symbol = asset_row['symbol'] if asset_row else symbol
 
         record = {
             'symbol': symbol,
             'asset_id': asset_id,
-            'data': payload,
+            'data': cache_payload,
             'updated_at': datetime.now(timezone.utc).isoformat()
         }
 
         supabase.table('asset_fundamentals').upsert(record, on_conflict='symbol').execute()
         logger.info(f"Successfully cached fundamentals for {symbol} in Supabase.")
+
+        if asset_id and statement_rows:
+            from app.services.financial_statements_store import upsert_financial_statements
+            upsert_financial_statements(asset_id, resolved_symbol, statement_rows, client=supabase)
+
         return True
     except Exception as e:
         logger.error(f"Error saving fundamentals to Supabase for {payload.get('symbol')}: {e}")
