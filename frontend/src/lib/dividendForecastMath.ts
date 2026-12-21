@@ -977,12 +977,6 @@ export const KNOWN_DIVIDEND_TRANCHES: Record<string, TrancheSchedule> = {
     dates: ['2027-04-03', '2026-09-27'],
     ratios: [0.55, 0.45]
   },
-  CCOLA: {
-    months: [4, 8, 11], // May (4), September (8), December (11)
-    monthLabels: ['Mayıs (1. Taksit)', 'Eylül (2. Taksit)', 'Aralık (3. Taksit)'],
-    dates: ['2027-05-22', '2027-09-18', '2026-12-19'],
-    ratios: [0.333, 0.333, 0.334]
-  },
   ISMEN: {
     months: [2, 8], // March (2), September (8)
     monthLabels: ['Mart (1. Taksit)', 'Eylül (2. Taksit)'],
