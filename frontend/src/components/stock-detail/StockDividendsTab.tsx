@@ -10,13 +10,18 @@ import type { ScreenerRow } from '../../hooks/useScreenerData';
 import {
   fmtMoney,
   type AssetDividendFull,
+  type OhlcBar,
   type SymbolDividendEntry,
   type UserHoldingRecord,
 } from './types';
+import DividendYieldBandsCard from './DividendYieldBandsCard';
 
 export interface StockDividendsTabProps {
   isTr: boolean;
+  language: 'tr' | 'en';
   currency: string;
+  market: string;
+  bars: OhlcBar[];
   screenerRow: ScreenerRow | null;
   holding: UserHoldingRecord | null;
   holdingTR: HoldingTotalReturn | null;
@@ -29,7 +34,10 @@ export interface StockDividendsTabProps {
 
 export default function StockDividendsTab({
   isTr,
+  language,
   currency,
+  market,
+  bars,
   screenerRow,
   holding,
   holdingTR,
@@ -69,6 +77,15 @@ export default function StockDividendsTab({
           </div>
         </div>
       </div>
+
+      {/* Historical Trailing-12M Dividend Yield Bands */}
+      <DividendYieldBandsCard
+        bars={bars}
+        dividends={dividends}
+        currency={currency}
+        market={market}
+        language={language}
+      />
 
       {/* User Confirmed Net Payout Ledger */}
       <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-2xl overflow-hidden">

@@ -1060,7 +1060,10 @@ export default function StockDetailWorkspace({
               {activeTab === 'dividends' && (
                 <StockDividendsTab
                   isTr={isTr}
+                  language={language}
                   currency={currency}
+                  market={assetMeta?.market || 'US'}
+                  bars={bars}
                   screenerRow={screenerRow}
                   holding={holding}
                   holdingTR={holdingTR}
