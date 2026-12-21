@@ -3,43 +3,9 @@ import { calculateBistTPlus2Settlement } from './bistCalendar';
 import YahooFinance from 'yahoo-finance2';
 import { upsertDividendEvent } from './dividendPersistence';
 import { pickHistoricalRateOnOrBeforeDate } from './totalReturnMath';
+import { inferDividendFrequency } from './dividendFrequency';
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
-
-/**
- * Infers dividend payout frequency from historical ex-dates using median spacing
- * (handles newly launched monthly ETFs as well as full-year histories).
- */
-export function inferDividendFrequency(
-  exDates: string[],
-  isBist: boolean
-): { frequency: 'Monthly' | 'Quarterly' | 'Semi-Annual' | 'Annual'; freqDiv: number } {
-  const uniqueMs = Array.from(
-    new Set(
-      (exDates || [])
-        .map((d) => Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`))
-        .filter((ms) => Number.isFinite(ms))
-    )
-  ).sort((a, b) => a - b);
-
-  if (uniqueMs.length >= 2) {
-    const recent = uniqueMs.slice(-13);
-    const gaps: number[] = [];
-    for (let i = 1; i < recent.length; i++) {
-      const days = (recent[i] - recent[i - 1]) / 86_400_000;
-      if (days >= 10) gaps.push(days);
-    }
-    if (gaps.length > 0) {
-      gaps.sort((a, b) => a - b);
-      const medianGap = gaps[Math.floor(gaps.length / 2)];
-      if (medianGap <= 45) return { frequency: 'Monthly', freqDiv: 12 };
-      if (medianGap <= 120) return { frequency: 'Quarterly', freqDiv: 4 };
-      if (medianGap <= 230) return { frequency: 'Semi-Annual', freqDiv: 2 };
-      return { frequency: 'Annual', freqDiv: 1 };
-    }
-  }
-  return isBist ? { frequency: 'Semi-Annual', freqDiv: 2 } : { frequency: 'Quarterly', freqDiv: 4 };
-}
 
 export function toIstanbulCalendarDate(val: string | Date): string {
   try {
