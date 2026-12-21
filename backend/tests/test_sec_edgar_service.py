@@ -381,3 +381,29 @@ def test_first_filed_at_tracks_original_while_filed_at_tracks_latest():
     assert ann[0]["revenue"] == 1020.0
     assert ann[0]["first_filed_at"] == "2026-02-20"
     assert ann[0]["filed_at"] == "2026-10-28"
+
+
+def test_comparative_10k_fy_does_not_mislabel_prior_annual_years():
+    """ASC 606 comparative columns carry the newer 10-K's `fy`; annual label must use period_end."""
+    facts = {
+        "entityName": "ASC606 Corp",
+        "facts": {
+            "us-gaap": {
+                "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2016-01-01", "end": "2016-12-31", "filed": "2019-02-21", "fy": 2018, "fp": "FY", "val": 41863},
+                            {"form": "10-K", "start": "2017-01-01", "end": "2017-12-31", "filed": "2019-02-21", "fy": 2018, "fp": "FY", "val": 36212},
+                            {"form": "10-K", "start": "2018-01-01", "end": "2018-12-31", "filed": "2019-02-21", "fy": 2018, "fp": "FY", "val": 34300},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+    ann = [r for r in parse_sec_company_facts(facts)["statementRows"] if r["period_type"] == "annual"]
+    assert [(r["period_end"], r["fiscal_period"]) for r in ann] == [
+        ("2016-12-31", "FY2016"),
+        ("2017-12-31", "FY2017"),
+        ("2018-12-31", "FY2018"),
+    ]

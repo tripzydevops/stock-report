@@ -245,9 +245,10 @@ def _snap_end_date_to_month(end_date: str) -> Tuple[int, int]:
 
 
 def _resolve_annual_fy(end_date: str, facts: List[Optional[DurationFact]]) -> int:
-    for f in facts:
-        if f is not None and f.fy is not None:
-            return f.fy
+    """
+    Annual fiscal year is always derived from the period's own snapped `end_date`,
+    never from SEC's `fy` filing metadata (comparative 10-K columns carry the newer filing's `fy`).
+    """
     return _snap_end_date_to_month(end_date)[0]
 
 
