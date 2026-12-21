@@ -49,6 +49,8 @@ export interface ValuationBandSeries {
   currentPercentile: number | null;
   cap: number;
   hasClipped: boolean;
+  clippedRatio: number;
+  spanYears: number | null;
 }
 
 export interface ValuationBandsResult {
@@ -69,13 +71,18 @@ function daysBetween(d1: string, d2: string): number {
   return Math.abs(t2 - t1) / (24 * 3600 * 1000);
 }
 
+const KNOWN_SPLIT_RATIOS = [1.5, 2, 3, 4, 5, 7, 10, 20];
+const SPLIT_TOLERANCE_PCT = 0.03;
+
 function detectCleanSplitFactor(periodShares: number | null, latestShares: number | null): number {
   if (!periodShares || !latestShares || periodShares <= 0 || latestShares <= 0) return 1;
   const ratio = latestShares / periodShares;
-  if (ratio < 1.8) return 1;
-  // Snap to nearest 0.5 (handles 2:1, 3:1, 4:1, 5:1, 7:1, 10:1, 20:1, 3:2)
-  const snapped = Math.round(ratio * 2) / 2;
-  return snapped >= 1.5 ? snapped : 1;
+  for (const known of KNOWN_SPLIT_RATIOS) {
+    if (Math.abs(ratio - known) / known <= SPLIT_TOLERANCE_PCT) {
+      return known;
+    }
+  }
+  return 1;
 }
 
 export function buildTtmSnapshots(
@@ -274,6 +281,18 @@ function computeBandSeries(
     currentPercentile = Math.round((leCount / sorted.length) * 100);
   }
 
+  const clippedCount = points.filter((p) => p.clipped).length;
+  const clippedRatio = validValues.length > 0 ? clippedCount / validValues.length : 0;
+  const validPoints = points.filter((p) => p.value !== null);
+  let spanYears: number | null = null;
+  if (validPoints.length >= 2) {
+    const startMs = Date.parse(validPoints[0].date);
+    const endMs = Date.parse(validPoints[validPoints.length - 1].date);
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      spanYears = Math.round(((endMs - startMs) / (365.25 * 24 * 3600 * 1000)) * 10) / 10;
+    }
+  }
+
   return {
     points,
     p25,
@@ -284,6 +303,8 @@ function computeBandSeries(
     currentPercentile,
     cap,
     hasClipped,
+    clippedRatio,
+    spanYears,
   };
 }
 

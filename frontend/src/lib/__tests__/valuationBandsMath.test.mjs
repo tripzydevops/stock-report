@@ -86,3 +86,22 @@ test('applies query-time split factor when shares_outstanding quadruples', () =>
   assert.ok(res.pe);
   assert.deepEqual(res.pe.points.map((p) => p.value), [20, 25]);
 });
+
+test('ignores non-split share issuances like 2.3x acquisition dilution', () => {
+  const stmts = normalizeStatementRows([
+    { period_type: 'quarterly', period_end: '2024-03-31', fiscal_period: '2024-Q1', source: 'sec_edgar', accounting_basis: 'US_GAAP', currency: 'USD', first_filed_at: '2024-05-01', eps: 1.0, shares_outstanding: 100 },
+    { period_type: 'quarterly', period_end: '2024-06-30', fiscal_period: '2024-Q2', source: 'sec_edgar', accounting_basis: 'US_GAAP', currency: 'USD', first_filed_at: '2024-08-01', eps: 1.0, shares_outstanding: 100 },
+    { period_type: 'quarterly', period_end: '2024-09-30', fiscal_period: '2024-Q3', source: 'sec_edgar', accounting_basis: 'US_GAAP', currency: 'USD', first_filed_at: '2024-11-01', eps: 1.0, shares_outstanding: 100 },
+    { period_type: 'quarterly', period_end: '2024-12-31', fiscal_period: '2024-Q4', source: 'sec_edgar', accounting_basis: 'US_GAAP', currency: 'USD', first_filed_at: '2025-02-20', eps: 1.0, shares_outstanding: 100 },
+    // 2.3x share issuance (acquisition, NOT a clean split ratio) -> must NOT divide EPS
+    { period_type: 'quarterly', period_end: '2025-03-31', fiscal_period: '2025-Q1', source: 'sec_edgar', accounting_basis: 'US_GAAP', currency: 'USD', first_filed_at: '2025-05-01', eps: 1.0, shares_outstanding: 230 },
+  ]);
+  const bars = [
+    { date: '2025-03-01', close: 80 }, // 80 / 4.0 = 20.0x (NOT divided by 2.5!)
+    { date: '2025-04-01', close: 100 }, // 100 / 4.0 = 25.0x
+  ];
+  const res = buildValuationBands(bars, stmts, { sampleStep: 1 });
+  assert.equal(res.available, true);
+  assert.ok(res.pe);
+  assert.deepEqual(res.pe.points.map((p) => p.value), [20, 25]);
+});

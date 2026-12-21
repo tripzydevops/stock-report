@@ -90,7 +90,8 @@ function BandChart({
           {series.current !== null && (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
               {fmtMult(series.currentRaw)}
-              {series.currentPercentile !== null && ` · P${series.currentPercentile}`}
+              {series.currentPercentile !== null &&
+                ` · P${series.currentPercentile}${series.spanYears ? ` (~${series.spanYears}Y)` : ''}`}
             </span>
           )}
         </div>
@@ -175,7 +176,11 @@ function BandChart({
 
       {series.hasClipped && (
         <p className="text-[10px] text-amber-600 dark:text-amber-400">
-          {isTr
+          {series.clippedRatio > 0.25
+            ? isTr
+              ? `Uyarı: Noktaların %${Math.round(series.clippedRatio * 100)}'i ${series.cap}x sınırını aşıyor — EPS/gelir verisini kontrol edin.`
+              : `Warning: ${Math.round(series.clippedRatio * 100)}% of points hit the ${series.cap}x cap — verify underlying EPS/revenue data.`
+            : isTr
             ? `Sarı noktalar ${series.cap}x üzerinde sınırlandırılmış aşırı çarpanları gösterir.`
             : `Amber dots mark extreme multiples capped at ${series.cap}x.`}
         </p>
