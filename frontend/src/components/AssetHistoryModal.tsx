@@ -42,7 +42,7 @@ interface IndicatorDetails {
   low_52w?: number;
 }
 
-interface StockFundamentals {
+export interface StockFundamentals {
   symbol: string;
   profile: {
     symbol: string;

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { normalizeSearch } from '../lib/searchNormalize';
+import { SCREENER_STORAGE_KEY } from '../lib/stockWorkspaceHelpers';
 
 export type ScreenerAssetTab = 'all' | 'us_stock' | 'bist_stock' | 'etf' | 'reit_bdc' | 'tefas';
 export type ScreenerViewMode = 'score' | 'raw';
@@ -136,6 +137,46 @@ export function useScreenerData() {
   const [filters, setFilters] = useState<ScreenerRangeFilters>(EMPTY_RANGE_FILTERS);
   const [sortField, setSortField] = useState<ScreenerSortField>('composite_score');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const hydratedRef = useRef(false);
+
+  // Hydrate persisted screener filters from sessionStorage on client mount
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    try {
+      const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(SCREENER_STORAGE_KEY) : null;
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.assetTab === 'string') setAssetTab(saved.assetTab as ScreenerAssetTab);
+        if (saved.viewMode === 'score' || saved.viewMode === 'raw') setViewMode(saved.viewMode);
+        if (typeof saved.preset === 'string') setPreset(saved.preset as ScreenerPresetId);
+        if (typeof saved.search === 'string') setSearch(saved.search);
+        if (saved.filters && typeof saved.filters === 'object') {
+          setFilters({ ...EMPTY_RANGE_FILTERS, ...saved.filters });
+        }
+        if (typeof saved.sortField === 'string') setSortField(saved.sortField as ScreenerSortField);
+        if (saved.sortDir === 'asc' || saved.sortDir === 'desc') setSortDir(saved.sortDir);
+      }
+    } catch {
+      // Ignore storage access errors in private browsing / SSR
+    }
+  }, []);
+
+  // Persist screener filters whenever they change after hydration
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(
+          SCREENER_STORAGE_KEY,
+          JSON.stringify({ assetTab, viewMode, preset, search, filters, sortField, sortDir })
+        );
+      }
+    } catch {
+      // Ignore quota / storage errors
+    }
+  }, [assetTab, viewMode, preset, search, filters, sortField, sortDir]);
 
   const fetchScreener = useCallback(async () => {
     setLoading(true);

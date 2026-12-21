@@ -12,7 +12,9 @@ import {
   Plus,
   Star,
   Trash2,
+  PanelRightOpen,
 } from 'lucide-react';
+import { buildStockDetailHref } from '../lib/stockWorkspaceHelpers';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -503,16 +505,33 @@ export default function ScreenerView({
                           >
                             <Star className={`w-3.5 h-3.5 ${watchlistIds.has(r.asset_id) ? 'fill-amber-400' : ''}`} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setInspectedAsset(r)}
+                          <a
+                            href={buildStockDetailHref(r.symbol, 'screener', r.market)}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+                              e.preventDefault();
+                              if (typeof window !== 'undefined' && window.innerWidth >= 768 && onSelectTicker) {
+                                onSelectTicker(r.symbol);
+                              } else {
+                                setInspectedAsset(r);
+                              }
+                            }}
                             className="font-bold text-white hover:text-indigo-400 text-left"
                           >
                             {r.symbol}
-                          </button>
+                          </a>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                             {r.market}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => setInspectedAsset(r)}
+                            className="hidden md:inline-flex p-0.5 text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
+                            title="Quick Peek Drawer"
+                            aria-label={`Quick peek ${r.symbol}`}
+                          >
+                            <PanelRightOpen className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                         <div className="text-[11px] text-slate-500 truncate max-w-[140px]">{r.name}</div>
                       </td>

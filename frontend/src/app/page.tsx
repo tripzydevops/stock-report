@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { buildStockDetailHref } from '../lib/stockWorkspaceHelpers';
 import {
   Menu,
   Search,
@@ -1251,6 +1253,7 @@ function sanitizePortfolioHoldings(holdings: any[]): PortfolioItem[] {
 }
 
 export default function Home() {
+  const router = useRouter();
   const { language, setLanguage, t } = useLanguage();
   const { user, session, isLoading: isAuthLoading, isDemoMode, signOut, enterDemoMode } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -1535,16 +1538,30 @@ export default function Home() {
         return val as TabId;
       };
       const params = new URLSearchParams(window.location.search);
-      const queryTab = normalizeTabAlias(params.get('tab'));
-      const hash = normalizeTabAlias(window.location.hash.replace('#', ''));
-      if (VALID_TABS.includes(queryTab)) {
-        setActiveTab(queryTab);
-      } else if (VALID_TABS.includes(hash)) {
-        setActiveTab(hash);
+      const addSym = params.get('addSymbol');
+      if (addSym && addSym.trim()) {
+        setActiveTab('portfolio');
+        setHoldingPrefill({
+          symbol: addSym.trim().toUpperCase(),
+          name: params.get('addName') || addSym.trim().toUpperCase(),
+          market: params.get('addMarket') === 'BIST' ? 'BIST' : 'US',
+          price: Number(params.get('addPrice')) > 0 ? Number(params.get('addPrice')) : undefined,
+          isDividend: false,
+        });
+        setIsHoldingModalOpen(true);
+        window.history.replaceState({}, '', '/?tab=portfolio');
       } else {
-        const savedTab = normalizeTabAlias(localStorage.getItem('market_pulse_active_tab'));
-        if (VALID_TABS.includes(savedTab)) {
-          setActiveTab(savedTab);
+        const queryTab = normalizeTabAlias(params.get('tab'));
+        const hash = normalizeTabAlias(window.location.hash.replace('#', ''));
+        if (VALID_TABS.includes(queryTab)) {
+          setActiveTab(queryTab);
+        } else if (VALID_TABS.includes(hash)) {
+          setActiveTab(hash);
+        } else {
+          const savedTab = normalizeTabAlias(localStorage.getItem('market_pulse_active_tab'));
+          if (VALID_TABS.includes(savedTab)) {
+            setActiveTab(savedTab);
+          }
         }
       }
 
@@ -1669,6 +1686,14 @@ export default function Home() {
     const name = matched?.name || portItem?.name || sigItem?.name || clean;
     const market = matched?.market || portItem?.market || sigItem?.market || (clean.length === 5 || symbol.endsWith('.IS') ? 'BIST' : 'US');
 
+    userSignalBuffer.recordAssetView(clean);
+
+    // Desktop (>= 768px): open full-page /stock/[symbol] workspace
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      router.push(buildStockDetailHref(matched?.symbol || symbol, activeTab, market));
+      return;
+    }
+
     setSelectedAssetForHistory({
       id: matched?.id || symbol,
       symbol: clean,
@@ -1682,7 +1707,6 @@ export default function Home() {
       high52w: matched?.high52w,
       low52w: matched?.low52w
     });
-    userSignalBuffer.recordAssetView(clean);
   };
 
   // Fetch real data from Supabase
