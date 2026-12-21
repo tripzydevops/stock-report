@@ -256,9 +256,20 @@ export default function StockDetailWorkspace({
       setLoading(true);
       setError(null);
       setLoadingFundamentals(true);
+      setFundamentals(null);
+      setBars([]);
+      setDividends([]);
+      setSignals([]);
+      setPeers([]);
+      setHolding(null);
+      setDividendTransfers([]);
+      setIsWatchlisted(false);
 
-      // 1. Kick off fundamentals API fetch in parallel
-      fetch(`/api/assets/${encodeURIComponent(cleanSym)}/fundamentals`)
+      const upperRaw = symbol.trim().toUpperCase();
+      const candidateSymbols = Array.from(new Set([upperRaw, cleanSym, isSym].filter(Boolean)));
+
+      // 1. Kick off fundamentals API fetch in parallel (preserve .IS for BIST tickers)
+      fetch(`/api/assets/${encodeURIComponent(upperRaw)}/fundamentals`)
         .then((r) => r.json())
         .then((json) => {
           if (!cancelled && json?.success && json?.data) {
@@ -271,12 +282,11 @@ export default function StockDetailWorkspace({
         });
 
       try {
-        const upperRaw = symbol.trim().toUpperCase();
         // 2. Look up asset in v_asset_screener (falls back to assets table)
         const { data: scrData } = await supabase
           .from('v_asset_screener')
           .select('*')
-          .or(`symbol.eq.${upperRaw},symbol.eq.${cleanSym},symbol.eq.${isSym}`)
+          .in('symbol', candidateSymbols)
           .limit(1);
 
         let matchedScr: ScreenerRow | null = null;
@@ -305,7 +315,7 @@ export default function StockDetailWorkspace({
           const { data: assetData } = await supabase
             .from('assets')
             .select('id, symbol, name, market, asset_class, currency, sector')
-            .or(`symbol.eq.${upperRaw},symbol.eq.${cleanSym},symbol.eq.${isSym}`)
+            .in('symbol', candidateSymbols)
             .limit(1);
           if (assetData && assetData.length > 0) {
             const a = assetData[0];

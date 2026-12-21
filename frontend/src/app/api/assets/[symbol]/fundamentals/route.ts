@@ -11,22 +11,29 @@ export async function GET(
       return NextResponse.json({ error: 'Symbol is required' }, { status: 400 });
     }
 
-    const cleanSym = symbol.replace('.IS', '').trim().toUpperCase();
-    const isBist = symbol.endsWith('.IS') || cleanSym.length === 5 || [
+    const rawUpper = symbol.trim().toUpperCase();
+    const cleanSym = rawUpper.replace(/\.IS$/i, '').trim();
+    if (!/^[A-Z0-9.\-]{1,16}$/.test(cleanSym)) {
+      return NextResponse.json({ error: 'Invalid symbol' }, { status: 400 });
+    }
+    const isBist = rawUpper.endsWith('.IS') || cleanSym.length === 5 || [
       'TURSG', 'ISMEN', 'AKBNK', 'THYAO', 'FROTO', 'BIMAS', 'ASELS', 'TUPRS',
       'KCHOL', 'EREGL', 'SISE', 'YKBNK', 'SAHOL', 'ENKAI', 'HALKB', 'VAKBN',
       'KRDMD', 'PETKM', 'TCELL', 'AEFES', 'AGHOL', 'CCOLA', 'BRSAN'
     ].includes(cleanSym);
+    const pyTargetSym = isBist ? `${cleanSym}.IS` : cleanSym;
 
     const supabase = getServerSupabase();
 
     // 1. Fetch cached fundamentals directly from Supabase asset_fundamentals
-    const { data: record, error: dbErr } = await supabase
+    const { data: records } = await supabase
       .from('asset_fundamentals')
       .select('data, updated_at')
-      .eq('symbol', cleanSym)
-      .maybeSingle();
+      .in('symbol', isBist ? [cleanSym, `${cleanSym}.IS`] : [cleanSym])
+      .order('updated_at', { ascending: false })
+      .limit(1);
 
+    const record = records?.[0];
     if (record && record.data) {
       return NextResponse.json({
         success: true,
@@ -62,7 +69,7 @@ import sys
 from app.services.fundamental_service import fetch_stock_fundamentals, save_fundamentals_to_supabase
 import json
 try:
-    res = fetch_stock_fundamentals('${cleanSym}')
+    res = fetch_stock_fundamentals('${pyTargetSym}')
     if res:
         save_fundamentals_to_supabase(res)
         print(json.dumps(res))
@@ -102,11 +109,12 @@ except Exception as e:
     }
 
     // 3. Fallback: derive minimal profile from assets catalog
-    const { data: assetInfo } = await supabase
+    const { data: assetInfos } = await supabase
       .from('assets')
       .select('*')
-      .or(`symbol.eq.${cleanSym},symbol.eq.${cleanSym}.IS`)
-      .maybeSingle();
+      .in('symbol', [cleanSym, `${cleanSym}.IS`])
+      .limit(1);
+    const assetInfo = assetInfos?.[0];
 
     if (assetInfo) {
       const fallbackPayload = {
