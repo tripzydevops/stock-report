@@ -102,6 +102,11 @@ SHARES_CONCEPTS = [
     "CommonStockSharesOutstanding",
 ]
 
+DILUTED_SHARES_CONCEPTS = [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+]
+
 
 def _sec_headers() -> Dict[str, str]:
     return {
@@ -252,18 +257,31 @@ def _resolve_annual_fy(end_date: str, facts: List[Optional[DurationFact]]) -> in
     return _snap_end_date_to_month(end_date)[0]
 
 
+def _infer_fy_end_month(annual_dates: List[str]) -> Optional[int]:
+    """Infers the company's fiscal year-end calendar month (1..12) from its latest annual `end_date`."""
+    if not annual_dates:
+        return None
+    return _snap_end_date_to_month(sorted(annual_dates)[-1])[1]
+
+
 def _resolve_quarter_label(
     end_date: str,
     is_derived: bool,
     facts: List[Optional[DurationFact]],
     annual_facts: List[Optional[DurationFact]],
+    fy_end_month: Optional[int] = None,
 ) -> Tuple[int, int]:
     if is_derived:
         return _resolve_annual_fy(end_date, annual_facts), 4
+    yr, mo = _snap_end_date_to_month(end_date)
+    if fy_end_month is not None and 1 <= fy_end_month <= 12:
+        months_after = (mo - fy_end_month - 1) % 12 + 1
+        q_num = (months_after - 1) // 3 + 1
+        fy_yr = yr + 1 if mo > fy_end_month else yr
+        return fy_yr, q_num
     for f in facts:
         if f is not None and f.fy is not None and f.fp in {"Q1", "Q2", "Q3", "Q4"}:
             return f.fy, int(f.fp[1])
-    yr, mo = _snap_end_date_to_month(end_date)
     return yr, (mo - 1) // 3 + 1
 
 
@@ -540,6 +558,8 @@ def build_sec_statement_rows(
     bs_equity = _extract_instant_facts(us_gaap, EQUITY_CONCEPTS, "USD", forms_all)
     bs_shares = _extract_instant_facts(us_gaap, SHARES_CONCEPTS, "shares", forms_all)
     dei_shares = _extract_instant_facts(dei, ["EntityCommonStockSharesOutstanding"], "shares", forms_all)
+    ann_diluted_shares = _extract_duration_facts(us_gaap, DILUTED_SHARES_CONCEPTS, "shares", forms_10k, ANNUAL_MIN_DAYS, ANNUAL_MAX_DAYS)
+    q_diluted_shares = _extract_duration_facts(us_gaap, DILUTED_SHARES_CONCEPTS, "shares", forms_10q, QUARTER_MIN_DAYS, QUARTER_MAX_DAYS)
 
     def _balance_sheet_for(end_date: str) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], List[Optional[str]], List[Optional[str]]]:
         filed_list: List[Optional[str]] = []
@@ -578,6 +598,7 @@ def build_sec_statement_rows(
 
     # 1. Annual rows
     ann_dates = sorted(set(ann_rev) | set(ann_ebit) | set(ann_ni) | set(ann_eps))[-max_annual:]
+    fy_end_month = _infer_fy_end_month(ann_dates)
     for d in ann_dates:
         filed_dates: List[Optional[str]] = []
         first_flow_dates: List[Optional[str]] = []
@@ -615,6 +636,9 @@ def build_sec_statement_rows(
         fcf = (cfo - capex) if (cfo is not None and capex is not None) else None
 
         cash, total_debt, eq, shares_val, bs_filed, bs_first = _balance_sheet_for(d)
+        if shares_val is None and d in ann_diluted_shares:
+            shares_val = ann_diluted_shares[d].val
+            bs_filed.append(ann_diluted_shares[d].filed)
         filed_dates.extend(bs_filed)
 
         fy_yr = _resolve_annual_fy(d, [ann_rev.get(d), ann_ebit.get(d), ann_ni.get(d), ann_eps.get(d)])
@@ -717,6 +741,11 @@ def build_sec_statement_rows(
             continue
 
         cash, total_debt, eq, shares_val, bs_filed, bs_first = _balance_sheet_for(d)
+        if shares_val is None:
+            fallback_shares = ann_diluted_shares.get(d) if is_derived else q_diluted_shares.get(d)
+            if fallback_shares is not None:
+                shares_val = fallback_shares.val
+                bs_filed.append(fallback_shares.filed)
         filed_dates.extend(bs_filed)
 
         fy_yr, q_num = _resolve_quarter_label(
@@ -724,6 +753,7 @@ def build_sec_statement_rows(
             is_derived,
             [q_rev.get(d), q_ebit.get(d), q_ni.get(d), q_eps.get(d)],
             [ann_rev.get(d), ann_ebit.get(d), ann_ni.get(d), ann_eps.get(d)],
+            fy_end_month=fy_end_month,
         )
         if is_derived:
             first_filed_at = _max_filed_date(first_flow_dates) or _min_filed_date(bs_first)
@@ -846,6 +876,7 @@ def _build_annual_and_quarterly_rows(
 
     # Build annual rows
     ann_dates = sorted(set(ann_rev) | set(ann_ebit) | set(ann_ni) | set(ann_eps))[-max_annual:]
+    fy_end_month = _infer_fy_end_month(ann_dates)
     annual_rows: List[Dict[str, Any]] = []
     for d in ann_dates:
         fy_yr = _resolve_annual_fy(d, [ann_rev.get(d), ann_ebit.get(d), ann_ni.get(d), ann_eps.get(d)])
@@ -884,6 +915,7 @@ def _build_annual_and_quarterly_rows(
             is_derived,
             [q_rev.get(d), q_ebit.get(d), q_ni.get(d), q_eps.get(d)],
             [ann_rev.get(d), ann_ebit.get(d), ann_ni.get(d), ann_eps.get(d)],
+            fy_end_month=fy_end_month,
         )
         year_str = str(fy_yr)
 

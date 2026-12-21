@@ -353,11 +353,11 @@ def test_52_53_week_quarter_labels_with_and_without_fy_fp():
     q_fb = [r for r in parsed_fb["statementRows"] if r["period_type"] == "quarterly"]
     assert [(r["period_end"], r["fiscal_period"], r["derived"]) for r in q_fb] == [
         ("2023-09-30", "2023-Q4", True),
-        ("2026-04-03", "2026-Q1", False),
-        ("2026-10-02", "2026-Q3", False),
+        ("2026-04-03", "2026-Q2", False),
+        ("2026-10-02", "2026-Q4", False),
     ]
     # Also verify UI quarterlyFinancials uses the corrected label
-    assert [q["period"] for q in parsed_fb["quarterlyFinancials"]] == ["23-Q4", "26-Q1", "26-Q3"]
+    assert [q["period"] for q in parsed_fb["quarterlyFinancials"]] == ["23-Q4", "26-Q2", "26-Q4"]
 
 
 def test_first_filed_at_tracks_original_while_filed_at_tracks_latest():
@@ -407,3 +407,65 @@ def test_comparative_10k_fy_does_not_mislabel_prior_annual_years():
         ("2017-12-31", "FY2017"),
         ("2018-12-31", "FY2018"),
     ]
+
+
+def test_quarter_labels_ignore_comparative_10q_fy_and_respect_fiscal_calendars():
+    """
+    Quarter labels must derive from period_end + company fy_end_month:
+    - TSLA 2023-03-31 -> 2023-Q1 (even when comparative 10-Q carries fy=2024)
+    - MSFT (June FY-end) 2026-09-30 -> 2027-Q1
+    - AAPL (Sept FY-end) 2023-09-30 derived Q4 -> 2023-Q4
+    - KO (52/53-week Dec FY-end) 2026-04-03 -> 2026-Q1
+    """
+    from app.services.sec_edgar_service import _resolve_quarter_label, DurationFact
+
+    # TSLA: comparative 10-Q carries fy=2024 on 2023-03-31
+    comp_fact = DurationFact(val=23329, start="2023-01-01", filed="2024-04-24", first_filed="2024-04-24", fy=2024, fp="Q1")
+    assert _resolve_quarter_label("2023-03-31", False, [comp_fact], [], fy_end_month=12) == (2023, 1)
+
+    # MSFT: June fiscal year-end
+    assert _resolve_quarter_label("2026-09-30", False, [], [], fy_end_month=6) == (2027, 1)
+
+    # AAPL: Sept fiscal year-end, derived Q4
+    assert _resolve_quarter_label("2023-09-30", True, [], [], fy_end_month=9) == (2023, 4)
+
+    # KO: 52/53-week Dec fiscal year-end
+    assert _resolve_quarter_label("2026-04-03", False, [], [], fy_end_month=12) == (2026, 1)
+
+
+def test_diluted_shares_fallback_populates_quarterly_shares_when_instant_missing():
+    """When CommonStockSharesOutstanding is absent on 10-Q (e.g. NVDA), fall back to diluted weighted shares."""
+    facts = {
+        "entityName": "NVDA-Like Corp",
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "start": "2023-01-30", "end": "2024-01-28", "filed": "2024-02-21", "val": 60922},
+                            {"form": "10-Q", "start": "2023-01-30", "end": "2023-04-30", "filed": "2023-05-26", "val": 7192},
+                        ]
+                    }
+                },
+                "EarningsPerShareDiluted": {
+                    "units": {
+                        "USD/shares": [
+                            {"form": "10-Q", "start": "2023-01-30", "end": "2023-04-30", "filed": "2023-05-26", "val": 0.82},
+                        ]
+                    }
+                },
+                "WeightedAverageNumberOfDilutedSharesOutstanding": {
+                    "units": {
+                        "shares": [
+                            {"form": "10-Q", "start": "2023-01-30", "end": "2023-04-30", "filed": "2023-05-26", "val": 2490000000},
+                        ]
+                    }
+                },
+            }
+        },
+    }
+    q_rows = [r for r in parse_sec_company_facts(facts)["statementRows"] if r["period_type"] == "quarterly"]
+    assert len(q_rows) == 1
+    assert q_rows[0]["fiscal_period"] == "2024-Q1"
+    assert q_rows[0]["shares_outstanding"] == 2490000000.0
+    assert q_rows[0]["eps"] == 0.82
