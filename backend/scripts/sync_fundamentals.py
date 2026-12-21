@@ -51,13 +51,15 @@ def _collect_priority_symbols(
     priority_cutoff = (now_dt - timedelta(days=priority_stale_days)).isoformat()
     general_cutoff = (now_dt - timedelta(days=stale_days)).isoformat()
 
-    # Load updated_at for cached symbols (paged so PostgREST's 1,000-row cap never hides rows)
+    # Load updated_at, statementsCheckedAt, and quoteType for cached symbols
     updated_map: Dict[str, str] = {}
+    statements_checked_map: Dict[str, str] = {}
+    quote_type_map: Dict[str, str] = {}
     page_size = 1000
     for offset in range(0, 20000, page_size):
         res = (
             client.table("asset_fundamentals")
-            .select("symbol, updated_at")
+            .select("symbol, updated_at, statements_checked_at:data->>statementsCheckedAt, quote_type:data->>quoteType")
             .order("symbol")
             .range(offset, offset + page_size - 1)
             .execute()
@@ -65,14 +67,53 @@ def _collect_priority_symbols(
         batch = res.data or []
         for r in batch:
             raw_sym = r.get("symbol")
+            if not raw_sym:
+                continue
+            clean = str(raw_sym).strip().upper().replace(".IS", "")
             ts = r.get("updated_at")
-            if raw_sym and ts:
-                clean = str(raw_sym).strip().upper().replace(".IS", "")
+            if ts:
                 ts_str = str(ts)
                 if clean not in updated_map or ts_str > updated_map[clean]:
                     updated_map[clean] = ts_str
+            sc = r.get("statements_checked_at")
+            if sc:
+                sc_str = str(sc)
+                if clean not in statements_checked_map or sc_str > statements_checked_map[clean]:
+                    statements_checked_map[clean] = sc_str
+            qt = r.get("quote_type")
+            if qt:
+                quote_type_map[clean] = str(qt).strip().upper()
         if len(batch) < page_size:
             break
+
+    # Load symbols that already have rows in public.financial_statements
+    symbols_with_statements: Set[str] = set()
+    for offset in range(0, 100000, page_size):
+        fs_res = (
+            client.table("financial_statements")
+            .select("symbol")
+            .order("symbol")
+            .range(offset, offset + page_size - 1)
+            .execute()
+        )
+        fs_batch = fs_res.data or []
+        for r in fs_batch:
+            raw_sym = r.get("symbol")
+            if raw_sym:
+                symbols_with_statements.add(str(raw_sym).strip().upper().replace(".IS", ""))
+        if len(fs_batch) < page_size:
+            break
+
+    non_operating_types = {"ETF", "MUTUALFUND", "INDEX", "CRYPTOCURRENCY", "CURRENCY"}
+
+    def needs_statement_backfill(clean: str) -> bool:
+        if clean in symbols_with_statements:
+            return False
+        if quote_type_map.get(clean) in non_operating_types:
+            return False
+        if clean in statements_checked_map and statements_checked_map[clean] >= general_cutoff:
+            return False
+        return True
 
     def is_fresh(clean: str, cutoff: str) -> bool:
         return clean in updated_map and updated_map[clean] >= cutoff
@@ -119,9 +160,10 @@ def _collect_priority_symbols(
         asset = r.get("assets") or {}
         add_sym(asset.get("symbol", ""), priority_cutoff)
 
-    # 4. Remaining active BIST & US equities — page ALL rows first, then sort oldest-first
+    # 4. Remaining active BIST & US equities — backfill missing financial_statements first,
+    # then rotate oldest-first (never-synced first)
     if len(ordered) < limit:
-        candidates: List[Tuple[bool, str, str, str]] = []
+        candidates: List[Tuple[bool, bool, str, str, str]] = []
         cand_seen: Set[str] = set()
         for offset in range(0, 10000, page_size):
             assets_res = (
@@ -140,17 +182,18 @@ def _collect_priority_symbols(
                     continue
                 sym = str(raw_sym).strip().upper()
                 clean = sym.replace(".IS", "")
-                if clean in seen or clean in cand_seen or is_fresh(clean, general_cutoff):
+                backfill = needs_statement_backfill(clean)
+                if clean in seen or clean in cand_seen or (is_fresh(clean, general_cutoff) and not backfill):
                     continue
                 cand_seen.add(clean)
                 is_synced = clean in updated_map
-                candidates.append((is_synced, updated_map.get(clean, ""), str(r.get("id", "")), sym))
+                candidates.append((not backfill, is_synced, updated_map.get(clean, ""), str(r.get("id", "")), sym))
             if len(batch) < page_size:
                 break
 
-        # Never-synced (False) first, then oldest updated_at ascending, then asset id tie-breaker
-        candidates.sort(key=lambda item: (item[0], item[1], item[2]))
-        for _, _, _, sym in candidates:
+        # Missing financial_statements first (False < True), then never-synced first, then oldest updated_at
+        candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
+        for _, _, _, _, sym in candidates:
             seen.add(sym.replace(".IS", ""))
             ordered.append(sym)
             if len(ordered) >= limit:

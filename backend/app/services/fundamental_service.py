@@ -508,7 +508,10 @@ def save_fundamentals_to_supabase(payload: Dict[str, Any]) -> bool:
         symbol = payload['symbol']
         fin_source = payload.get('financialsSource')
         statement_rows = payload.get('_statementRows')
+        now_iso = datetime.now(timezone.utc).isoformat()
         cache_payload = {k: v for k, v in payload.items() if k != '_statementRows'}
+        cache_payload['statementsCheckedAt'] = now_iso
+        cache_payload['statementsRowCount'] = len(statement_rows) if statement_rows else 0
 
         # Resolve asset_id deterministically (prefer .IS for BIST/isyatirim, bare symbol for US)
         candidates = [f"{symbol}.IS", symbol] if fin_source == 'isyatirim' else [symbol, f"{symbol}.IS"]

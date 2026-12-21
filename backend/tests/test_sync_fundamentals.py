@@ -64,6 +64,11 @@ def test_never_synced_and_oldest_first_prevents_starvation():
             "portfolio_positions": [],
             "watchlist_items": [],
             "trade_signals": [],
+            "financial_statements": [
+                {"symbol": "CCC"},
+                {"symbol": "GEN_10D"},
+                {"symbol": "HOLD_FRESH"},
+            ],
             "assets": [
                 {"id": "1", "symbol": "AAA"},
                 {"id": "2", "symbol": "BBB"},
@@ -108,6 +113,11 @@ def test_tiered_staleness_respects_priority_and_general_windows():
             "trade_signals": [
                 {"assets": {"symbol": "SIG_FRESH"}},
             ],
+            "financial_statements": [
+                {"symbol": "CCC"},
+                {"symbol": "GEN_10D"},
+                {"symbol": "HOLD_FRESH"},
+            ],
             "assets": [
                 {"id": "1", "symbol": "GEN_10D"},
                 {"id": "2", "symbol": "GEN_45D"},
@@ -131,3 +141,39 @@ def test_parse_explicit_symbols_normalizes_and_deduplicates():
     assert _parse_explicit_symbols("ko, ASELS.IS , KO, , brk.b") == ["KO", "ASELS.IS", "BRK.B"]
     assert _parse_explicit_symbols("") == []
     assert _parse_explicit_symbols("   ") == []
+
+
+def test_backfills_missing_statements_and_skips_etfs_or_recently_checked():
+    now = datetime(2026, 12, 21, 6, 0, 0, tzinfo=timezone.utc)
+    recent_ts = (now - timedelta(days=2)).isoformat()
+    fake_client = _FakeClient(
+        {
+            "asset_fundamentals": [
+                {"symbol": "NEEDS_BF", "updated_at": recent_ts},
+                {"symbol": "HAS_STMT", "updated_at": recent_ts},
+                {"symbol": "CHECKED_NONE", "updated_at": recent_ts, "statements_checked_at": recent_ts},
+                {"symbol": "SCHD", "updated_at": recent_ts, "quote_type": "ETF"},
+            ],
+            "financial_statements": [
+                {"symbol": "HAS_STMT"},
+            ],
+            "portfolio_positions": [],
+            "watchlist_items": [],
+            "trade_signals": [],
+            "assets": [
+                {"id": "1", "symbol": "NEEDS_BF"},
+                {"id": "2", "symbol": "HAS_STMT"},
+                {"id": "3", "symbol": "CHECKED_NONE"},
+                {"id": "4", "symbol": "SCHD"},
+            ],
+        }
+    )
+
+    selected = _collect_priority_symbols(
+        limit=10,
+        stale_days=30,
+        priority_stale_days=7,
+        client=fake_client,
+        now=now,
+    )
+    assert selected == ["NEEDS_BF"]
