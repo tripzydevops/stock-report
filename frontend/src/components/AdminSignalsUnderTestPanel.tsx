@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { FlaskConical, RefreshCw, TrendingUp, AlertTriangle, CheckCircle2, ShieldAlert, XCircle, Trophy } from 'lucide-react';
+import { buildStockDetailHref } from '../lib/stockWorkspaceHelpers';
 import type {
   ExperimentalSignalItem,
   CompletedExperimentalSignal,
@@ -262,13 +264,22 @@ export default function AdminSignalsUnderTestPanel({
                   return (
                     <tr key={`${sig.market}-${sig.symbol}`} className="hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-2.5">
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          <span>{sig.symbol}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
-                            {sig.market}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate max-w-[160px]">{sig.name}</div>
+                        <Link
+                          href={buildStockDetailHref(sig.symbol, 'admin', sig.market)}
+                          className="group block focus:outline-none"
+                        >
+                          <div className="font-bold text-white flex items-center gap-1.5">
+                            <span className="group-hover:text-indigo-300 group-hover:underline transition-colors">
+                              {sig.symbol}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
+                              {sig.market}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate max-w-[160px] group-hover:text-slate-300 transition-colors">
+                            {sig.name}
+                          </div>
+                        </Link>
                       </td>
                       <td className="px-3 py-2.5 text-center">
                         {sig.status === 'FRESH' ? (
@@ -415,12 +426,19 @@ export default function AdminSignalsUnderTestPanel({
                   return (
                     <tr key={`${c.symbol}-${c.entryDate}-${idx}`} className="hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-2.5">
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          <span>{c.symbol}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
-                            {c.market}
-                          </span>
-                        </div>
+                        <Link
+                          href={buildStockDetailHref(c.symbol, 'admin', c.market)}
+                          className="group block focus:outline-none"
+                        >
+                          <div className="font-bold text-white flex items-center gap-1.5">
+                            <span className="group-hover:text-indigo-300 group-hover:underline transition-colors">
+                              {c.symbol}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
+                              {c.market}
+                            </span>
+                          </div>
+                        </Link>
                       </td>
                       <td className="px-3 py-2.5 text-center">
                         {isWin ? (
