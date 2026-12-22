@@ -366,6 +366,30 @@ export default function ScreenerView({
           >
             5Y Avg ROE ≥ 15% (US)
           </button>
+          <button
+            type="button"
+            disabled={assetTab === 'bist_stock'}
+            title={
+              assetTab === 'bist_stock'
+                ? 'US GAAP only — BIST multi-year backfill in progress'
+                : 'Current TTM P/E below 5-year median annual filing-date P/E (requires >= 4 positive-EPS years)'
+            }
+            onClick={() =>
+              setMultiYearFilters((prev) => ({
+                ...prev,
+                peBelow5yMedian: !prev.peBelow5yMedian,
+              }))
+            }
+            className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              assetTab === 'bist_stock'
+                ? 'bg-slate-950/30 border-slate-800/60 text-slate-600 cursor-not-allowed'
+                : multiYearFilters.peBelow5yMedian
+                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            P/E &lt; 5Y Median (US)
+          </button>
 
           {hiddenNoDataCount > 0 && (
             <span className="ml-auto text-[11px] text-slate-400 inline-flex items-center gap-1">

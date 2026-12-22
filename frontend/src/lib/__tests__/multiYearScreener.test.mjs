@@ -42,3 +42,14 @@ test('requires full 5/5 positive FCF years and valid 5Y CAGR / ROE thresholds', 
   assert.equal(matchesMultiYearFilters(SAMPLE_AAPL, cagrFilter, 'US'), false);
   assert.equal(matchesMultiYearFilters({ ...SAMPLE_AAPL, rev_cagr_5y_pct: null }, cagrFilter, 'US'), false);
 });
+
+test('evaluates P/E < 5Y Median strictly on positive current P/E and valid 5Y median', () => {
+  const peFilter = { ...EMPTY_MULTI_YEAR_FILTERS, peBelow5yMedian: true };
+  const withMed = { ...SAMPLE_AAPL, pe_valid_years_5y: 5, pe_median_5y: 28.0 };
+  assert.equal(matchesMultiYearFilters(withMed, peFilter, 'US', 24.5), true);
+  assert.equal(matchesMultiYearFilters(withMed, peFilter, 'US', 28.0), false);
+  assert.equal(matchesMultiYearFilters(withMed, peFilter, 'US', -5.0), false);
+  assert.equal(matchesMultiYearFilters(withMed, peFilter, 'US', null), false);
+  assert.equal(matchesMultiYearFilters({ ...SAMPLE_AAPL, pe_median_5y: null }, peFilter, 'US', 20.0), false);
+  assert.equal(matchesMultiYearFilters(withMed, peFilter, 'BIST', 20.0), false);
+});

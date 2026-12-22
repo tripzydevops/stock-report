@@ -228,6 +228,8 @@ export function useScreenerData() {
           roe_reported_years_5y: Number(m.roe_reported_years_5y ?? 0),
           avg_roe_5y_pct: toNum(m.avg_roe_5y_pct),
           min_roe_5y_pct: toNum(m.min_roe_5y_pct),
+          pe_valid_years_5y: Number(m.pe_valid_years_5y ?? 0),
+          pe_median_5y: toNum(m.pe_median_5y),
         });
       }
 
@@ -431,7 +433,7 @@ export function useScreenerData() {
 
       // 4. Multi-Year US GAAP Filters (strictly scoped by accounting_basis)
       if (hasActiveMultiYearFilters(multiYearFilters)) {
-        if (!matchesMultiYearFilters(r.multi_year, multiYearFilters, r.market)) {
+        if (!matchesMultiYearFilters(r.multi_year, multiYearFilters, r.market, r.pe_ratio)) {
           if (!r.multi_year) hiddenForNull++;
           return false;
         }

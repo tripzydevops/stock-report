@@ -510,8 +510,12 @@ def save_fundamentals_to_supabase(payload: Dict[str, Any]) -> bool:
         statement_rows = payload.get('_statementRows')
         now_iso = datetime.now(timezone.utc).isoformat()
         cache_payload = {k: v for k, v in payload.items() if k != '_statementRows'}
-        cache_payload['statementsCheckedAt'] = now_iso
-        cache_payload['statementsRowCount'] = len(statement_rows) if statement_rows else 0
+        quote_type = str(payload.get('quoteType') or '').strip().upper()
+        # Only stamp statementsCheckedAt on a definitive structured response (or known non-operating ETF/fund),
+        # never on a transient timeout fallback to yfinance.
+        if fin_source in ('sec_edgar', 'isyatirim') or quote_type in ('ETF', 'MUTUALFUND', 'INDEX'):
+            cache_payload['statementsCheckedAt'] = now_iso
+            cache_payload['statementsRowCount'] = len(statement_rows) if statement_rows else 0
 
         # Resolve asset_id deterministically (prefer .IS for BIST/isyatirim, bare symbol for US)
         candidates = [f"{symbol}.IS", symbol] if fin_source == 'isyatirim' else [symbol, f"{symbol}.IS"]
