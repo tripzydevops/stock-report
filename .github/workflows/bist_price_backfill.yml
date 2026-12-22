@@ -1,0 +1,56 @@
+name: BIST 5Y Price History Backfill (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: 'Comma-separated BIST tickers (leave blank to auto-pick clean <400-bar tickers)'
+        required: false
+        default: 'ACSEL.IS,ADEL.IS,AFYON.IS,AGESA.IS,TRCAS.IS,VAKKO.IS,VESBE.IS,YATAS.IS,YYLGD.IS,ZRGYO.IS'
+        type: string
+      limit:
+        description: 'Batch size when symbols is blank'
+        required: false
+        default: '10'
+        type: string
+      dry_run:
+        description: 'Dry run (fetch and print stats without writing)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  backfill-bist-prices:
+    name: Backfill 5Y BIST Price History
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          pip install --upgrade pip
+          pip install supabase yfinance pandas
+
+      - name: Run BIST 5Y Price History Backfill
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INPUT_SYMBOLS: ${{ github.event.inputs.symbols }}
+          INPUT_LIMIT: ${{ github.event.inputs.limit }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          ARGS="--limit ${INPUT_LIMIT:-10}"
+          if [ -n "$INPUT_SYMBOLS" ]; then
+            ARGS="$ARGS --symbols $INPUT_SYMBOLS"
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python backend/scripts/backfill_bist_price_history.py $ARGS
