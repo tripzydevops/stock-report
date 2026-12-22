@@ -165,7 +165,7 @@ def parse_isyatirim_cash_dividends(
             latest_cap_ms = ms
             latest_capital = cap
         tip = str(row.get("SHHE_TIP_KODU") or "").strip()
-        if tip in {"01", "03"}:
+        if tip in {"01", "03", "07"}:
             rd = _ms_to_istanbul_date(ms)
             if rd:
                 rights_issue_dates.append(rd)
