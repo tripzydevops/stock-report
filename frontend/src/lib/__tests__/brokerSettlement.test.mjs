@@ -28,6 +28,11 @@ test('settlement lag skips weekends cleanly', () => {
 });
 
 test('falls back to exDate when paymentDate is null', () => {
-  assert.equal(computeCreditedDate(null, '2026-05-12', 0), '2026-05-12');
-  assert.equal(computeCreditedDate(null, '2026-05-12', 2), '2026-05-14');
+  assert.equal(computeCreditedDate(null, '2026-05-12', 0, 'TRY'), '2026-05-12');
+  assert.equal(computeCreditedDate(null, '2026-05-12', 2, 'TRY'), '2026-05-14');
+});
+
+test('scopes BIST broker lag to TRY payouts only (USD payouts stay unchanged)', () => {
+  assert.equal(computeCreditedDate('2026-09-30', '2026-09-15', 2, 'USD'), '2026-09-30');
+  assert.equal(computeCreditedDate('2026-09-30', '2026-09-15', 2, 'TRY'), '2026-10-02');
 });

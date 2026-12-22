@@ -164,7 +164,7 @@ function parseMonthAndYearFromAsset(
     dateBasis === 'exDate'
       ? asset.nextExDate || asset.nextPaymentDate
       : dateBasis === 'credited'
-        ? computeCreditedDate(asset.nextPaymentDate, asset.nextExDate, settlementLagDays) || undefined
+        ? computeCreditedDate(asset.nextPaymentDate, asset.nextExDate, settlementLagDays, asset.currency) || undefined
         : asset.nextPaymentDate || asset.nextExDate;
   const parsed = parseValidIsoDate(targetDateStr);
   if (parsed) {
@@ -252,12 +252,16 @@ export default function DividendRaindropCalendar({
     }
   };
 
-  const resolveBucketDate = (payDateStr: string | undefined, exDateStr: string | undefined): Date | null => {
+  const resolveBucketDate = (
+    payDateStr: string | undefined,
+    exDateStr: string | undefined,
+    currency: string = 'TRY'
+  ): Date | null => {
     const chosen =
       dateBasis === 'exDate'
         ? exDateStr
         : dateBasis === 'credited'
-          ? computeCreditedDate(payDateStr, exDateStr, brokerConfig.settlementLagDays) || payDateStr
+          ? computeCreditedDate(payDateStr, exDateStr, brokerConfig.settlementLagDays, currency) || payDateStr
           : payDateStr;
     return parseValidIsoDate(chosen);
   };
@@ -368,7 +372,7 @@ export default function DividendRaindropCalendar({
           }
 
           const trancheTRY = isUsd ? trancheAmount * usdTryRate : trancheAmount;
-          const bucketDate = resolveBucketDate(tranchePayDate, trancheExDate);
+          const bucketDate = resolveBucketDate(tranchePayDate, trancheExDate, asset.currency);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -449,7 +453,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perMonthTRY = isUsd ? perMonthAmount * usdTryRate : perMonthAmount;
-          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr, asset.currency);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -525,7 +529,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perQuarterTRY = isUsd ? perQuarterAmount * usdTryRate : perQuarterAmount;
-          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr, asset.currency);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -603,7 +607,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perHalfTRY = isUsd ? perHalfAmount * usdTryRate : perHalfAmount;
-          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr, asset.currency);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -671,7 +675,7 @@ export default function DividendRaindropCalendar({
         }
 
         const payoutTRY = isUsd ? payout * usdTryRate : payout;
-        const bucketDate = resolveBucketDate(payDateStr, exDateStr);
+        const bucketDate = resolveBucketDate(payDateStr, exDateStr, asset.currency);
         const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : baseMonth;
 
         const raindropItem: RaindropItem = {

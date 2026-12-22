@@ -145,9 +145,30 @@ def parse_isyatirim_cash_dividends(
     """
     Parses İş Yatırım `GetSermayeArttirimlari` rows into normalized, broker-agnostic
     cash dividend records ready for `public.asset_dividends`.
+    - Split-adjusts historical rows via `row_capital / latest_capital` ONLY when no
+      paid-in rights issue (`SHHE_TIP_KODU` in `{'01', '03'}`) occurred after `ex_date`.
+    - Flags rows with subsequent rights issues as `needs_rights_reconciliation=True`
+      without applying a share-count ratio.
     """
     clean_sym = str(symbol or "").strip().upper().replace(".IS", "")
     ticker_sym = f"{clean_sym}.IS"
+
+    # Determine latest share capital and dates of any paid-in rights issues (bedelli)
+    latest_capital: Optional[float] = None
+    latest_cap_ms: float = -1.0
+    rights_issue_dates: List[str] = []
+
+    for row in raw_rows or []:
+        ms = _safe_float(row.get("SHHE_TARIH")) or 0.0
+        cap = _safe_float(row.get("HSP_BOLUNME_SONRASI_SERMAYE"))
+        if cap is not None and cap > 0 and ms >= latest_cap_ms:
+            latest_cap_ms = ms
+            latest_capital = cap
+        tip = str(row.get("SHHE_TIP_KODU") or "").strip()
+        if tip in {"01", "03"}:
+            rd = _ms_to_istanbul_date(ms)
+            if rd:
+                rights_issue_dates.append(rd)
 
     parsed_by_ex: Dict[str, Dict[str, Any]] = {}
     for row in raw_rows or []:
@@ -188,6 +209,18 @@ def parse_isyatirim_cash_dividends(
             wht = bist_statutory_wht_rate(pay_date or ex_date)
             net_tl = round(gross_tl * (1.0 - wht), 6)
 
+        # Bonus-issue split adjustment via capital ratio (blocked if a rights issue occurred later)
+        row_cap = _safe_float(row.get("HSP_BOLUNME_SONRASI_SERMAYE"))
+        has_later_rights = any(rd > ex_date for rd in rights_issue_dates)
+        needs_rights_reconciliation = False
+        if row_cap and latest_capital and row_cap < latest_capital * 0.999:
+            if has_later_rights:
+                needs_rights_reconciliation = True
+            else:
+                factor = row_cap / latest_capital
+                gross_tl = round(gross_tl * factor, 6)
+                net_tl = round(net_tl * factor, 6)
+
         parsed_by_ex[ex_date] = {
             "symbol": ticker_sym,
             "ex_date": ex_date,
@@ -198,6 +231,7 @@ def parse_isyatirim_cash_dividends(
             "currency": "TRY",
             "is_confirmed": True,
             "source": "ISYATIRIM_KAP",
+            "needs_rights_reconciliation": needs_rights_reconciliation,
         }
 
     ex_dates = sorted(parsed_by_ex.keys())
@@ -248,19 +282,34 @@ def upsert_bist_kap_dividends(
 
     existing_res = (
         client.table("asset_dividends")
-        .select("id, ex_date, frequency, payment_date, is_confirmed, source")
+        .select("id, ex_date, amount, frequency, payment_date, is_confirmed, source")
         .eq("asset_id", asset_id)
         .execute()
     )
-    existing_by_ex = {
-        str(r["ex_date"])[:10]: r
-        for r in (existing_res.data or [])
-        if r.get("ex_date")
-    }
+    existing_rows = [r for r in (existing_res.data or []) if r.get("ex_date")]
     stored_freq = next(
-        (r.get("frequency") for r in (existing_res.data or []) if r.get("frequency")),
+        (r.get("frequency") for r in existing_rows if r.get("frequency")),
         None,
     )
+
+    def _find_matching_existing(target_ex: str) -> Optional[Dict[str, Any]]:
+        try:
+            t_dt = datetime.strptime(target_ex, "%Y-%m-%d")
+        except ValueError:
+            return None
+        best_row = None
+        best_diff = 4  # strictly <= 3 days
+        for r in existing_rows:
+            ex_s = str(r["ex_date"])[:10]
+            try:
+                r_dt = datetime.strptime(ex_s, "%Y-%m-%d")
+            except ValueError:
+                continue
+            diff = abs((t_dt - r_dt).days)
+            if diff < best_diff:
+                best_diff = diff
+                best_row = r
+        return best_row
 
     now_iso = datetime.now(timezone.utc).isoformat()
     written = 0
@@ -268,23 +317,44 @@ def upsert_bist_kap_dividends(
 
     for rec in records:
         ex_date = rec["ex_date"]
-        existing = existing_by_ex.get(ex_date)
+        existing = _find_matching_existing(ex_date)
         eff_freq = rec.get("frequency") or stored_freq or "Annual"
-        # Preserve an already-known payment_date if the feed returned None
         eff_pay_date = rec.get("payment_date") or (existing.get("payment_date") if existing else None)
+
+        eff_amount = rec["amount"]
+        eff_gross = rec["gross_amount"]
+        eff_net = rec["net_amount"]
+        res_notes = None
+
+        # Reconcile against existing Yahoo amount: if off by >1% or flagged for rights issue,
+        # keep existing split-adjusted amount and record official figure in resolution_notes.
+        if existing:
+            prev_amt = _safe_float(existing.get("amount"))
+            if prev_amt and prev_amt > 0:
+                ratio = eff_gross / prev_amt
+                if rec.get("needs_rights_reconciliation") or abs(ratio - 1.0) > 0.01:
+                    logger.warning(
+                        "Dividend reconciliation mismatch for %s %s: kap_gross=%.6f vs existing=%.6f (ratio=%.4f)",
+                        rec["symbol"], ex_date, eff_gross, prev_amt, ratio,
+                    )
+                    res_notes = f"KAP_UNADJUSTED_OR_MISMATCH: official_gross={eff_gross}, official_net={eff_net}"
+                    eff_amount = prev_amt
+                    eff_gross = prev_amt
+                    eff_net = round(prev_amt * (1.0 - bist_statutory_wht_rate(eff_pay_date or ex_date)), 6)
 
         row_payload = {
             "asset_id": asset_id,
             "symbol": rec["symbol"],
             "ex_date": ex_date,
             "payment_date": eff_pay_date,
-            "amount": rec["amount"],
-            "gross_amount": rec["gross_amount"],
-            "net_amount": rec["net_amount"],
+            "amount": eff_amount,
+            "gross_amount": eff_gross,
+            "net_amount": eff_net,
             "currency": "TRY",
             "frequency": eff_freq,
             "is_confirmed": True,
             "source": "ISYATIRIM_KAP",
+            "resolution_notes": res_notes,
             "updated_at": now_iso,
         }
 

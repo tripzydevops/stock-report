@@ -41,13 +41,16 @@ export function addBusinessDaysIso(isoDate: string, businessDays: number): strin
 /**
  * Computes the expected broker credit date from the company's declared `paymentDate`
  * (falling back to `exDate` only when `paymentDate` is absent) plus the user's broker lag.
+ * Broker settlement lag is scoped to BIST (`TRY`) payouts; USD/US payouts always use lag 0.
  */
 export function computeCreditedDate(
   paymentDate: string | null | undefined,
   exDate: string | null | undefined,
-  settlementLagDays: number
+  settlementLagDays: number,
+  currency: string = 'TRY'
 ): string | null {
   const base = paymentDate || exDate || null;
   if (!base) return null;
-  return addBusinessDaysIso(base, settlementLagDays);
+  const effectiveLag = String(currency || 'TRY').trim().toUpperCase() === 'TRY' ? settlementLagDays : 0;
+  return addBusinessDaysIso(base, effectiveLag);
 }
