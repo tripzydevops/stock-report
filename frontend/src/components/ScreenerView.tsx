@@ -76,6 +76,8 @@ export default function ScreenerView({
     setSearch,
     filters,
     setFilters,
+    multiYearFilters,
+    setMultiYearFilters,
     sectors,
     sortField,
     handleSort,
@@ -289,6 +291,81 @@ export default function ScreenerView({
               {p.label}
             </button>
           ))}
+
+          {/* Step 4c: 5Y Multi-Year US GAAP Filter Pills (strictly scoped by accounting basis) */}
+          <span className="h-4 w-px bg-slate-800 mx-0.5 hidden sm:inline-block" />
+          <button
+            type="button"
+            disabled={assetTab === 'bist_stock'}
+            title={
+              assetTab === 'bist_stock'
+                ? 'US GAAP only — BIST multi-year backfill in progress'
+                : '5-year Revenue CAGR >= 10% across 6 annual US GAAP filings'
+            }
+            onClick={() =>
+              setMultiYearFilters((prev) => ({
+                ...prev,
+                revCagr5yMin: prev.revCagr5yMin === 10 ? null : 10,
+              }))
+            }
+            className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              assetTab === 'bist_stock'
+                ? 'bg-slate-950/30 border-slate-800/60 text-slate-600 cursor-not-allowed'
+                : multiYearFilters.revCagr5yMin === 10
+                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            5Y Rev CAGR ≥ 10% (US)
+          </button>
+          <button
+            type="button"
+            disabled={assetTab === 'bist_stock'}
+            title={
+              assetTab === 'bist_stock'
+                ? 'US GAAP only — BIST multi-year backfill in progress'
+                : 'Positive Free Cash Flow in all 5 of the last 5 annual US GAAP filings'
+            }
+            onClick={() =>
+              setMultiYearFilters((prev) => ({
+                ...prev,
+                consistentPositiveFcf5y: !prev.consistentPositiveFcf5y,
+              }))
+            }
+            className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              assetTab === 'bist_stock'
+                ? 'bg-slate-950/30 border-slate-800/60 text-slate-600 cursor-not-allowed'
+                : multiYearFilters.consistentPositiveFcf5y
+                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            Positive FCF 5/5Y (US)
+          </button>
+          <button
+            type="button"
+            disabled={assetTab === 'bist_stock'}
+            title={
+              assetTab === 'bist_stock'
+                ? 'US GAAP only — BIST multi-year backfill in progress'
+                : '5-year average ROE >= 15% across 5 annual US GAAP filings'
+            }
+            onClick={() =>
+              setMultiYearFilters((prev) => ({
+                ...prev,
+                avgRoe5yMin: prev.avgRoe5yMin === 15 ? null : 15,
+              }))
+            }
+            className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              assetTab === 'bist_stock'
+                ? 'bg-slate-950/30 border-slate-800/60 text-slate-600 cursor-not-allowed'
+                : multiYearFilters.avgRoe5yMin === 15
+                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            5Y Avg ROE ≥ 15% (US)
+          </button>
 
           {hiddenNoDataCount > 0 && (
             <span className="ml-auto text-[11px] text-slate-400 inline-flex items-center gap-1">

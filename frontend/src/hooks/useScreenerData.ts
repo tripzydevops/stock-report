@@ -4,6 +4,13 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { normalizeSearch } from '../lib/searchNormalize';
 import { SCREENER_STORAGE_KEY } from '../lib/stockWorkspaceHelpers';
+import {
+  EMPTY_MULTI_YEAR_FILTERS,
+  hasActiveMultiYearFilters,
+  matchesMultiYearFilters,
+  type MultiYearFundamentalMetrics,
+  type MultiYearScreenerFilters,
+} from '../lib/multiYearScreener';
 
 export type ScreenerAssetTab = 'all' | 'us_stock' | 'bist_stock' | 'etf' | 'reit_bdc' | 'tefas';
 export type ScreenerViewMode = 'score' | 'raw';
@@ -71,6 +78,7 @@ export interface ScreenerRow {
   value_score: number | null;
   value_band: 'Undervalued' | 'Fair' | 'Pricey' | null;
   composite_score: number | null;
+  multi_year: MultiYearFundamentalMetrics | null;
 }
 
 export interface ScreenerRangeFilters {
@@ -135,6 +143,7 @@ export function useScreenerData() {
   const [preset, setPreset] = useState<ScreenerPresetId>('none');
   const [search, setSearch] = useState<string>('');
   const [filters, setFilters] = useState<ScreenerRangeFilters>(EMPTY_RANGE_FILTERS);
+  const [multiYearFilters, setMultiYearFilters] = useState<MultiYearScreenerFilters>(EMPTY_MULTI_YEAR_FILTERS);
   const [sortField, setSortField] = useState<ScreenerSortField>('composite_score');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const hydratedRef = useRef(false);
@@ -198,6 +207,30 @@ export function useScreenerData() {
         if (batch.length < PAGE_SIZE) break;
       }
 
+      // Fetch multi-year US GAAP summary (non-fatal if unavailable)
+      const multiYearMap = new Map<string, MultiYearFundamentalMetrics>();
+      const { data: myData } = await supabase
+        .from('v_multi_year_fundamentals')
+        .select('*')
+        .limit(2000);
+      for (const m of (myData || []) as Record<string, unknown>[]) {
+        const aid = String(m.asset_id ?? '');
+        if (!aid) continue;
+        multiYearMap.set(aid, {
+          asset_id: aid,
+          symbol: String(m.symbol ?? ''),
+          accounting_basis: String(m.accounting_basis ?? 'US_GAAP'),
+          annual_years: Number(m.annual_years ?? 0),
+          latest_period_end: m.latest_period_end ? String(m.latest_period_end) : null,
+          rev_cagr_5y_pct: toNum(m.rev_cagr_5y_pct),
+          fcf_reported_years_5y: Number(m.fcf_reported_years_5y ?? 0),
+          fcf_positive_years_5y: Number(m.fcf_positive_years_5y ?? 0),
+          roe_reported_years_5y: Number(m.roe_reported_years_5y ?? 0),
+          avg_roe_5y_pct: toNum(m.avg_roe_5y_pct),
+          min_roe_5y_pct: toNum(m.min_roe_5y_pct),
+        });
+      }
+
       const parsed: ScreenerRow[] = allData.map((r: Record<string, unknown>) => ({
         asset_id: String(r.asset_id ?? ''),
         symbol: String(r.symbol ?? ''),
@@ -239,6 +272,7 @@ export function useScreenerData() {
         value_score: toNum(r.value_score),
         value_band: (r.value_band as ScreenerRow['value_band']) || null,
         composite_score: toNum(r.composite_score),
+        multi_year: multiYearMap.get(String(r.asset_id ?? '')) ?? null,
       }));
 
       setRows(parsed);
@@ -286,6 +320,7 @@ export function useScreenerData() {
     setPreset('none');
     setSearch('');
     setFilters(EMPTY_RANGE_FILTERS);
+    setMultiYearFilters(EMPTY_MULTI_YEAR_FILTERS);
   }, []);
 
   const { filteredRows, hiddenNoDataCount } = useMemo(() => {
@@ -394,6 +429,14 @@ export function useScreenerData() {
       }
       if (filters.sector && r.sector !== filters.sector) return false;
 
+      // 4. Multi-Year US GAAP Filters (strictly scoped by accounting_basis)
+      if (hasActiveMultiYearFilters(multiYearFilters)) {
+        if (!matchesMultiYearFilters(r.multi_year, multiYearFilters, r.market)) {
+          if (!r.multi_year) hiddenForNull++;
+          return false;
+        }
+      }
+
       return true;
     });
 
@@ -416,7 +459,7 @@ export function useScreenerData() {
     });
 
     return { filteredRows: sorted, hiddenNoDataCount: hiddenForNull };
-  }, [rows, assetTab, search, preset, filters, sortField, sortDir]);
+  }, [rows, assetTab, search, preset, filters, multiYearFilters, sortField, sortDir]);
 
   return {
     rows,
@@ -435,6 +478,8 @@ export function useScreenerData() {
     setSearch,
     filters,
     setFilters,
+    multiYearFilters,
+    setMultiYearFilters,
     sectors,
     sortField,
     sortDir,
