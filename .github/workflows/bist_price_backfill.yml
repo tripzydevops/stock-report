@@ -6,12 +6,12 @@ on:
       symbols:
         description: 'Comma-separated BIST tickers (leave blank to auto-pick clean <400-bar tickers)'
         required: false
-        default: 'ACSEL.IS,ADEL.IS,AFYON.IS,AGESA.IS,TRCAS.IS,VAKKO.IS,VESBE.IS,YATAS.IS,YYLGD.IS,ZRGYO.IS'
+        default: ''
         type: string
       limit:
         description: 'Batch size when symbols is blank'
         required: false
-        default: '10'
+        default: '25'
         type: string
       dry_run:
         description: 'Dry run (fetch and print stats without writing)'
