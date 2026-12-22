@@ -16,6 +16,7 @@ Usage:
 """
 
 import argparse
+import json
 import sys
 import time
 from datetime import datetime, timezone
@@ -79,14 +80,16 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=10, help="Batch size (default: 10)")
     parser.add_argument("--min-bars", type=int, default=400, help="Skip symbols already having >= min-bars")
     parser.add_argument("--include-flagged", action="store_true", help="Include symbols with unresolved dividend flags")
+    parser.add_argument("--dry-run-jsonl", type=str, default="", help="Optional path to bist_dry_run_282_v2.jsonl to gate mismatched/flagged symbols")
     parser.add_argument("--dry-run", action="store_true", help="Fetch and report stats without writing")
     args = parser.parse_args()
 
     client = get_supabase_client()
     explicit = _parse_symbols(args.symbols)
 
-    # Identify tickers with unresolved dividend flags
+    # Identify tickers with unresolved dividend flags (from DB and/or dry-run JSONL)
     flagged_ids: Set[str] = set()
+    flagged_syms: Set[str] = set()
     if not args.include_flagged:
         fl_res = (
             client.table("asset_dividends")
@@ -95,10 +98,20 @@ def main() -> int:
             .execute()
         )
         flagged_ids = {r["asset_id"] for r in (fl_res.data or []) if r.get("asset_id")}
+        if args.dry_run_jsonl and Path(args.dry_run_jsonl).exists():
+            for line in Path(args.dry_run_jsonl).read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                if (rec.get("mismatch", 0) or 0) > 0 or (rec.get("rights", 0) or 0) > 0:
+                    flagged_syms.add(str(rec.get("symbol", "")).upper())
 
     if explicit:
         res = client.table("assets").select("id, symbol").in_("symbol", explicit).execute()
-        targets = res.data or []
+        targets = [
+            a for a in (res.data or [])
+            if args.include_flagged or (a["id"] not in flagged_ids and a["symbol"].upper() not in flagged_syms)
+        ]
     else:
         res = (
             client.table("assets")
@@ -110,7 +123,7 @@ def main() -> int:
         )
         targets = []
         for a in res.data or []:
-            if a["id"] in flagged_ids:
+            if a["id"] in flagged_ids or a["symbol"].upper() in flagged_syms:
                 continue
             cnt_res = (
                 client.table("price_history")
