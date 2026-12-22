@@ -5,6 +5,13 @@ import { DividendAsset } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { KNOWN_DIVIDEND_TRANCHES } from '../lib/dividendForecastMath';
 import { DividendStatusBadge } from './DividendStatusBadge';
+import {
+  BROKER_STORAGE_KEY,
+  DEFAULT_BROKER_CONFIG,
+  clampSettlementLagDays,
+  computeCreditedDate,
+  type BrokerSettlementConfig,
+} from '../lib/brokerSettlement';
 
 export interface RaindropItem {
   id: string;
@@ -149,10 +156,16 @@ function projectEventDates(params: {
 
 function parseMonthAndYearFromAsset(
   asset: DividendAsset,
-  dateBasis: 'payDate' | 'exDate' = 'payDate',
-  windowStartYear: number
+  dateBasis: 'credited' | 'payDate' | 'exDate' = 'credited',
+  windowStartYear: number,
+  settlementLagDays: number = 0
 ): { month: number; year: number } {
-  const targetDateStr = dateBasis === 'payDate' ? (asset.nextPaymentDate || asset.nextExDate) : (asset.nextExDate || asset.nextPaymentDate);
+  const targetDateStr =
+    dateBasis === 'exDate'
+      ? asset.nextExDate || asset.nextPaymentDate
+      : dateBasis === 'credited'
+        ? computeCreditedDate(asset.nextPaymentDate, asset.nextExDate, settlementLagDays) || undefined
+        : asset.nextPaymentDate || asset.nextExDate;
   const parsed = parseValidIsoDate(targetDateStr);
   if (parsed) {
     return { month: parsed.getUTCMonth(), year: parsed.getUTCFullYear() };
@@ -212,7 +225,42 @@ export default function DividendRaindropCalendar({
   onSelectTicker,
 }: DividendRaindropCalendarProps) {
   const { language } = useLanguage();
-  const [dateBasis, setDateBasis] = useState<'payDate' | 'exDate'>('payDate');
+  const [dateBasis, setDateBasis] = useState<'credited' | 'payDate' | 'exDate'>('credited');
+  const [brokerConfig, setBrokerConfig] = useState<BrokerSettlementConfig>(() => {
+    if (typeof window === 'undefined') return DEFAULT_BROKER_CONFIG;
+    try {
+      const raw = window.localStorage.getItem(BROKER_STORAGE_KEY);
+      if (!raw) return DEFAULT_BROKER_CONFIG;
+      const parsed = JSON.parse(raw);
+      return {
+        broker: parsed?.broker === 'CUSTOM' ? 'CUSTOM' : 'MIDAS',
+        settlementLagDays: parsed?.broker === 'CUSTOM' ? clampSettlementLagDays(Number(parsed?.settlementLagDays)) : 0,
+      };
+    } catch {
+      return DEFAULT_BROKER_CONFIG;
+    }
+  });
+
+  const updateBrokerConfig = (next: BrokerSettlementConfig) => {
+    setBrokerConfig(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(BROKER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
+
+  const resolveBucketDate = (payDateStr: string | undefined, exDateStr: string | undefined): Date | null => {
+    const chosen =
+      dateBasis === 'exDate'
+        ? exDateStr
+        : dateBasis === 'credited'
+          ? computeCreditedDate(payDateStr, exDateStr, brokerConfig.settlementLagDays) || payDateStr
+          : payDateStr;
+    return parseValidIsoDate(chosen);
+  };
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'ESTIMATED'>('ALL');
   const [showMethodologyInfo, setShowMethodologyInfo] = useState<boolean>(false);
@@ -250,7 +298,12 @@ export default function DividendRaindropCalendar({
     for (const asset of dividendAssets) {
       if (asset.shares <= 0) continue;
 
-      const { month: baseMonth, year: baseYear } = parseMonthAndYearFromAsset(asset, dateBasis, windowStartYear);
+      const { month: baseMonth, year: baseYear } = parseMonthAndYearFromAsset(
+        asset,
+        dateBasis,
+        windowStartYear,
+        brokerConfig.settlementLagDays
+      );
       const isUsd = asset.currency === 'USD';
       const yieldPct = asset.dividendYield || 0;
       const annualAmount = asset.annualPayout || (asset.shares * (asset.currentPrice || 0) * (yieldPct / 100));
@@ -278,7 +331,7 @@ export default function DividendRaindropCalendar({
           const hintParsed = parseValidIsoDate(trancheDateHint);
           const hintExDay = hintParsed ? hintParsed.getUTCDate() : 18;
 
-          const declaredBasisDate = dateBasis === 'payDate' ? parsedDeclaredPay : parsedDeclaredEx;
+          const declaredBasisDate = dateBasis === 'exDate' ? parsedDeclaredEx : parsedDeclaredPay;
           const isEventConfirmed = Boolean(
             canConfirmEvent &&
             declaredBasisDate &&
@@ -315,7 +368,7 @@ export default function DividendRaindropCalendar({
           }
 
           const trancheTRY = isUsd ? trancheAmount * usdTryRate : trancheAmount;
-          const bucketDate = parseValidIsoDate(dateBasis === 'payDate' ? tranchePayDate : trancheExDate);
+          const bucketDate = resolveBucketDate(tranchePayDate, trancheExDate);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -396,7 +449,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perMonthTRY = isUsd ? perMonthAmount * usdTryRate : perMonthAmount;
-          const bucketDate = parseValidIsoDate(dateBasis === 'payDate' ? payDateStr : exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -472,7 +525,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perQuarterTRY = isUsd ? perQuarterAmount * usdTryRate : perQuarterAmount;
-          const bucketDate = parseValidIsoDate(dateBasis === 'payDate' ? payDateStr : exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -550,7 +603,7 @@ export default function DividendRaindropCalendar({
           }
 
           const perHalfTRY = isUsd ? perHalfAmount * usdTryRate : perHalfAmount;
-          const bucketDate = parseValidIsoDate(dateBasis === 'payDate' ? payDateStr : exDateStr);
+          const bucketDate = resolveBucketDate(payDateStr, exDateStr);
           const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : targetMonth;
 
           const raindropItem: RaindropItem = {
@@ -618,7 +671,7 @@ export default function DividendRaindropCalendar({
         }
 
         const payoutTRY = isUsd ? payout * usdTryRate : payout;
-        const bucketDate = parseValidIsoDate(dateBasis === 'payDate' ? payDateStr : exDateStr);
+        const bucketDate = resolveBucketDate(payDateStr, exDateStr);
         const bucketMonth = bucketDate ? bucketDate.getUTCMonth() : baseMonth;
 
         const raindropItem: RaindropItem = {
@@ -664,7 +717,7 @@ export default function DividendRaindropCalendar({
     }
 
     return buckets;
-  }, [dividendAssets, usdTryRate, currencyMode, dateBasis, language]);
+  }, [dividendAssets, usdTryRate, currencyMode, dateBasis, brokerConfig.settlementLagDays, language]);
 
   // Aggregate Intelligence Statistics
   const totals = useMemo(() => {
@@ -872,11 +925,22 @@ export default function DividendRaindropCalendar({
           </div>
 
           {/* Date Basis Toggle: Pay Date vs Ex-Date */}
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
             <span className="text-[11px] font-bold text-slate-500">
               {language === 'tr' ? 'Tarih Bazı:' : 'Basis:'}
             </span>
             <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
+              <button
+                type="button"
+                onClick={() => setDateBasis('credited')}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                  dateBasis === 'credited'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {language === 'tr' ? 'Hesaba Geçiş' : 'Credited'}
+              </button>
               <button
                 type="button"
                 onClick={() => setDateBasis('payDate')}
@@ -900,6 +964,44 @@ export default function DividendRaindropCalendar({
                 {language === 'tr' ? 'Hak Kullanımı (Ex)' : 'Ex-Dividend Date'}
               </button>
             </div>
+            {dateBasis === 'credited' && (
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 px-2 py-1 border border-slate-200 dark:border-slate-700 text-[11px]">
+                <select
+                  aria-label={language === 'tr' ? 'Aracı Kurum' : 'Broker'}
+                  value={brokerConfig.broker}
+                  onChange={(e) => {
+                    const nextBroker = e.target.value === 'CUSTOM' ? 'CUSTOM' : 'MIDAS';
+                    updateBrokerConfig({
+                      broker: nextBroker,
+                      settlementLagDays: nextBroker === 'MIDAS' ? 0 : Math.max(1, brokerConfig.settlementLagDays),
+                    });
+                  }}
+                  className="bg-transparent font-bold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                >
+                  <option value="MIDAS">Midas (T+0)</option>
+                  <option value="CUSTOM">{language === 'tr' ? 'Diğer' : 'Custom'}</option>
+                </select>
+                {brokerConfig.broker === 'CUSTOM' && (
+                  <select
+                    aria-label={language === 'tr' ? 'Valör Günü' : 'Settlement Lag Days'}
+                    value={brokerConfig.settlementLagDays}
+                    onChange={(e) =>
+                      updateBrokerConfig({
+                        broker: 'CUSTOM',
+                        settlementLagDays: clampSettlementLagDays(Number(e.target.value)),
+                      })
+                    }
+                    className="bg-transparent font-mono font-bold text-blue-600 dark:text-blue-400 focus:outline-none cursor-pointer"
+                  >
+                    {[0, 1, 2, 3, 4, 5].map((d) => (
+                      <option key={d} value={d}>
+                        +{d}d
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
