@@ -67,24 +67,25 @@ def test_bonus_issue_capital_ratio_adjusts_ccola_2024_and_keeps_latest_1_to_1():
 
 
 def test_rights_issue_after_dividend_is_flagged_and_not_auto_adjusted():
-    raw = [
-        {
-            "SHHE_TIP_KODU": "04",
-            "SHHE_TARIH": 1716768000000,  # 2024-05-27
-            "SHHE_NAKIT_TM_ORAN": 200.0,
-            "HSP_BOLUNME_SONRASI_SERMAYE": 100000000.0,
-        },
-        {
-            "SHHE_TIP_KODU": "01",  # Paid-in rights issue (bedelli)
-            "SHHE_TARIH": 1723593600000,  # 2024-08-14
-            "HSP_BOLUNME_SONRASI_SERMAYE": 200000000.0,
-        },
-    ]
-    rows = parse_isyatirim_cash_dividends("XYZ", raw)
-    assert len(rows) == 1
-    assert rows[0]["needs_rights_reconciliation"] is True
-    # Must NOT be divided by 2 blindly
-    assert rows[0]["gross_amount"] == 2.0
+    for tip_code in ("01", "07", "08"):  # rights issue, restrictive rights, and unknown code
+        raw = [
+            {
+                "SHHE_TIP_KODU": "04",
+                "SHHE_TARIH": 1716768000000,  # 2024-05-27
+                "SHHE_NAKIT_TM_ORAN": 200.0,
+                "HSP_BOLUNME_SONRASI_SERMAYE": 100000000.0,
+            },
+            {
+                "SHHE_TIP_KODU": tip_code,
+                "SHHE_TARIH": 1723593600000,  # 2024-08-14
+                "HSP_BOLUNME_SONRASI_SERMAYE": 200000000.0,
+            },
+        ]
+        rows = parse_isyatirim_cash_dividends("XYZ", raw)
+        assert len(rows) == 1
+        assert rows[0]["needs_rights_reconciliation"] is True
+        # Must NOT be divided by 2 blindly
+        assert rows[0]["gross_amount"] == 2.0
 
 
 def test_upsert_matches_within_3_days_and_preserves_yahoo_amount_on_mismatch():

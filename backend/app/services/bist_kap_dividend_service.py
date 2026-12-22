@@ -153,10 +153,13 @@ def parse_isyatirim_cash_dividends(
     clean_sym = str(symbol or "").strip().upper().replace(".IS", "")
     ticker_sym = f"{clean_sym}.IS"
 
-    # Determine latest share capital and dates of any paid-in rights issues (bedelli)
+    # Determine latest share capital and dates of any non-bonus corporate actions
+    # Strict whitelist: only pure bonus issues ('02') and cash dividends ('04') are safe
+    # for capital-ratio split adjustment; any other action (e.g. '01', '03', '07', unknown)
+    # occurring after a dividend's ex_date blocks auto-adjustment.
     latest_capital: Optional[float] = None
     latest_cap_ms: float = -1.0
-    rights_issue_dates: List[str] = []
+    non_bonus_action_dates: List[str] = []
 
     for row in raw_rows or []:
         ms = _safe_float(row.get("SHHE_TARIH")) or 0.0
@@ -165,10 +168,10 @@ def parse_isyatirim_cash_dividends(
             latest_cap_ms = ms
             latest_capital = cap
         tip = str(row.get("SHHE_TIP_KODU") or "").strip()
-        if tip in {"01", "03", "07"}:
+        if tip and tip not in {"02", "04", "99"}:
             rd = _ms_to_istanbul_date(ms)
             if rd:
-                rights_issue_dates.append(rd)
+                non_bonus_action_dates.append(rd)
 
     parsed_by_ex: Dict[str, Dict[str, Any]] = {}
     for row in raw_rows or []:
@@ -209,14 +212,14 @@ def parse_isyatirim_cash_dividends(
             wht = bist_statutory_wht_rate(pay_date or ex_date)
             net_tl = round(gross_tl * (1.0 - wht), 6)
 
-        # Bonus-issue split adjustment via capital ratio (blocked if a rights issue occurred later)
+        # Bonus-issue split adjustment via capital ratio (blocked if any non-bonus action occurred later)
         row_cap = _safe_float(row.get("HSP_BOLUNME_SONRASI_SERMAYE"))
-        has_later_rights = any(rd > ex_date for rd in rights_issue_dates)
+        has_later_non_bonus = any(rd > ex_date for rd in non_bonus_action_dates)
         needs_rights_reconciliation = False
         at_latest_capital = True
         if row_cap and latest_capital and row_cap < latest_capital * 0.999:
             at_latest_capital = False
-            if has_later_rights:
+            if has_later_non_bonus:
                 needs_rights_reconciliation = True
             else:
                 factor = row_cap / latest_capital
