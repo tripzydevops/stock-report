@@ -113,10 +113,22 @@ export default function DividendYieldBandsCard({
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               {isTr ? 'Tarihsel Temettü Verimi Bantları (TTM)' : 'Historical Dividend Yield Bands (TTM)'}
             </h2>
-            {result.current !== null && (
-              <span className="text-xs font-mono font-bold text-emerald-500">
-                {result.current.toFixed(2)}%{result.currentIsNetBased ? (isTr ? ' (net)' : ' (net)') : ''}
+            {result.currentIsStale ? (
+              <span className="text-xs font-mono font-bold text-slate-400">
+                0.00%{' '}
+                {result.current !== null && (
+                  <span className="font-normal">
+                    ({isTr ? 'son' : 'last'}: {result.current.toFixed(2)}%
+                    {result.currentDate ? ` · ${result.currentDate}` : ''})
+                  </span>
+                )}
               </span>
+            ) : (
+              result.current !== null && (
+                <span className="text-xs font-mono font-bold text-emerald-500">
+                  {result.current.toFixed(2)}%{result.currentIsNetBased ? ' (net)' : ''}
+                </span>
+              )
             )}
             {result.percentileRank !== null && (
               <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">

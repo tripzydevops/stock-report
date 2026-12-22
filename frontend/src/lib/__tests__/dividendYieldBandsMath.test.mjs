@@ -153,3 +153,21 @@ test('filters out mismatched currency dividends and handles non-dividend stocks 
   assert.equal(none.available, false);
   assert.equal(none.reason, 'no_dividends');
 });
+
+test('marks currentIsStale and omits percentileRank when latest TTM yield has lapsed to 0%', () => {
+  // Bars from 2022 through late 2026; payouts in 2022-2025, skipped 2026 (lapsed > 365d)
+  const dates = makeWeeklyDates(2022, 250);
+  const bars = dates.map((date) => ({ date, close: 100 }));
+  const dividends = [
+    { ex_date: '2022-06-30', amount: 4.0, currency: 'TRY' },
+    { ex_date: '2023-07-31', amount: 4.0, currency: 'TRY' },
+    { ex_date: '2024-07-25', amount: 4.0, currency: 'TRY' },
+    { ex_date: '2025-07-24', amount: 2.0, currency: 'TRY' },
+  ];
+
+  const res = buildDividendYieldBands(bars, dividends, { currency: 'TRY', isBist: true, sampleEvery: 1 });
+  assert.equal(res.available, true);
+  assert.equal(res.currentIsStale, true);
+  assert.equal(res.percentileRank, null);
+  assert.equal(res.current, 2.0);
+});

@@ -41,6 +41,7 @@ export interface DividendYieldBandsResult {
   p90: number | null;
   current: number | null;
   currentDate: string | null;
+  currentIsStale: boolean;
   currentIsNetBased: boolean;
   percentileRank: number | null;
   validCount: number;
@@ -129,6 +130,7 @@ export function buildDividendYieldBands(
     p90: null,
     current: null,
     currentDate: null,
+    currentIsStale: false,
     currentIsNetBased: false,
     percentileRank: null,
     validCount: 0,
@@ -284,9 +286,12 @@ export function buildDividendYieldBands(
     }
   }
 
-  // Only rank current against gross percentiles when current itself is gross-based
+  const latestPoint = points[points.length - 1];
+  const currentIsStale = Boolean(latestPoint && latestPoint.yieldPct === null);
+
+  // Only rank current against gross percentiles when current itself is live (not lapsed/stale) and gross-based
   let percentileRank: number | null = null;
-  if (current !== null && !currentIsNetBased) {
+  if (current !== null && !currentIsNetBased && !currentIsStale) {
     const belowOrEq = sorted.filter((v) => v <= current!).length;
     percentileRank = Math.round((belowOrEq / sorted.length) * 100);
   }
@@ -308,6 +313,7 @@ export function buildDividendYieldBands(
     p90,
     current,
     currentDate,
+    currentIsStale,
     currentIsNetBased,
     percentileRank,
     validCount: grossYields.length,
