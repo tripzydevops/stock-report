@@ -128,7 +128,7 @@ def test_upsert_matches_within_3_days_and_preserves_yahoo_amount_on_mismatch():
     fake_client = SimpleNamespace(table=lambda name: table)
 
     # 1 day off (2024-05-27 vs 2024-05-26) AND mismatched unadjusted amount (7.8626 vs 0.714782)
-    written, _ = upsert_bist_kap_dividends(
+    stats = upsert_bist_kap_dividends(
         "asset-1",
         [{
             "symbol": "CCOLA.IS",
@@ -142,7 +142,9 @@ def test_upsert_matches_within_3_days_and_preserves_yahoo_amount_on_mismatch():
         }],
         client=fake_client,
     )
-    assert written == 1
+    assert stats["written"] == 1
+    assert stats["mismatched_over_1pct"] == 1
+    assert stats["rights_flagged"] == 1
     assert len(table.inserted) == 0
     assert len(table.updated) == 1
     # Preserved existing Yahoo amount and stored official figure in resolution_notes
@@ -150,6 +152,26 @@ def test_upsert_matches_within_3_days_and_preserves_yahoo_amount_on_mismatch():
     assert "KAP_UNADJUSTED_OR_MISMATCH" in table.updated[0]["resolution_notes"]
     # Preserved stored frequency when inferred was None
     assert table.updated[0]["frequency"] == "Annual"
+
+    # Dry-run must perform zero writes while returning the same reconciliation counts
+    dry_stats = upsert_bist_kap_dividends(
+        "asset-1",
+        [{
+            "symbol": "CCOLA.IS",
+            "ex_date": "2024-05-27",
+            "payment_date": None,
+            "amount": 7.8626,
+            "gross_amount": 7.8626,
+            "net_amount": 7.07634,
+            "frequency": None,
+            "needs_rights_reconciliation": True,
+        }],
+        client=fake_client,
+        dry_run=True,
+    )
+    assert dry_stats["written"] == 0
+    assert dry_stats["mismatched_over_1pct"] == 1
+    assert len(table.updated) == 1  # unchanged
 
 
 def test_bist_statutory_wht_rate_boundaries():

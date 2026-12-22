@@ -268,14 +268,24 @@ def upsert_bist_kap_dividends(
     asset_id: str,
     records: List[Dict[str, Any]],
     client=None,
-) -> Tuple[int, int]:
+    dry_run: bool = False,
+) -> Dict[str, int]:
     """
     Idempotently upserts KAP/MKK cash dividend rows into `public.asset_dividends`
-    keyed on `(asset_id, ex_date)`. Preserves stored frequency if `rec['frequency']` is None.
-    Returns `(inserted_or_updated_count, skipped_count)`.
+    keyed on `(asset_id, ex_date)` with a ±3-day match guard.
+    - When `dry_run=True`, performs zero writes and returns reconciliation counts.
+    - Preserves stored `payment_date`, `frequency`, and existing confirmed `source`
+      if already confirmed by the scheduled KAP job.
     """
+    stats = {
+        "written": 0,
+        "matched_within_1pct": 0,
+        "mismatched_over_1pct": 0,
+        "rights_flagged": 0,
+        "no_existing_counterpart": 0,
+    }
     if not asset_id or not records:
-        return 0, 0
+        return stats
     if client is None:
         from app.core.database import get_supabase_client
         client = get_supabase_client()
@@ -312,27 +322,32 @@ def upsert_bist_kap_dividends(
         return best_row
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    written = 0
-    skipped = 0
 
     for rec in records:
         ex_date = rec["ex_date"]
         existing = _find_matching_existing(ex_date)
         eff_freq = rec.get("frequency") or stored_freq or "Annual"
         eff_pay_date = rec.get("payment_date") or (existing.get("payment_date") if existing else None)
+        eff_source = (
+            existing.get("source")
+            if (existing and existing.get("is_confirmed") and existing.get("source"))
+            else "ISYATIRIM_KAP"
+        )
 
         eff_amount = rec["amount"]
         eff_gross = rec["gross_amount"]
         eff_net = rec["net_amount"]
         res_notes = None
 
-        # Reconcile against existing Yahoo amount: if off by >1% or flagged for rights issue,
-        # keep existing split-adjusted amount and record official figure in resolution_notes.
+        if rec.get("needs_rights_reconciliation"):
+            stats["rights_flagged"] += 1
+
         if existing:
             prev_amt = _safe_float(existing.get("amount"))
             if prev_amt and prev_amt > 0:
                 ratio = eff_gross / prev_amt
                 if rec.get("needs_rights_reconciliation") or abs(ratio - 1.0) > 0.01:
+                    stats["mismatched_over_1pct"] += 1
                     logger.warning(
                         "Dividend reconciliation mismatch for %s %s: kap_gross=%.6f vs existing=%.6f (ratio=%.4f)",
                         rec["symbol"], ex_date, eff_gross, prev_amt, ratio,
@@ -341,6 +356,15 @@ def upsert_bist_kap_dividends(
                     eff_amount = prev_amt
                     eff_gross = prev_amt
                     eff_net = round(prev_amt * (1.0 - bist_statutory_wht_rate(eff_pay_date or ex_date)), 6)
+                else:
+                    stats["matched_within_1pct"] += 1
+            else:
+                stats["matched_within_1pct"] += 1
+        else:
+            stats["no_existing_counterpart"] += 1
+
+        if dry_run:
+            continue
 
         row_payload = {
             "asset_id": asset_id,
@@ -353,7 +377,7 @@ def upsert_bist_kap_dividends(
             "currency": "TRY",
             "frequency": eff_freq,
             "is_confirmed": True,
-            "source": "ISYATIRIM_KAP",
+            "source": eff_source,
             "resolution_notes": res_notes,
             "updated_at": now_iso,
         }
@@ -362,6 +386,6 @@ def upsert_bist_kap_dividends(
             client.table("asset_dividends").update(row_payload).eq("id", existing["id"]).execute()
         else:
             client.table("asset_dividends").insert(row_payload).execute()
-        written += 1
+        stats["written"] += 1
 
-    return written, skipped
+    return stats
