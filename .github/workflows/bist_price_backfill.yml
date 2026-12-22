@@ -1,10 +1,18 @@
-name: BIST 5Y Price History Backfill (Manual)
+name: Price History Backfill (Manual - BIST 5Y / US 7Y)
 
 on:
   workflow_dispatch:
     inputs:
+      market:
+        description: 'Target market (BIST = 5Y, US = 7Y)'
+        required: true
+        default: 'BIST'
+        type: choice
+        options:
+          - BIST
+          - US
       symbols:
-        description: 'Comma-separated BIST tickers (leave blank to auto-pick clean <400-bar tickers)'
+        description: 'Comma-separated tickers (leave blank to auto-pick next batch)'
         required: false
         default: ''
         type: string
@@ -21,7 +29,7 @@ on:
 
 jobs:
   backfill-bist-prices:
-    name: Backfill 5Y BIST Price History
+    name: Backfill Price History
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,21 +46,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Run BIST 5Y Price History Backfill
+      - name: Run Price History Backfill
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_KEY }}
+          INPUT_MARKET: ${{ github.event.inputs.market }}
           INPUT_SYMBOLS: ${{ github.event.inputs.symbols }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          ARGS="--limit ${INPUT_LIMIT:-10}"
+          ARGS="--market ${INPUT_MARKET:-BIST} --limit ${INPUT_LIMIT:-25}"
           if [ -n "$INPUT_SYMBOLS" ]; then
             ARGS="$ARGS --symbols $INPUT_SYMBOLS"
           fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             ARGS="$ARGS --dry-run"
           fi
-          python backend/scripts/backfill_bist_price_history.py $ARGS
+          python backend/scripts/backfill_price_history.py $ARGS

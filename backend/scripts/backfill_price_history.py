@@ -1,319 +1,204 @@
 """
-Historical Price & Technical Indicator Backfill Script
-=====================================================
-Backfills 1-year OHLCV history and computes full technical indicators (EMA20/50/200,
-RSI14, MACD, ATR14, BB, Volume Ratio) for active database assets with insufficient history (< 200 bars).
-Optionally executes quantitative & institutional screeners to populate fresh trade setups.
+Resumable Multi-Market Price History Backfill (`public.price_history`).
+
+Supports both BIST (5Y default) and US (7Y default, so 5-year annual filing-date P/E
+medians have full price coverage even for non-calendar fiscal years).
+
+Uses `yfinance` (`auto_adjust=False`) so:
+  - `close` = split-adjusted (NOT dividend-adjusted), matching P/E, P/S, and Dividend Yield bands.
+  - `adj_close` = dividend + split adjusted.
+  - Market-aware gating: BIST skips symbols with unresolved `KAP_UNADJUSTED_OR_MISMATCH`
+    dividend flags (DB or `--dry-run-jsonl`); US skips the BIST gate.
+  - Naturally resumable via bar-count threshold (`--min-bars`: 400 for BIST, 1000 for US).
 
 Usage:
-    python backend/scripts/backfill_price_history.py [--market US|BIST|ALL] [--batch-size 35] [--screen]
+    python backend/scripts/backfill_price_history.py --market US --limit 25
+    python backend/scripts/backfill_price_history.py --market BIST --limit 25
 """
-import sys
-import os
+
 import argparse
-import logging
+import json
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Set
-import pandas as pd
 
-# Load env variables from backend/.env
-env_path = Path(__file__).resolve().parent.parent / ".env"
-if env_path.exists():
-    from dotenv import load_dotenv
-    load_dotenv(env_path)
+import yfinance as yf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.database import get_supabase_client, upsert_rows
-from app.services.data_fetcher import fetch_us_prices, fetch_bist_prices, _normalize_ohlcv_columns
-from app.services.indicators import compute_all_indicators
-from app.services.market_regime import get_all_regimes
-from app.services.screener import run_all_screens
-from app.services.institutional_screener import run_institutional_screens
-from app.services.signal_persistence import persist_trade_signals
-from app.services.ai_analyst import batch_analyze_signals
-
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger("backfill")
+from app.core.database import get_supabase_client
 
 
-def load_candidate_assets(client, market_filter: str = "ALL", min_bars: int = 200) -> List[Dict]:
-    """Find active assets that have fewer than min_bars price history rows in Supabase."""
-    query = client.table("assets").select("id, symbol, name, market, asset_class").eq("is_active", True)
-    if market_filter in ("US", "BIST"):
-        query = query.eq("market", market_filter)
-    
-    assets_res = query.execute()
-    all_assets = assets_res.data or []
-    logger.info(f"Loaded {len(all_assets)} active assets for market: {market_filter}")
-    
-    # Check current price_history counts via direct SQL or grouped query
-    # Supabase PostgREST doesn't support GROUP BY directly via client, so we sample / query existing counts
-    # Or query existing distinct dates
-    try:
-        # Query existing asset_ids with price history
-        sql = f"""
-        SELECT asset_id, count(*) as bar_count 
-        FROM price_history 
-        GROUP BY asset_id;
-        """
-        counts_res = client.rpc("execute_sql", {"query": sql}).execute() if hasattr(client, "rpc") else None
-    except Exception:
-        counts_res = None
-
-    # Fallback if RPC is not enabled: query assets where price history is thin
-    counts_map = {}
-    if counts_res and counts_res.data:
-        for r in counts_res.data:
-            counts_map[r["asset_id"]] = r["bar_count"]
-    else:
-        # Sample check: fetch latest 500 price history entries
-        pass
-
-    candidates = []
-    for a in all_assets:
-        cnt = counts_map.get(a["id"], 0)
-        if cnt < min_bars:
-            candidates.append(a)
-
-    logger.info(f"Identified {len(candidates)} assets with < {min_bars} bars eligible for 1-year backfill.")
-    return candidates if candidates else all_assets
-
-
-def backfill_prices(client, assets: List[Dict], batch_size: int = 35) -> Dict[str, pd.DataFrame]:
-    """Fetch 1-year OHLCV for assets and upsert all 252 bars to price_history."""
-    asset_id_map = {a["symbol"]: a["id"] for a in assets}
-    clean_map = {a["symbol"].replace(".IS", "").upper(): a for a in assets}
-    
-    us_assets = [a["symbol"] for a in assets if a.get("market") == "US"]
-    bist_assets = [a["symbol"] for a in assets if a.get("market") == "BIST"]
-
-    enriched_results: Dict[str, pd.DataFrame] = {}
-    now_utc = datetime.now(timezone.utc).isoformat()
-
-    # 1. US Assets backfill
-    if us_assets:
-        logger.info(f"Backfilling {len(us_assets)} US assets in batches of {batch_size}...")
-        for i in range(0, len(us_assets), batch_size):
-            batch = us_assets[i:i + batch_size]
-            logger.info(f"Fetching US batch {i//batch_size + 1}/{(len(us_assets)-1)//batch_size + 1}: {len(batch)} tickers ({batch[:5]}...)")
-            prices = fetch_us_prices(batch, period="1y")
-            
-            rows_to_upsert = []
-            for sym, df in prices.items():
-                if df.empty:
-                    continue
-                asset_id = asset_id_map.get(sym) or clean_map.get(sym.upper(), {}).get("id")
-                if not asset_id:
-                    continue
-
-                edf = compute_all_indicators(df)
-                enriched_results[sym] = edf
-
-                for idx, row in df.iterrows():
-                    dt = idx if isinstance(idx, datetime) else pd.to_datetime(idx)
-                    dt_str = dt.strftime("%Y-%m-%d")
-                    rows_to_upsert.append({
-                        "asset_id": asset_id,
-                        "date": dt_str,
-                        "open": float(row.get("open", 0)) if pd.notna(row.get("open")) else None,
-                        "high": float(row.get("high", 0)) if pd.notna(row.get("high")) else None,
-                        "low": float(row.get("low", 0)) if pd.notna(row.get("low")) else None,
-                        "close": float(row["close"]),
-                        "adj_close": float(row.get("adj_close", row["close"])) if pd.notna(row.get("adj_close")) else None,
-                        "volume": int(row.get("volume", 0)) if pd.notna(row.get("volume")) else None,
-                        "source": "yahoo",
-                        "observed_at": now_utc,
-                    })
-
-            if rows_to_upsert:
-                # Upsert in chunks of 500
-                for c in range(0, len(rows_to_upsert), 500):
-                    chunk = rows_to_upsert[c:c + 500]
-                    try:
-                        upsert_rows("price_history", chunk, on_conflict="asset_id,date")
-                    except Exception as e:
-                        logger.error(f"Error upserting US price chunk {c}: {e}")
-                logger.info(f"  ✓ Saved {len(rows_to_upsert)} price bars for {len(prices)} US assets.")
-
-    # 2. BIST Assets backfill
-    if bist_assets:
-        logger.info(f"Backfilling {len(bist_assets)} BIST assets in batches of {batch_size}...")
-        for i in range(0, len(bist_assets), batch_size):
-            batch = bist_assets[i:i + batch_size]
-            logger.info(f"Fetching BIST batch {i//batch_size + 1}/{(len(bist_assets)-1)//batch_size + 1}: {len(batch)} tickers ({batch[:5]}...)")
-            prices = fetch_bist_prices(batch, period="1y")
-
-            rows_to_upsert = []
-            for sym, df in prices.items():
-                if df.empty:
-                    continue
-                asset_id = asset_id_map.get(sym) or clean_map.get(sym.replace(".IS", "").upper(), {}).get("id")
-                if not asset_id:
-                    continue
-
-                edf = compute_all_indicators(df)
-                enriched_results[sym] = edf
-
-                for idx, row in df.iterrows():
-                    dt = idx if isinstance(idx, datetime) else pd.to_datetime(idx)
-                    dt_str = dt.strftime("%Y-%m-%d")
-                    rows_to_upsert.append({
-                        "asset_id": asset_id,
-                        "date": dt_str,
-                        "open": float(row.get("open", 0)) if pd.notna(row.get("open")) else None,
-                        "high": float(row.get("high", 0)) if pd.notna(row.get("high")) else None,
-                        "low": float(row.get("low", 0)) if pd.notna(row.get("low")) else None,
-                        "close": float(row["close"]),
-                        "adj_close": float(row.get("adj_close", row["close"])) if pd.notna(row.get("adj_close")) else None,
-                        "volume": int(row.get("volume", 0)) if pd.notna(row.get("volume")) else None,
-                        "source": "yahoo",
-                        "observed_at": now_utc,
-                    })
-
-            if rows_to_upsert:
-                for c in range(0, len(rows_to_upsert), 500):
-                    chunk = rows_to_upsert[c:c + 500]
-                    try:
-                        upsert_rows("price_history", chunk, on_conflict="asset_id,date")
-                    except Exception as e:
-                        logger.error(f"Error upserting BIST price chunk {c}: {e}")
-                logger.info(f"  ✓ Saved {len(rows_to_upsert)} price bars for {len(prices)} BIST assets.")
-
-    return enriched_results
-
-
-def upsert_latest_indicators(client, enriched_prices: Dict[str, pd.DataFrame], asset_id_map: Dict[str, str]):
-    """Computes and upserts the latest technical indicator snapshot for all enriched assets."""
-    indicator_cols = [
-        "ema_20", "ema_50", "ema_200", "rsi_14", "atr_14",
-        "macd", "macd_signal", "macd_histogram",
-        "bb_upper", "bb_middle", "bb_lower",
-        "kc_upper", "kc_lower", "volume_ratio",
-        "high_52w", "low_52w",
-    ]
-    rows = []
-    clean_map = {sym.replace(".IS", "").upper(): aid for sym, aid in asset_id_map.items()}
-
-    for sym, edf in enriched_prices.items():
-        if edf.empty:
+def _parse_symbols(raw: str, market: str) -> List[str]:
+    out: List[str] = []
+    seen: Set[str] = set()
+    for part in (raw or "").split(","):
+        s = part.strip().upper()
+        if not s:
             continue
-        asset_id = asset_id_map.get(sym) or clean_map.get(sym.replace(".IS", "").upper())
-        if not asset_id:
+        if market == "BIST" and not s.endswith(".IS"):
+            s = f"{s}.IS"
+        if s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def fetch_bars(symbol: str, period: str = "5y") -> List[Dict]:
+    # Yahoo Finance uses '-' for US share classes (e.g., BRK.B -> BRK-B)
+    yf_sym = symbol if symbol.endswith(".IS") else symbol.replace(".", "-")
+    df = yf.Ticker(yf_sym).history(period=period, interval="1d", auto_adjust=False)
+    if df is None or df.empty:
+        return []
+    rows: List[Dict] = []
+    for idx, r in df.iterrows():
+        close_val = r.get("Close")
+        if close_val is None or close_val != close_val or float(close_val) <= 0:
             continue
-
-        last_row = edf.iloc[-1]
-        dt = edf.index[-1]
-        dt_str = dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt)[:10]
-
-        row = {"asset_id": asset_id, "date": dt_str}
-        for col in indicator_cols:
-            val = last_row.get(col)
-            row[col] = round(float(val), 6) if pd.notna(val) else None
-        rows.append(row)
-
-    if rows:
-        logger.info(f"Upserting {len(rows)} daily_indicator records...")
-        for c in range(0, len(rows), 200):
-            chunk = rows[c:c + 200]
-            try:
-                upsert_rows("daily_indicators", chunk, on_conflict="asset_id,date")
-            except Exception as e:
-                logger.error(f"Error upserting indicators chunk {c}: {e}")
-        logger.info(f"✅ Successfully upserted {len(rows)} indicator snapshots.")
+        adj_val = r.get("Adj Close")
+        adj_clean = float(adj_val) if (adj_val is not None and adj_val == adj_val and float(adj_val) > 0) else float(close_val)
+        open_val = r.get("Open")
+        high_val = r.get("High")
+        low_val = r.get("Low")
+        vol_val = r.get("Volume")
+        rows.append({
+            "date": idx.strftime("%Y-%m-%d"),
+            "open": round(float(open_val), 6) if (open_val is not None and open_val == open_val) else round(float(close_val), 6),
+            "high": round(float(high_val), 6) if (high_val is not None and high_val == high_val) else round(float(close_val), 6),
+            "low": round(float(low_val), 6) if (low_val is not None and low_val == low_val) else round(float(close_val), 6),
+            "close": round(float(close_val), 6),
+            "adj_close": round(adj_clean, 6),
+            "volume": int(vol_val) if (vol_val is not None and vol_val == vol_val and float(vol_val) >= 0) else 0,
+        })
+    return rows
 
 
-def run_screener_and_persist(client, enriched_prices: Dict[str, pd.DataFrame], assets_list: List[Dict]):
-    """Execute strategy screeners across all enriched assets and persist discovered setups."""
-    logger.info("=" * 60)
-    logger.info(f"🎯 EXECUTING QUANTITATIVE SCREENERS ACROSS {len(enriched_prices)} TICKERS")
-    logger.info("=" * 60)
-
-    assets_map = {a["symbol"]: a for a in assets_list}
-    # Also index by clean symbol
-    for a in assets_list:
-        clean = a["symbol"].replace(".IS", "").upper()
-        if clean not in assets_map:
-            assets_map[clean] = a
-
-    asset_id_map = {a["symbol"]: a["id"] for a in assets_list}
-    for a in assets_list:
-        clean = a["symbol"].replace(".IS", "").upper()
-        if clean not in asset_id_map:
-            asset_id_map[clean] = a["id"]
-
-    regimes = get_all_regimes()
-    logger.info(f"Market Regimes: US={regimes.get('US', {}).get('regime')}, BIST={regimes.get('BIST', {}).get('regime')}")
-
-    std_signals = run_all_screens(enriched_prices, assets_map)
-    inst_signals = run_institutional_screens(enriched_prices, assets_map)
-    all_signals = std_signals + inst_signals
-    logger.info(f"Found {len(all_signals)} potential trade signals ({len(std_signals)} standard + {len(inst_signals)} institutional).")
-
-    if not all_signals:
-        logger.info("No new setups qualified under current regime filters.")
-        return
-
-    # Prepare indicators map for AI analysis
-    indicators_map = {}
-    for sym, edf in enriched_prices.items():
-        if not edf.empty:
-            last = edf.iloc[-1]
-            indicators_map[sym] = {
-                k: round(float(v), 4) if pd.notna(v) else None
-                for k, v in last.items()
-            }
-
-    # AI batch analysis
-    analyzed_signals = batch_analyze_signals(all_signals, indicators_map, regimes, assets_map)
-    logger.info(f"AI analyzed {len(analyzed_signals)} signals. Persisting to trade_signals table...")
-
-    res = persist_trade_signals(client, analyzed_signals, asset_id_map)
-    logger.info(f"✅ Trade signals persistence complete: {res}")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="MarketPulse Historical Price Backfill")
-    parser.add_argument("--market", default="ALL", choices=["ALL", "US", "BIST"], help="Market to backfill")
-    parser.add_argument("--batch-size", type=int, default=35, help="Batch size for price downloads")
-    parser.add_argument("--symbols", type=str, default=None, help="Comma-separated list of symbols to backfill")
-    parser.add_argument("--limit", type=int, default=None, help="Max assets to process (for testing)")
-    parser.add_argument("--screen", action="store_true", default=True, help="Run screeners and generate trade signals after backfill")
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Resumable multi-market price_history backfill")
+    parser.add_argument("--market", choices=["BIST", "US"], default="BIST", help="Target market (BIST or US)")
+    parser.add_argument("--period", type=str, default="", help="yfinance period (default: 7y for US, 5y for BIST)")
+    parser.add_argument("--symbols", type=str, default="", help="Optional comma-separated tickers")
+    parser.add_argument("--limit", type=int, default=25, help="Batch size (default: 25)")
+    parser.add_argument("--min-bars", type=int, default=0, help="Skip symbols with >= min-bars (default: 1000 US, 400 BIST)")
+    parser.add_argument("--include-flagged", action="store_true", help="BIST only: include symbols with unresolved dividend flags")
+    parser.add_argument("--dry-run-jsonl", type=str, default="", help="BIST only: optional JSONL path to gate mismatched symbols")
+    parser.add_argument("--dry-run", action="store_true", help="Fetch and report stats without writing")
     args = parser.parse_args()
 
+    market = args.market.upper()
+    period = args.period or ("7y" if market == "US" else "5y")
+    min_bars = args.min_bars if args.min_bars > 0 else (1000 if market == "US" else 400)
+
     client = get_supabase_client()
-    candidates = load_candidate_assets(client, market_filter=args.market)
+    explicit = _parse_symbols(args.symbols, market)
 
-    if args.symbols:
-        sym_list = {s.strip().upper() for s in args.symbols.split(",")}
-        candidates = [c for c in candidates if c["symbol"].replace(".IS", "").upper() in sym_list or c["symbol"].upper() in sym_list]
-        logger.info(f"Filtered to {len(candidates)} assets matching symbols: {args.symbols}")
-    elif args.limit:
-        candidates = candidates[:args.limit]
-        logger.info(f"Limited backfill to {len(candidates)} candidate assets.")
+    # Market-aware gate: BIST dividend flags apply ONLY to BIST
+    flagged_ids: Set[str] = set()
+    flagged_syms: Set[str] = set()
+    if market == "BIST" and not args.include_flagged:
+        fl_res = (
+            client.table("asset_dividends")
+            .select("asset_id")
+            .like("resolution_notes", "KAP_UNADJUSTED_OR_MISMATCH%")
+            .execute()
+        )
+        flagged_ids = {r["asset_id"] for r in (fl_res.data or []) if r.get("asset_id")}
+        if args.dry_run_jsonl and Path(args.dry_run_jsonl).exists():
+            for line in Path(args.dry_run_jsonl).read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                if (rec.get("mismatch", 0) or 0) > 0 or (rec.get("rights", 0) or 0) > 0:
+                    flagged_syms.add(str(rec.get("symbol", "")).upper())
 
-    if not candidates:
-        logger.info("No candidates requiring backfill.")
-        return
+    if explicit:
+        res = client.table("assets").select("id, symbol").in_("symbol", explicit).execute()
+        targets = [
+            a for a in (res.data or [])
+            if market == "US" or args.include_flagged or (a["id"] not in flagged_ids and a["symbol"].upper() not in flagged_syms)
+        ]
+    else:
+        # For US, prioritize symbols that already have rows in financial_statements (so pe_median_5y fills first)
+        if market == "US":
+            fs_res = (
+                client.table("v_multi_year_fundamentals")
+                .select("asset_id, symbol")
+                .is_("pe_median_5y", "null")
+                .order("symbol")
+                .limit(1000)
+                .execute()
+            )
+            pool = [{"id": r["asset_id"], "symbol": r["symbol"]} for r in (fs_res.data or [])]
+        else:
+            res = (
+                client.table("assets")
+                .select("id, symbol")
+                .eq("is_active", True)
+                .eq("market", "BIST")
+                .order("symbol")
+                .execute()
+            )
+            pool = res.data or []
 
-    asset_id_map = {a["symbol"]: a["id"] for a in candidates}
+        targets = []
+        for a in pool:
+            if market == "BIST" and (a["id"] in flagged_ids or a["symbol"].upper() in flagged_syms):
+                continue
+            cnt_res = (
+                client.table("price_history")
+                .select("id", count="exact")
+                .eq("asset_id", a["id"])
+                .limit(1)
+                .execute()
+            )
+            bar_count = cnt_res.count or 0
+            if bar_count < min_bars:
+                targets.append(a)
+                if len(targets) >= args.limit:
+                    break
 
-    # 1. Backfill prices
-    enriched = backfill_prices(client, candidates, batch_size=args.batch_size)
-    logger.info(f"Backfilled prices for {len(enriched)} assets.")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    total_written = 0
+    for a in targets:
+        sym = a["symbol"]
+        aid = a["id"]
+        bars = fetch_bars(sym, period=period)
+        if not bars:
+            print(f"[BACKFILL][{market}] {sym}: 0 bars from yfinance")
+            time.sleep(0.3)
+            continue
 
-    # 2. Upsert indicators
-    upsert_latest_indicators(client, enriched, asset_id_map)
+        zero_vol = sum(1 for b in bars if b["volume"] == 0)
+        if not args.dry_run:
+            payload = [
+                {
+                    "asset_id": aid,
+                    **b,
+                    "source": "yfinance_backfill",
+                    "observed_at": now_iso,
+                }
+                for b in bars
+            ]
+            for i in range(0, len(payload), 250):
+                client.table("price_history").upsert(
+                    payload[i : i + 250], on_conflict="asset_id,date"
+                ).execute()
+            total_written += len(payload)
 
-    # 3. Screen for trade setups
-    if args.screen and enriched:
-        run_screener_and_persist(client, enriched, candidates)
+        mode = "DRY-RUN" if args.dry_run else "WRITTEN"
+        print(
+            f"[BACKFILL][{market}][{mode}] {sym}: {len(bars)} bars "
+            f"({bars[0]['date']}..{bars[-1]['date']}, zero_vol={zero_vol})"
+        )
+        time.sleep(0.3)
 
-    logger.info("=" * 60)
-    logger.info("🎉 BACKFILL & SCREENING PIPELINE FINISHED SUCCESSFULLY")
-    logger.info("=" * 60)
+    print(f"[BACKFILL][{market}] Done. Symbols={len(targets)}, period={period}, rows_written={total_written}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
