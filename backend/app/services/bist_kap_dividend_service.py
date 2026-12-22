@@ -346,7 +346,25 @@ def upsert_bist_kap_dividends(
             prev_amt = _safe_float(existing.get("amount"))
             if prev_amt and prev_amt > 0:
                 ratio = eff_gross / prev_amt
-                if rec.get("needs_rights_reconciliation") or abs(ratio - 1.0) > 0.01:
+                inv_ratio = prev_amt / eff_gross if eff_gross > 0 else 0.0
+                wht_rate = bist_statutory_wht_rate(eff_pay_date or ex_date)
+                gross_from_net_ratio = 1.0 / (1.0 - wht_rate)
+                is_yahoo_duplicate = (
+                    not rec.get("needs_rights_reconciliation")
+                    and any(abs(inv_ratio - k) <= 0.01 for k in (2, 3, 4))
+                )
+                is_net_in_amount = (
+                    not rec.get("needs_rights_reconciliation")
+                    and abs(ratio - gross_from_net_ratio) <= 0.015
+                )
+
+                if is_yahoo_duplicate:
+                    stats["matched_within_1pct"] += 1
+                    res_notes = f"YAHOO_DUPLICATE_REPLACED: prev={prev_amt}, official_gross={eff_gross}"
+                elif is_net_in_amount:
+                    stats["matched_within_1pct"] += 1
+                    res_notes = f"NET_IN_AMOUNT_UPGRADED_TO_GROSS: prev_net={prev_amt}, official_gross={eff_gross}"
+                elif rec.get("needs_rights_reconciliation") or abs(ratio - 1.0) > 0.01:
                     stats["mismatched_over_1pct"] += 1
                     logger.warning(
                         "Dividend reconciliation mismatch for %s %s: kap_gross=%.6f vs existing=%.6f (ratio=%.4f)",
@@ -355,7 +373,7 @@ def upsert_bist_kap_dividends(
                     res_notes = f"KAP_UNADJUSTED_OR_MISMATCH: official_gross={eff_gross}, official_net={eff_net}"
                     eff_amount = prev_amt
                     eff_gross = prev_amt
-                    eff_net = round(prev_amt * (1.0 - bist_statutory_wht_rate(eff_pay_date or ex_date)), 6)
+                    eff_net = round(prev_amt * (1.0 - wht_rate), 6)
                 else:
                     stats["matched_within_1pct"] += 1
             else:

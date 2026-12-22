@@ -185,3 +185,72 @@ def test_infer_bist_frequency_annual_vs_semi_annual_vs_sparse():
     assert infer_bist_frequency(["2024-05-27", "2025-05-26", "2026-05-12"]) == "Annual"
     assert infer_bist_frequency(["2024-04-03", "2024-09-27", "2025-03-28", "2025-09-30"]) == "Semi-Annual"
     assert infer_bist_frequency(["2026-05-12"]) is None
+
+
+def test_upsert_replaces_yahoo_2x_duplicate_and_upgrades_net_in_amount():
+    class _FakeTable:
+        def __init__(self, rows):
+            self.rows = rows
+            self.updated = []
+            self._mode = None
+            self._payload = None
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def eq(self, *_):
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def execute(self):
+            if self._mode == "select":
+                return SimpleNamespace(data=self.rows)
+            if self._mode == "update":
+                self.updated.append(self._payload)
+            return SimpleNamespace(data=[])
+
+    # 1. TUPRS 2023-09-29: Yahoo stored 2x duplicate (15.050896 vs official 7.525448)
+    # 2. FROTO 2026-11-26: DB stored net in amount (2.6095 vs official gross 3.07)
+    table = _FakeTable([
+        {"id": "tuprs-1", "ex_date": "2023-09-29", "amount": 15.050896, "frequency": "Semi-Annual", "payment_date": None},
+        {"id": "froto-1", "ex_date": "2026-11-26", "amount": 2.6095, "frequency": "Semi-Annual", "payment_date": None},
+    ])
+    fake_client = SimpleNamespace(table=lambda name: table)
+
+    stats = upsert_bist_kap_dividends(
+        "asset-1",
+        [
+            {
+                "symbol": "TUPRS.IS",
+                "ex_date": "2023-09-29",
+                "payment_date": None,
+                "amount": 7.525448,
+                "gross_amount": 7.525448,
+                "net_amount": 6.772903,
+                "frequency": "Semi-Annual",
+                "needs_rights_reconciliation": False,
+            },
+            {
+                "symbol": "FROTO.IS",
+                "ex_date": "2026-11-26",
+                "payment_date": None,
+                "amount": 3.07,
+                "gross_amount": 3.07,
+                "net_amount": 2.6095,
+                "frequency": "Semi-Annual",
+                "needs_rights_reconciliation": False,
+            },
+        ],
+        client=fake_client,
+    )
+    assert stats["written"] == 2
+    assert stats["mismatched_over_1pct"] == 0
+    assert table.updated[0]["amount"] == 7.525448
+    assert "YAHOO_DUPLICATE_REPLACED" in table.updated[0]["resolution_notes"]
+    assert table.updated[1]["amount"] == 3.07
+    assert "NET_IN_AMOUNT_UPGRADED_TO_GROSS" in table.updated[1]["resolution_notes"]
