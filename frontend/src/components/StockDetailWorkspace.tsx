@@ -27,6 +27,7 @@ import {
   aggregateConfirmedDividendsBySymbol,
   buildDividendAdjustedSeries,
   computeHoldingTotalReturn,
+  extractDividendSymbolFromNote,
   normalizeTickerKey,
   resolveAssetDividendPerShare,
   type AssetDividendRow,
@@ -50,6 +51,7 @@ import StockSummaryTab from './stock-detail/StockSummaryTab';
 import StockFinancialsTab from './stock-detail/StockFinancialsTab';
 import StockDividendsTab from './stock-detail/StockDividendsTab';
 import StockSignalsPeersTab from './stock-detail/StockSignalsPeersTab';
+import type { HistoricalRegimePoint } from '../app/api/market/regime-history/route';
 import {
   fmtCompact,
   fmtMoney,
@@ -155,6 +157,7 @@ export default function StockDetailWorkspace({
   const [bars, setBars] = useState<OhlcBar[]>([]);
   const [dividends, setDividends] = useState<AssetDividendFull[]>([]);
   const [signals, setSignals] = useState<TradeSignalRecord[]>([]);
+  const [marketRegimeByDate, setMarketRegimeByDate] = useState<Record<string, HistoricalRegimePoint>>({});
   const [peers, setPeers] = useState<ScreenerRow[]>([]);
   const [fundamentals, setFundamentals] = useState<ExtendedFundamentals | null>(null);
   const [loadingFundamentals, setLoadingFundamentals] = useState(true);
@@ -304,7 +307,7 @@ export default function StockDetailWorkspace({
           });
 
         // 3. Fetch bars, dividends, signals, peers, FX rate, and multi-year statements in parallel
-        const [priceRes, divRes, sigRes, peersRes, fxRes, stmtRes] = await Promise.all([
+        const [priceRes, divRes, sigRes, peersRes, fxRes, stmtRes, regimeRes] = await Promise.all([
           supabase
             .from('price_history')
             .select('date, open, high, low, close, volume')
@@ -344,6 +347,9 @@ export default function StockDetailWorkspace({
             .select('period_type, period_end, fiscal_period, source, accounting_basis, currency, is_cumulative, derived, first_filed_at, filed_at, revenue, operating_income, ebitda, net_income, eps, operating_cash_flow, capex, free_cash_flow, total_cash, total_debt, stockholders_equity, shares_outstanding, operating_margin_pct, roe_pct, debt_to_equity')
             .eq('asset_id', meta.id)
             .order('period_end', { ascending: true }),
+          fetch(`/api/market/regime-history?market=${encodeURIComponent(meta.market)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null),
         ]);
 
         if (cancelled) return;
@@ -366,6 +372,11 @@ export default function StockDetailWorkspace({
         setBars(mappedBars);
         setDividends((divRes.data || []) as AssetDividendFull[]);
         setSignals((sigRes.data || []) as TradeSignalRecord[]);
+        setMarketRegimeByDate(
+          (regimeRes?.regimes && typeof regimeRes.regimes === 'object'
+            ? regimeRes.regimes
+            : {}) as Record<string, HistoricalRegimePoint>
+        );
         setPeers((peersRes.data || []) as ScreenerRow[]);
         setStatementHistory(normalizeStatementRows((stmtRes.data || []) as unknown[]));
         if (fxRes.data && fxRes.data.length > 0 && Number(fxRes.data[0].rate) > 0) {
@@ -492,10 +503,7 @@ export default function StockDetailWorkspace({
   const tickerDivTransfers = useMemo(
     () =>
       dividendTransfers
-        .filter((t) => {
-          const m = (t.notes || '').match(/\[DIVIDEND:[^:\]]*:([^:\]]+)(?::[^\]]*)?\]/i);
-          return m && normalizeTickerKey(m[1]) === activeCleanSym;
-        })
+        .filter((t) => extractDividendSymbolFromNote(t.notes) === activeCleanSym)
         .sort((a, b) => b.transferDate.localeCompare(a.transferDate)),
     [dividendTransfers, activeCleanSym]
   );
@@ -1083,6 +1091,7 @@ export default function StockDetailWorkspace({
                   techSnapshot={techSnapshot}
                   screenerRow={screenerRow}
                   signals={signals}
+                  marketRegimeByDate={marketRegimeByDate}
                   peers={peers}
                   sector={assetMeta?.sector}
                   validFromTab={validFromTab}

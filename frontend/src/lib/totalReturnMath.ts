@@ -13,16 +13,21 @@ export function normalizeTickerKey(symbol: string): string {
 
 /**
  * Extracts the ticker symbol from a dividend transfer note tag:
- * `[DIVIDEND:portfolio:SYMBOL:exDate]`
+ * - `[DIVIDEND:portfolio:SYMBOL:exDate]` (3 parts)
+ * - `[DIVIDEND:SYMBOL:exDate]` (legacy 2 parts)
  *
- * Handles symbols with dots or dashes (e.g., `BRK.B`, `BF-B`, `THYAO.IS`) and
- * returns `null` safely on malformed or missing fields.
+ * Handles symbols with dots or dashes (e.g., `BRK.B`, `BF-B`, `THYAO.IS`, `TCELL.IS`)
+ * and returns `null` safely on malformed or missing fields.
  */
 export function extractDividendSymbolFromNote(notes?: string | null): string | null {
   if (!notes || typeof notes !== 'string') return null;
-  const match = notes.match(/\[DIVIDEND:[^:\]]*:([^:\]]+)(?::[^\]]*)?\]/i);
+  const match = notes.match(/\[DIVIDEND:([^\]]+)\]/i);
   if (!match || !match[1]) return null;
-  const raw = match[1].trim();
+  const parts = match[1].split(':').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  // Legacy 2-part format: [DIVIDEND:SYMBOL:YYYY-MM-DD]
+  // Standard 3-part format: [DIVIDEND:portfolio:SYMBOL:YYYY-MM-DD]
+  const raw = parts.length === 2 ? parts[0] : parts[1];
   if (!raw) return null;
   return normalizeTickerKey(raw);
 }

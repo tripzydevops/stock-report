@@ -7,6 +7,25 @@ import { buildStockDetailHref } from '../../lib/stockWorkspaceHelpers';
 import type { TabId } from '../../config/navigation';
 import type { ScreenerRow } from '../../hooks/useScreenerData';
 import { fmtMoney, type TechSnapshot, type TradeSignalRecord } from './types';
+import type { HistoricalRegimePoint } from '../../app/api/market/regime-history/route';
+
+function lookupRegimeForDate(
+  map: Record<string, HistoricalRegimePoint> | undefined,
+  dateStr: string
+): HistoricalRegimePoint | null {
+  if (!map || !dateStr) return null;
+  const iso = dateStr.slice(0, 10);
+  if (map[iso]) return map[iso];
+  // Fallback: look back up to 5 calendar days (weekends / holidays)
+  const base = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(base.getTime())) return null;
+  for (let d = 1; d <= 5; d++) {
+    const prev = new Date(base.getTime() - d * 86400000);
+    const key = prev.toISOString().slice(0, 10);
+    if (map[key]) return map[key];
+  }
+  return null;
+}
 
 export interface StockSignalsPeersTabProps {
   isTr: boolean;
@@ -14,6 +33,7 @@ export interface StockSignalsPeersTabProps {
   techSnapshot: TechSnapshot | null;
   screenerRow: ScreenerRow | null;
   signals: TradeSignalRecord[];
+  marketRegimeByDate?: Record<string, HistoricalRegimePoint>;
   peers: ScreenerRow[];
   sector: string | null | undefined;
   validFromTab: TabId;
@@ -25,6 +45,7 @@ export default function StockSignalsPeersTab({
   techSnapshot,
   screenerRow,
   signals,
+  marketRegimeByDate,
   peers,
   sector,
   validFromTab,
@@ -103,6 +124,7 @@ export default function StockSignalsPeersTab({
                   <th className="px-4 py-2.5 text-left">{isTr ? 'Strateji' : 'Strategy'}</th>
                   <th className="px-3 py-2.5 text-center">{isTr ? 'Durum' : 'Status'}</th>
                   <th className="px-3 py-2.5 text-center">{isTr ? 'Tarih' : 'Date'}</th>
+                  <th className="px-3 py-2.5 text-center">{isTr ? 'Piyasa' : 'Market'}</th>
                   <th className="px-3 py-2.5 text-right">{isTr ? 'Giriş' : 'Entry'}</th>
                   <th className="px-3 py-2.5 text-right">Stop</th>
                   <th className="px-3 py-2.5 text-right">{isTr ? 'Hedef 1' : 'Target 1'}</th>
@@ -110,7 +132,22 @@ export default function StockSignalsPeersTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-[#1E293B]">
-                {signals.map((sig) => (
+                {signals.map((sig) => {
+                  const regimePoint = lookupRegimeForDate(marketRegimeByDate, sig.signal_date);
+                  const regimeLabel = regimePoint
+                    ? regimePoint.regime === 'Bullish'
+                      ? isTr ? 'Boğa' : 'Bullish'
+                      : regimePoint.regime === 'Correction'
+                        ? isTr ? 'Düzeltme' : 'Correction'
+                        : isTr ? 'Ayı' : 'Bearish'
+                    : null;
+                  const regimeStyle =
+                    regimePoint?.regime === 'Bullish'
+                      ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25'
+                      : regimePoint?.regime === 'Correction'
+                        ? 'bg-amber-500/15 text-amber-500 border-amber-500/25'
+                        : 'bg-rose-500/15 text-rose-500 border-rose-500/25';
+                  return (
                   <tr key={sig.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="px-4 py-2.5 font-semibold">{sig.strategy}</td>
                     <td className="px-3 py-2.5 text-center uppercase text-[11px] font-bold">
@@ -125,12 +162,25 @@ export default function StockSignalsPeersTab({
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-center font-mono text-slate-400">{sig.signal_date}</td>
+                    <td className="px-3 py-2.5 text-center">
+                      {regimePoint && regimeLabel ? (
+                        <span
+                          title={`${regimePoint.benchmark} · ${regimePoint.drawdownPct.toFixed(1)}% ${isTr ? 'zirveden' : 'from 52w high'}`}
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${regimeStyle}`}
+                        >
+                          {regimeLabel}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">—</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5 text-right font-mono">{fmtMoney(sig.entry_price, currency)}</td>
                     <td className="px-3 py-2.5 text-right font-mono text-rose-500">{fmtMoney(sig.stop_loss, currency)}</td>
                     <td className="px-3 py-2.5 text-right font-mono text-emerald-500">{fmtMoney(sig.target_1, currency)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{sig.risk_reward_ratio != null ? `${Number(sig.risk_reward_ratio).toFixed(2)}x` : '—'}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
