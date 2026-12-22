@@ -213,7 +213,9 @@ def parse_isyatirim_cash_dividends(
         row_cap = _safe_float(row.get("HSP_BOLUNME_SONRASI_SERMAYE"))
         has_later_rights = any(rd > ex_date for rd in rights_issue_dates)
         needs_rights_reconciliation = False
+        at_latest_capital = True
         if row_cap and latest_capital and row_cap < latest_capital * 0.999:
+            at_latest_capital = False
             if has_later_rights:
                 needs_rights_reconciliation = True
             else:
@@ -232,6 +234,7 @@ def parse_isyatirim_cash_dividends(
             "is_confirmed": True,
             "source": "ISYATIRIM_KAP",
             "needs_rights_reconciliation": needs_rights_reconciliation,
+            "at_latest_capital": at_latest_capital,
         }
 
     ex_dates = sorted(parsed_by_ex.keys())
@@ -350,7 +353,8 @@ def upsert_bist_kap_dividends(
                 wht_rate = bist_statutory_wht_rate(eff_pay_date or ex_date)
                 gross_from_net_ratio = 1.0 / (1.0 - wht_rate)
                 is_yahoo_duplicate = (
-                    not rec.get("needs_rights_reconciliation")
+                    rec.get("at_latest_capital", True)
+                    and not rec.get("needs_rights_reconciliation")
                     and any(abs(inv_ratio - k) <= 0.01 for k in (2, 3, 4))
                 )
                 is_net_in_amount = (

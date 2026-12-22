@@ -254,3 +254,56 @@ def test_upsert_replaces_yahoo_2x_duplicate_and_upgrades_net_in_amount():
     assert "YAHOO_DUPLICATE_REPLACED" in table.updated[0]["resolution_notes"]
     assert table.updated[1]["amount"] == 3.07
     assert "NET_IN_AMOUNT_UPGRADED_TO_GROSS" in table.updated[1]["resolution_notes"]
+
+
+def test_upsert_does_not_replace_2x_multiple_when_intervening_bonus_issue_exists():
+    class _FakeTable:
+        def __init__(self, rows):
+            self.rows = rows
+            self.updated = []
+            self._mode = None
+            self._payload = None
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def eq(self, *_):
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def execute(self):
+            if self._mode == "select":
+                return SimpleNamespace(data=self.rows)
+            if self._mode == "update":
+                self.updated.append(self._payload)
+            return SimpleNamespace(data=[])
+
+    # Pre-split row (at_latest_capital=False) with 2x ratio -> missed Yahoo split, NOT a duplicate
+    table = _FakeTable([
+        {"id": "ozsub-1", "ex_date": "2023-07-03", "amount": 2.0, "frequency": "Quarterly", "payment_date": None},
+    ])
+    fake_client = SimpleNamespace(table=lambda name: table)
+
+    stats = upsert_bist_kap_dividends(
+        "asset-1",
+        [{
+            "symbol": "OZSUB.IS",
+            "ex_date": "2023-07-03",
+            "payment_date": None,
+            "amount": 1.0,
+            "gross_amount": 1.0,
+            "net_amount": 0.9,
+            "frequency": "Quarterly",
+            "needs_rights_reconciliation": False,
+            "at_latest_capital": False,
+        }],
+        client=fake_client,
+    )
+    assert stats["mismatched_over_1pct"] == 1
+    assert table.updated[0]["amount"] == 2.0  # Preserved, NOT replaced as duplicate
+    assert "KAP_UNADJUSTED_OR_MISMATCH" in table.updated[0]["resolution_notes"]
