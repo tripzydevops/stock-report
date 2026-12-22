@@ -41,7 +41,9 @@ jobs:
       - name: Run BIST 5Y Price History Backfill
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_KEY }}
           INPUT_SYMBOLS: ${{ github.event.inputs.symbols }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
