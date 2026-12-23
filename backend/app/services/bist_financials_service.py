@@ -43,8 +43,10 @@ ISYATIRIM_HEADERS = {
     "Accept": "application/json",
 }
 
-# Shared thread-safe rate limiter (~6.6 req/s)
-BIST_MIN_INTERVAL_SEC = 0.15
+# Shared thread-safe rate limiter (İş Yatırım tarpits rapid bursts to ~10.6s/req)
+BIST_MIN_INTERVAL_SEC = 1.2
+BIST_SLOW_THRESHOLD_SEC = 4.0
+BIST_SLOW_COOLDOWN_SEC = 1.5
 _RATE_LOCK = threading.Lock()
 _LAST_REQUEST_TS = 0.0
 
@@ -63,21 +65,31 @@ _PERIOD_END_DAY = {
 }
 
 
-def _bist_get(params: Dict[str, Any], timeout: float = 12.0) -> requests.Response:
-    """Shared throttled HTTP GET for İş Yatırım MaliTablo endpoint."""
+def _bist_get(params: Dict[str, Any], timeout: float = 25.0) -> requests.Response:
+    """Shared throttled HTTP GET for İş Yatırım MaliTablo endpoint.
+
+    Uses a 25s timeout (surviving İş Yatırım's ~10.6s tarpit) and adds an
+    adaptive cooldown whenever a response exceeds BIST_SLOW_THRESHOLD_SEC.
+    """
     global _LAST_REQUEST_TS
     with _RATE_LOCK:
         now = time.monotonic()
         wait = BIST_MIN_INTERVAL_SEC - (now - _LAST_REQUEST_TS)
         if wait > 0:
             time.sleep(wait)
-        _LAST_REQUEST_TS = time.monotonic()
-    return requests.get(
+        t0 = time.monotonic()
+        _LAST_REQUEST_TS = t0
+    resp = requests.get(
         ISYATIRIM_MALITABLO_URL,
         params=params,
         headers=ISYATIRIM_HEADERS,
         timeout=timeout,
     )
+    elapsed = time.monotonic() - t0
+    if elapsed >= BIST_SLOW_THRESHOLD_SEC:
+        with _RATE_LOCK:
+            _LAST_REQUEST_TS = max(_LAST_REQUEST_TS, time.monotonic() + BIST_SLOW_COOLDOWN_SEC)
+    return resp
 
 
 def _safe_float(val: Any) -> Optional[float]:
