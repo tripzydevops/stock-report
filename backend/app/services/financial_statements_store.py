@@ -190,6 +190,7 @@ def upsert_financial_statements(
             "is_cumulative": bool(incoming.get("is_cumulative", False)),
             "derived": bool(incoming.get("derived", False)),
             "filed_at": _norm_date(incoming.get("filed_at")),
+            "eps_filed_at": _norm_date(incoming.get("eps_filed_at")),
             "fetched_at": now_iso,
             "updated_at": now_iso,
         }
@@ -204,9 +205,16 @@ def upsert_financial_statements(
             continue
 
         existing_first_filed = _norm_date(existing.get("first_filed_at"))
+        existing_eps_filed = _norm_date(existing.get("eps_filed_at"))
+        incoming_eps_filed = _norm_date(incoming.get("eps_filed_at"))
         if not has_statement_changed(existing, record):
+            patch: Dict[str, Any] = {}
             if existing_first_filed is None and incoming_first_filed is not None:
-                to_backfill_first_filed.append((existing["id"], incoming_first_filed))
+                patch["first_filed_at"] = incoming_first_filed
+            if existing_eps_filed is None and incoming_eps_filed is not None:
+                patch["eps_filed_at"] = incoming_eps_filed
+            if patch:
+                to_backfill_first_filed.append((existing["id"], patch))
             counts["unchanged"] += 1
             continue
 
@@ -236,9 +244,9 @@ def upsert_financial_statements(
         ).execute()
     counts["inserted"] = len(to_insert)
 
-    # 2. Backfill missing first_filed_at in-place on unchanged rows (no revision bump)
-    for stmt_id, first_dt in to_backfill_first_filed:
-        client.table("financial_statements").update({"first_filed_at": first_dt}).eq("id", stmt_id).execute()
+    # 2. Backfill missing first_filed_at / eps_filed_at in-place on unchanged rows (no revision bump)
+    for stmt_id, patch in to_backfill_first_filed:
+        client.table("financial_statements").update(patch).eq("id", stmt_id).execute()
 
     # 2. Archive superseded revisions BEFORE overwriting current rows
     if to_revise_archive:

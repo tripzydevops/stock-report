@@ -619,6 +619,7 @@ def build_sec_statement_rows(
             filed_dates.append(ann_ni[d].filed)
             first_flow_dates.append(ann_ni[d].first_filed)
         eps = ann_eps[d].val if d in ann_eps else None
+        eps_filed_at = ann_eps[d].filed if d in ann_eps else None
         if d in ann_eps:
             filed_dates.append(ann_eps[d].filed)
             first_flow_dates.append(ann_eps[d].first_filed)
@@ -658,6 +659,7 @@ def build_sec_statement_rows(
             "derived": False,
             "first_filed_at": first_filed_at,
             "filed_at": _max_filed_date(filed_dates),
+            "eps_filed_at": eps_filed_at,
             "revenue": rev,
             "operating_income": ebit,
             "ebitda": ebitda,
@@ -761,6 +763,7 @@ def build_sec_statement_rows(
             first_filed_at = _min_filed_date(first_flow_dates) or _min_filed_date(bs_first)
 
         op_margin = round((ebit / rev) * 100.0, 4) if (ebit is not None and rev and rev > 0) else None
+        eps_filed_at = (ann_eps[d].filed if (is_derived and d in ann_eps) else (q_eps[d].filed if d in q_eps else None))
         dte = round(total_debt / eq, 4) if (total_debt is not None and eq and eq > 0) else None
 
         rows.append({
@@ -774,6 +777,7 @@ def build_sec_statement_rows(
             "derived": is_derived,
             "first_filed_at": first_filed_at,
             "filed_at": _max_filed_date(filed_dates),
+            "eps_filed_at": eps_filed_at,
             "revenue": rev,
             "operating_income": ebit,
             "ebitda": ebitda,
