@@ -264,10 +264,52 @@ export async function GET(request: NextRequest) {
       US: getLatestValidBreadth('US'),
     };
 
+    // Build benchmark 63-day return & EMA200 lookup (SPY for US, XU100.IS for BIST)
+    const benchRet63 = new Map<string, number>();
+    const bistIndexAboveEma200 = new Map<string, boolean>();
+    for (const p of prepared) {
+      const sym = p.asset.symbol.toUpperCase();
+      if (sym === 'SPY' || sym === 'XU100.IS') {
+        const mktKey = sym === 'SPY' ? 'US' : 'BIST';
+        for (let i = 63; i < p.bars.length; i++) {
+          const prev = p.bars[i - 63].close;
+          if (prev > 0) {
+            benchRet63.set(`${mktKey}|${p.bars[i].date}`, (p.bars[i].close - prev) / prev);
+          }
+          if (mktKey === 'BIST' && i >= 200) {
+            bistIndexAboveEma200.set(p.bars[i].date, p.bars[i].close > p.ema200[i]);
+          }
+        }
+      }
+    }
+
+    const computeHh20 = (bars: OhlcBar[], idx: number): number => {
+      let mx = -Infinity;
+      for (let k = Math.max(0, idx - 20); k < idx; k++) {
+        if (bars[k].high > mx) mx = bars[k].high;
+      }
+      return mx;
+    };
+
+    const isV4Entry = (p: (typeof prepared)[number], idx: number): boolean => {
+      const { bars, ema200 } = p;
+      if (idx < 205) return false;
+      const hh20 = computeHh20(bars, idx);
+      const prevHh20 = computeHh20(bars, idx - 1);
+      if (!(bars[idx].close > hh20 && bars[idx - 1].close <= prevHh20 && bars[idx].close > ema200[idx])) {
+        return false;
+      }
+      const prev63 = bars[idx - 63].close;
+      if (prev63 <= 0) return false;
+      const symRet63 = (bars[idx].close - prev63) / prev63;
+      const bRet63 = benchRet63.get(`${p.asset.market}|${bars[idx].date}`) ?? 0;
+      return symRet63 - bRet63 > 0.02;
+    };
+
     // 4. Scan last 10 trading bars for live/active signals AND last 60 bars for completed (Success/Failure) signals
     const signals: ExperimentalSignalItem[] = [];
     const completedSignals: CompletedExperimentalSignal[] = [];
-    const MIN_BREADTH_PCT = 50.0;
+    const MIN_BREADTH_PCT = 25.0;
 
     for (const p of prepared) {
       const { asset, bars, ema20Hi, ema20Lo, ema200, atr14 } = p;
@@ -275,7 +317,7 @@ export async function GET(request: NextRequest) {
       const lastIdx = n - 1;
       const scanStart = Math.max(205, n - 10);
 
-      // 4a. Live / Active signals (last 10 bars still holding above EMA20 Low)
+      // 4a. Live / Active signals (last 10 bars still holding above 3xATR Chandelier trail)
       for (let i = lastIdx; i >= scanStart; i--) {
         const atr = atr14[i];
         if (!Number.isFinite(atr) || atr <= 0) continue;
@@ -284,19 +326,20 @@ export async function GET(request: NextRequest) {
         const ret1d = prevClose > 0 ? (bars[i].close - prevClose) / prevClose : 0;
         if (asset.market === 'BIST' && ret1d <= -0.095) continue;
 
-        const isVariantDEntry =
-          bars[i - 2].close <= ema20Hi[i - 2] &&
-          bars[i - 1].close > ema20Hi[i - 1] &&
-          bars[i].close > bars[i].open &&
-          bars[i].close > ema20Hi[i] &&
-          bars[i].close > ema200[i];
+        if (!isV4Entry(p, i)) continue;
 
-        if (!isVariantDEntry) continue;
-
-        // Check if trade is still alive (no bar after i closed below ema20Lo)
+        const entryPrice = bars[i].close;
+        const initialStop = entryPrice - 3.0 * atr;
+        let peakHigh = bars[i].high;
+        let latestTrail = Math.max(initialStop, peakHigh - 3.0 * atr);
         let exited = false;
+
         for (let k = i + 1; k <= lastIdx; k++) {
-          if (bars[k].close < ema20Lo[k]) {
+          if (bars[k].high > peakHigh) peakHigh = bars[k].high;
+          const kAtr = Number.isFinite(atr14[k]) && atr14[k] > 0 ? atr14[k] : atr;
+          const trail = Math.max(initialStop, peakHigh - 3.0 * kAtr);
+          latestTrail = trail;
+          if (bars[k].low <= initialStop || bars[k].close < trail) {
             exited = true;
             break;
           }
@@ -304,10 +347,9 @@ export async function GET(request: NextRequest) {
         if (exited) break;
 
         const breadthAtSignal = getBreadthPct(asset.market, bars[i].date) ?? 0;
-        const breadthPassed = breadthAtSignal >= MIN_BREADTH_PCT;
-        const entryPrice = bars[i].close;
+        const bistRegimeOk = asset.market !== 'BIST' || (bistIndexAboveEma200.get(bars[i].date) ?? false);
+        const breadthPassed = breadthAtSignal >= MIN_BREADTH_PCT && bistRegimeOk;
         const latestPrice = bars[lastIdx].close;
-        const initialStop = Math.min(ema20Lo[i], entryPrice - atr);
         const riskPct = entryPrice > 0 ? ((entryPrice - initialStop) / entryPrice) * 100 : 0;
         const unrealizedPct = entryPrice > 0 ? ((latestPrice - entryPrice) / entryPrice) * 100 : 0;
         const barsSinceSignal = lastIdx - i;
@@ -322,7 +364,7 @@ export async function GET(request: NextRequest) {
           entryPrice: Number(entryPrice.toFixed(2)),
           latestPrice: Number(latestPrice.toFixed(2)),
           initialStop: Number(initialStop.toFixed(2)),
-          trailStop: Number(ema20Lo[lastIdx].toFixed(2)),
+          trailStop: Number(latestTrail.toFixed(2)),
           ema20Hi: Number(ema20Hi[lastIdx].toFixed(2)),
           ema20Lo: Number(ema20Lo[lastIdx].toFixed(2)),
           ema200: Number(ema200[lastIdx].toFixed(2)),
@@ -352,35 +394,33 @@ export async function GET(request: NextRequest) {
           idx++;
           continue;
         }
-        const isEntry =
-          bars[idx - 2].close <= ema20Hi[idx - 2] &&
-          bars[idx - 1].close > ema20Hi[idx - 1] &&
-          bars[idx].close > bars[idx].open &&
-          bars[idx].close > ema20Hi[idx] &&
-          bars[idx].close > ema200[idx];
-
-        if (!isEntry) {
+        if (!isV4Entry(p, idx)) {
           idx++;
           continue;
         }
 
         const entryPrice = bars[idx].close;
-        const initialStop = Math.min(ema20Lo[idx], entryPrice - atr);
+        const initialStop = entryPrice - 3.0 * atr;
         const risk = Math.max(0.0001, entryPrice - initialStop);
         const breadthAtEntry = getBreadthPct(asset.market, bars[idx].date) ?? 0;
+        const bistRegimeOk = asset.market !== 'BIST' || (bistIndexAboveEma200.get(bars[idx].date) ?? false);
 
+        let peakHigh = bars[idx].high;
         let exitIdx = -1;
         let exitPrice = 0;
         let exitReason: 'TRAIL_EXIT' | 'STOP_LOSS' = 'TRAIL_EXIT';
 
         for (let k = idx + 1; k <= lastIdx; k++) {
+          if (bars[k].high > peakHigh) peakHigh = bars[k].high;
+          const kAtr = Number.isFinite(atr14[k]) && atr14[k] > 0 ? atr14[k] : atr;
           if (bars[k].low <= initialStop) {
             exitIdx = k;
             exitPrice = Math.min(bars[k].open, initialStop);
             exitReason = 'STOP_LOSS';
             break;
           }
-          if (bars[k].close < ema20Lo[k]) {
+          const trail = peakHigh - 3.0 * kAtr;
+          if (bars[k].close < trail) {
             exitIdx = k;
             exitPrice = bars[k].close;
             exitReason = 'TRAIL_EXIT';
@@ -412,7 +452,7 @@ export async function GET(request: NextRequest) {
           outcome: returnPct > 0 ? 'SUCCESS' : 'FAILURE',
           exitReason,
           marketBreadthPct: breadthAtEntry,
-          breadthPassed: breadthAtEntry >= MIN_BREADTH_PCT,
+          breadthPassed: breadthAtEntry >= MIN_BREADTH_PCT && bistRegimeOk,
         });
 
         idx = exitIdx + 1;
@@ -437,7 +477,7 @@ export async function GET(request: NextRequest) {
 
     // Persist active & completed Variant D signals to `public.experimental_signals`
     // so track-record audits and SQL analytics work directly without recomputing in memory.
-    const STRATEGY_ID = 'ema20_hilo_variant_d';
+    const STRATEGY_ID = 'v4_rs_early_leader';
     const nowIso = new Date().toISOString();
     const rowsToPersist = [
       ...completedSignals.map((c) => ({
@@ -505,8 +545,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       strategy: {
         id: STRATEGY_ID,
-        name: '20 EMA High/Low Channel Trend Follower (Variant D)',
-        rules: 'Long-Only · Breakout > EMA20 High + Bullish Confirm · Close > EMA200 · Market Breadth ≥ 50% · Trail Exit < EMA20 Low',
+        name: 'RS Early-Leader 20d Breakout + 3×ATR Chandelier (V4)',
+        rules: 'Long-Only · 20d High Breakout · Close > EMA200 · 63d RS > +2% vs Index · Breadth ≥ 25% (BIST: + XU100 > EMA200) · 3×ATR Chandelier Trail',
       },
       breadth: latestBreadth,
       scannedAssets: prepared.length,
