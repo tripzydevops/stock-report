@@ -1,0 +1,46 @@
+name: US Stock Splits Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Comma-separated symbols (leave blank for all US_GAAP in v_multi_year_fundamentals)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run (fetch and print without writing)"
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  sync-splits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run US splits sync
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          INPUT_SYMBOLS: ${{ inputs.symbols }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=""
+          if [ -n "$INPUT_SYMBOLS" ]; then
+            ARGS="$ARGS --symbols $INPUT_SYMBOLS"
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python backend/scripts/sync_us_splits.py $ARGS
