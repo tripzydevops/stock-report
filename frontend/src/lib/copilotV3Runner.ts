@@ -77,7 +77,7 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
     maxToolRounds = 3,
     maxCallsPerRound = 3,
     maxTotalToolCalls = 6,
-    perCallTimeoutMs = 18000,
+    perCallTimeoutMs = 14000,
     maxLoopBudgetMs = 45000,
     fetchImpl = fetch,
   } = params;
@@ -135,7 +135,11 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
         generationConfig: {
           temperature: 0.25,
           maxOutputTokens: 2048,
-          ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          ...(model.startsWith('gemini-3.')
+            ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } }
+            : model.startsWith('gemini-2.5-')
+              ? { thinkingConfig: { thinkingBudget: 0 } }
+              : {}),
         },
       };
       if (includeTools) {

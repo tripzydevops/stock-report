@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       : !(v3RequestedOff && v3IsAdmin);
 
     if (useCopilotV3) {
-      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+      const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'];
       try {
         const v3Result = await runCopilotV3Loop({
           apiKey,
