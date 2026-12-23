@@ -3224,18 +3224,28 @@ export default function Home() {
       try {
         const { data: { session: activeSession } } = await supabase.auth.getSession();
         const portfolioSymbols = portfolio.map(p => p.symbol.replace('.IS', '').trim().toUpperCase());
-        const res = await fetch('/api/sync', {
-          method: 'POST',
-          cache: 'no-store',
-          headers: { 
-            'Content-Type': 'application/json',
-            ...(activeSession?.access_token ? { 'Authorization': `Bearer ${activeSession.access_token}` } : {})
-          },
-          body: JSON.stringify({ 
-            action: triggerCloudCrawl ? 'cloud_crawl' : 'sync_live',
-            symbols: portfolioSymbols
-          })
-        });
+        const fetchSyncOnce = () =>
+          fetch('/api/sync', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(activeSession?.access_token ? { 'Authorization': `Bearer ${activeSession.access_token}` } : {})
+            },
+            body: JSON.stringify({
+              action: triggerCloudCrawl ? 'cloud_crawl' : 'sync_live',
+              symbols: portfolioSymbols
+            })
+          });
+
+        let res: Response;
+        try {
+          res = await fetchSyncOnce();
+        } catch {
+          // Retry once after brief pause for transient mobile network drops
+          await new Promise((r) => setTimeout(r, 1500));
+          res = await fetchSyncOnce();
+        }
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json.success === false) {
           syncFailedMsg = json.error || json.warning || `Sync HTTP ${res.status}`;
@@ -3245,7 +3255,11 @@ export default function Home() {
         }
       } catch (e) {
         console.warn('Sync API request warning:', e);
-        syncFailedMsg = e instanceof Error ? e.message : String(e);
+        const rawMsg = e instanceof Error ? e.message : String(e);
+        const isNetErr = /failed to fetch|network|load failed/i.test(rawMsg);
+        syncFailedMsg = isNetErr
+          ? (language === 'tr' ? 'Bağlantı kesildi — tekrar yenileyin' : 'Connection dropped — tap refresh to retry')
+          : rawMsg;
       }
 
       // 2. Reload fresh data & recalculate portfolio from Supabase
