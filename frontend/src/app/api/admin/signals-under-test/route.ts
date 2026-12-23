@@ -435,9 +435,76 @@ export async function GET(request: NextRequest) {
         ? Number((completedSignals.reduce((s, c) => s + c.rMultiple, 0) / completedSignals.length).toFixed(2))
         : 0;
 
+    // Persist active & completed Variant D signals to `public.experimental_signals`
+    // so track-record audits and SQL analytics work directly without recomputing in memory.
+    const STRATEGY_ID = 'ema20_hilo_variant_d';
+    const nowIso = new Date().toISOString();
+    const rowsToPersist = [
+      ...completedSignals.map((c) => ({
+        strategy_id: STRATEGY_ID,
+        symbol: c.symbol,
+        name: c.name,
+        market: c.market,
+        currency: c.currency,
+        entry_date: c.entryDate,
+        exit_date: c.exitDate,
+        entry_price: c.entryPrice,
+        exit_price: c.exitPrice,
+        initial_stop: c.initialStop,
+        trail_stop: null,
+        return_pct: c.returnPct,
+        r_multiple: c.rMultiple,
+        hold_bars: c.holdBars,
+        status: 'COMPLETED',
+        outcome: c.outcome,
+        exit_reason: c.exitReason,
+        market_breadth_pct: c.marketBreadthPct,
+        breadth_passed: c.breadthPassed,
+        synced_at: nowIso,
+      })),
+      ...signals.map((s) => ({
+        strategy_id: STRATEGY_ID,
+        symbol: s.symbol,
+        name: s.name,
+        market: s.market,
+        currency: s.currency,
+        entry_date: s.signalDate,
+        exit_date: null,
+        entry_price: s.entryPrice,
+        exit_price: s.latestPrice,
+        initial_stop: s.initialStop,
+        trail_stop: s.trailStop,
+        return_pct: s.unrealizedPct,
+        r_multiple: null,
+        hold_bars: s.barsSinceSignal,
+        status: s.status,
+        outcome: null,
+        exit_reason: null,
+        market_breadth_pct: s.marketBreadthPct,
+        breadth_passed: s.breadthPassed,
+        synced_at: nowIso,
+      })),
+    ];
+
+    if (rowsToPersist.length > 0) {
+      try {
+        for (let i = 0; i < rowsToPersist.length; i += 200) {
+          const chunk = rowsToPersist.slice(i, i + 200);
+          const { error: upsertErr } = await adminDb
+            .from('experimental_signals')
+            .upsert(chunk, { onConflict: 'strategy_id,symbol,entry_date' });
+          if (upsertErr) {
+            console.warn('experimental_signals upsert warning:', upsertErr.message);
+          }
+        }
+      } catch (persistErr) {
+        console.warn('experimental_signals persist exception:', persistErr);
+      }
+    }
+
     return NextResponse.json({
       strategy: {
-        id: 'ema20_hilo_variant_d',
+        id: STRATEGY_ID,
         name: '20 EMA High/Low Channel Trend Follower (Variant D)',
         rules: 'Long-Only · Breakout > EMA20 High + Bullish Confirm · Close > EMA200 · Market Breadth ≥ 50% · Trail Exit < EMA20 Low',
       },
