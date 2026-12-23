@@ -132,7 +132,11 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
       const payload: Record<string, any> = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents,
-        generationConfig: { temperature: 0.25, maxOutputTokens: 2048 },
+        generationConfig: {
+          temperature: 0.25,
+          maxOutputTokens: 2048,
+          ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
       };
       if (includeTools) {
         payload.tools = [{ functionDeclarations: COPILOT_V3_TOOL_DECLARATIONS }];
