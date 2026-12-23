@@ -12,6 +12,7 @@ import {
   executeCopilotTool,
   type CopilotToolContext,
 } from './copilotTools';
+import { detectCopilotSkill, getCopilotSkillInstruction } from './copilotSkills';
 
 export interface V3SourceCitation {
   title: string;
@@ -82,7 +83,11 @@ export async function runCopilotV3Loop(params: V3RunParams): Promise<V3RunResult
   } = params;
 
   const startMs = Date.now();
-  const systemInstruction = buildV3SystemInstruction(isEn);
+  const latestUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const activeSkill = detectCopilotSkill(String(latestUserMsg));
+  const systemInstruction =
+    buildV3SystemInstruction(isEn) +
+    (activeSkill ? `\n${getCopilotSkillInstruction(activeSkill, isEn)}` : '');
 
   const contents: any[] = messages.slice(-8).map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',

@@ -10,6 +10,7 @@
  */
 
 import { computeEstimatedCashByCurrency } from './copilotSignalsContext';
+import { buildMultiYearFinancialsSummary } from './copilotSkills';
 import { calculatePortfolioRisk, type RiskPositionInput } from './portfolioRisk';
 import {
   evaluateSuperinvestorStrategies,
@@ -26,7 +27,8 @@ export type CopilotToolName =
   | 'get_market_regime_benchmarks'
   | 'get_superinvestor_picks'
   | 'get_dividend_calendar'
-  | 'screen_assets';
+  | 'screen_assets'
+  | 'get_multi_year_financials';
 
 export interface CopilotToolContext {
   userSupabase: any;
@@ -223,6 +225,22 @@ export const COPILOT_V3_TOOL_DECLARATIONS = [
       required: ['market'],
     },
   },
+  {
+    name: 'get_multi_year_financials',
+    description:
+      'Fetch 5-year annual financial statements (Revenue, Operating Margin %, Net Income, Free Cash Flow, FCF/Net Income %, ROE %, Debt-to-Equity) and multi-year summary metrics (5Y Rev CAGR, Positive FCF years, 5Y Avg ROE, split-adjusted 5Y Median P/E) plus explicit accounting-basis eligibility & data_quality flags for 1 to 5 tickers.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        symbols: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+          description: 'Array of 1 to 5 ticker symbols (e.g. ["AAPL", "MSFT"] or ["THYAO.IS", "BIMAS.IS"]).',
+        },
+      },
+      required: ['symbols'],
+    },
+  },
 ];
 
 const KNOWN_US_MONTHLY_DIVIDEND_SYMBOLS = new Set([
@@ -252,6 +270,7 @@ const ALLOWED_TOOL_KEYS: Record<CopilotToolName, Set<string>> = {
     'sort_by',
     'limit',
   ]),
+  get_multi_year_financials: new Set(['symbols']),
 };
 
 export function validateToolArgs(
@@ -292,7 +311,7 @@ export function validateToolArgs(
     };
   }
 
-  if (tool === 'get_ticker_deep_dive') {
+  if (tool === 'get_ticker_deep_dive' || tool === 'get_multi_year_financials') {
     if (!Array.isArray(obj.symbols) || obj.symbols.length === 0) {
       return { ok: false, error: 'symbols must be a non-empty array of 1 to 5 tickers.' };
     }
@@ -1232,6 +1251,76 @@ async function runScreenAssets(
   };
 }
 
+async function runMultiYearFinancials(
+  args: { symbols: string[] },
+  ctx: CopilotToolContext
+): Promise<CopilotToolExecutionResult> {
+  const candidates: string[] = [];
+  for (const raw of args.symbols) {
+    const clean = raw.trim().toUpperCase().replace(/\.IS$/i, '');
+    candidates.push(clean, `${clean}.IS`);
+  }
+
+  const [{ data: stmtRows }, { data: summaryRows }] = await Promise.all([
+    ctx.publicSupabase
+      .from('financial_statements')
+      .select(
+        'symbol, period_end, fiscal_period, accounting_basis, currency, revenue, operating_margin_pct, net_income, free_cash_flow, roe_pct, debt_to_equity'
+      )
+      .in('symbol', candidates)
+      .eq('period_type', 'annual')
+      .order('period_end', { ascending: false })
+      .limit(40),
+    ctx.publicSupabase
+      .from('v_multi_year_fundamentals')
+      .select(
+        'symbol, accounting_basis, annual_years, latest_period_end, rev_cagr_5y_pct, fcf_reported_years_5y, fcf_positive_years_5y, roe_reported_years_5y, avg_roe_5y_pct, min_roe_5y_pct, pe_valid_years_5y, pe_median_5y'
+      )
+      .in('symbol', candidates)
+      .limit(10),
+  ]);
+
+  const stmtsBySym = new Map<string, any[]>();
+  for (const r of stmtRows || []) {
+    const k = String(r.symbol || '').toUpperCase();
+    const list = stmtsBySym.get(k) || [];
+    list.push(r);
+    stmtsBySym.set(k, list);
+  }
+  const summaryBySym = new Map<string, any>();
+  for (const s of summaryRows || []) {
+    summaryBySym.set(String(s.symbol || '').toUpperCase(), s);
+  }
+
+  const verifiedTickers: Record<string, string> = {};
+  const results = args.symbols.map((raw) => {
+    const clean = raw.trim().toUpperCase().replace(/\.IS$/i, '');
+    const canonical = stmtsBySym.has(clean)
+      ? clean
+      : stmtsBySym.has(`${clean}.IS`)
+        ? `${clean}.IS`
+        : summaryBySym.has(clean)
+          ? clean
+          : clean;
+    if (stmtsBySym.has(canonical) || summaryBySym.has(canonical)) {
+      verifiedTickers[clean] = canonical;
+    }
+    return buildMultiYearFinancialsSummary(
+      canonical,
+      stmtsBySym.get(canonical) || [],
+      summaryBySym.get(canonical) || null
+    );
+  });
+
+  return {
+    tool: 'get_multi_year_financials',
+    ok: true,
+    sourceLabel: 'Multi-Year Financial Statements & Fundamentals (SEC EDGAR / İş Yatırım)',
+    verifiedTickers,
+    data: { tickers: results },
+  };
+}
+
 export async function executeCopilotTool(
   rawName: string,
   rawArgs: unknown,
@@ -1285,6 +1374,13 @@ export async function executeCopilotTool(
     if (validated.tool === 'screen_assets') {
       return await withTimeout(
         runScreenAssets(validated.args as any, ctx),
+        timeoutMs,
+        validated.tool
+      );
+    }
+    if (validated.tool === 'get_multi_year_financials') {
+      return await withTimeout(
+        runMultiYearFinancials(validated.args as any, ctx),
         timeoutMs,
         validated.tool
       );
