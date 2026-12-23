@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAdminSupabase, getAuthenticatedSupabase, hasServiceRoleKey, verifyCronAuthorization } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, fetchTradingViewBistQuotesBatch, getBistTradingSessionDate, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
 
+export const maxDuration = 60;
+
 const HIGH_PRIORITY_MACRO = [
   'SPY', 'QQQ', 'VOO', 'GLD', 'TLT', 'TRY=X', 'XU100.IS'
 ];
