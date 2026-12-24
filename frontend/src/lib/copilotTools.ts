@@ -993,21 +993,46 @@ async function runDividendCalendar(
   const todayIso = now.toISOString().slice(0, 10);
   const endIso = new Date(now.getTime() + args.days_ahead * 86400000).toISOString().slice(0, 10);
 
-  const [posRes, divRes] = await Promise.all([
-    ctx.userSupabase
-      .from('portfolio_positions')
-      .select('asset_id, quantity, bucket, assets(symbol, market, currency)')
-      .eq('is_open', true)
-      .gt('quantity', 0)
-      .limit(100),
-    ctx.publicSupabase
-      .from('asset_dividends')
-      .select('asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed, source')
-      .gte('ex_date', todayIso)
-      .lte('ex_date', endIso)
-      .order('ex_date', { ascending: true })
-      .limit(100),
-  ]);
+  const posRes = await ctx.userSupabase
+    .from('portfolio_positions')
+    .select('asset_id, quantity, bucket, assets(symbol, market, currency)')
+    .eq('is_open', true)
+    .gt('quantity', 0)
+    .limit(100);
+
+  const heldAssetIds = Array.from(
+    new Set((posRes.data || []).map((p: any) => p.asset_id).filter(Boolean))
+  );
+
+  if (args.holdings_only && heldAssetIds.length === 0) {
+    return {
+      tool: 'get_dividend_calendar',
+      ok: true,
+      sourceLabel: 'Dividend Calendar (Supabase asset_dividends)',
+      verifiedTickers,
+      data: {
+        window: { from: todayIso, to: endIso, days_ahead: args.days_ahead },
+        market: args.market,
+        holdings_only: true,
+        eventCount: 0,
+        projectedTotalsByCurrency: {},
+        events: [],
+      },
+    };
+  }
+
+  let divQuery = ctx.publicSupabase
+    .from('asset_dividends')
+    .select('asset_id, symbol, ex_date, payment_date, amount, net_amount, currency, yield_pct, is_confirmed, source')
+    .gte('ex_date', todayIso)
+    .lte('ex_date', endIso)
+    .order('ex_date', { ascending: true });
+
+  if (args.holdings_only && heldAssetIds.length > 0) {
+    divQuery = divQuery.in('asset_id', heldAssetIds);
+  }
+
+  const divRes = await divQuery.limit(200);
 
   if (divRes.error) {
     throw new Error(`Dividend calendar query failed: ${divRes.error.message}`);
