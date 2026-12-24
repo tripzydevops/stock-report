@@ -24,6 +24,8 @@ Guarantees institutional rigor in strategy development. Eliminates lookahead bia
    - **Execution Slippage:** Model `0.10%` to `0.25%` slippage on market orders and breakout triggers.
 3. **Limit-Down / Circuit Breaker Guard:**
    - On BIST, limit-down (-10%) days lock trading volume. Backtests must assume zero liquidity / impossible entry on taban days.
+4. **Never Pool BIST and US Metrics (Anti-Simpson's Paradox Rule):**
+   - Always group backtests, signal audits, TP/SL sensitivity studies, and win-rate/expectancy tables by `market` (`BIST` vs. `US`) from the very first query. BIST and US have different ATR regimes, stop/target widths, and round-trip frictions; pooling them hides market-specific edges.
 
 ---
 
