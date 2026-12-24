@@ -5378,7 +5378,44 @@ export default function Home() {
 
 
         {/* TAB 1: SIGNALS & SCANNER */}
-        {activeTab === 'signals' && (
+        {activeTab === 'signals' && (() => {
+          const activeDisplaySignals = signals.filter(sig => {
+            const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
+            const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
+            const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
+
+            if (sig.status && sig.status !== 'open') return false;
+
+            if (userHasShares) {
+              if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
+                return false;
+              }
+              if (dateFilter && dateFilter.preset !== 'ALL') {
+                const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
+                if (!matchesDate) return false;
+              }
+              return true;
+            }
+
+            const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
+            const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
+            if (isTargetHit || isStoppedOut) return false;
+
+            const timing = calculateExitDate(sig.date, sig.strategy, false);
+            if (timing.isExpired) return false;
+
+            if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
+              return false;
+            }
+
+            if (dateFilter && dateFilter.preset !== 'ALL') {
+              const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
+              if (!matchesDate) return false;
+            }
+
+            return true;
+          });
+          return (
           <div className="space-y-3.5">
             {/* Single Compact Signals Status & Control Strip (Leads directly into 35/65 Split-Workspace) */}
             <div className="py-2 px-3.5 rounded-xl bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -5387,7 +5424,7 @@ export default function Home() {
                   <Activity className="w-3.5 h-3.5 text-blue-500" strokeWidth={1.75} />
                   <span className="font-semibold text-slate-900 dark:text-white">{t.signals.title}</span>
                   <span className="font-mono num-tabular text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-slate-300">
-                    {signals.length} ({signals.filter(s => s.market === 'BIST').length} BIST · {signals.filter(s => s.market === 'US').length} US)
+                    {activeDisplaySignals.length} ({activeDisplaySignals.filter(s => s.market === 'BIST').length} BIST · {activeDisplaySignals.filter(s => s.market === 'US').length} US)
                   </span>
                 </div>
                 <button
@@ -5475,43 +5512,6 @@ export default function Home() {
             </div>
 
             {(() => {
-              const activeDisplaySignals = signals.filter(sig => {
-                const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
-                const matchedHolding = portfolio.find(p => p.symbol.replace('.IS', '').trim().toUpperCase() === cleanSym) || null;
-                const userHasShares = Boolean(matchedHolding && matchedHolding.shares > 0);
-
-                if (sig.status && sig.status !== 'open') return false;
-
-                if (userHasShares) {
-                  if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
-                    return false;
-                  }
-                  if (dateFilter && dateFilter.preset !== 'ALL') {
-                    const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                    if (!matchesDate) return false;
-                  }
-                  return true;
-                }
-
-                const isTargetHit = Boolean(sig.currentPrice && sig.targetPrice && sig.currentPrice >= sig.targetPrice);
-                const isStoppedOut = Boolean(sig.currentPrice && sig.stopLoss && sig.currentPrice <= sig.stopLoss);
-                if (isTargetHit || isStoppedOut) return false;
-
-                const timing = calculateExitDate(sig.date, sig.strategy, false);
-                if (timing.isExpired) return false;
-
-                if (turmoilGuard && selectedStrategyFilter !== 'MEAN_REVERSION' && sig.strategy.toLowerCase().includes('reversion')) {
-                  return false;
-                }
-
-                if (dateFilter && dateFilter.preset !== 'ALL') {
-                  const matchesDate = isDateInRange(sig.date, dateFilter) || isDateInRange(sig.lastConfirmedDate, dateFilter);
-                  if (!matchesDate) return false;
-                }
-
-                return true;
-              });
-
               if (activeDisplaySignals.length === 0) {
                 return (
                   <div className="p-6 sm:p-8 bg-white dark:bg-[#111827] rounded-xl border border-slate-200 dark:border-[#1E293B] space-y-5">
@@ -5653,7 +5653,8 @@ export default function Home() {
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* TAB 1.5: CATALYSTS & KAP DISCLOSURES */}
         {activeTab === 'catalysts' && (
