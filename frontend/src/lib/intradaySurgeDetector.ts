@@ -1,0 +1,111 @@
+/**
+ * Deterministic Intraday Large-Move Detector (BIST ±4.5% / US ±5.0%).
+ *
+ * Strictly separate from EOD `trade_signals` (never pollutes strategy win-rate/backtest stats).
+ * Uses neutral labeling ("Large Intraday Move" / "Büyük Gün İçi Hareket") rather than
+ * assuming a single BIST circuit-breaker threshold (since BIST single-stock triggers vary
+ * by market segment: 10% Stars, 7.5% Main, 5% Sub-Market).
+ */
+
+export interface IntradayMoveInput {
+  symbol: string;
+  name?: string;
+  market: 'BIST' | 'US';
+  currency?: string;
+  prevClose: number | null;
+  livePrice: number | null;
+  volume?: number | null;
+  avgVolume20d?: number | null;
+  isHolding?: boolean;
+  asOfDate?: string;
+}
+
+export interface IntradayMoveAlert {
+  id: string; // dedupe key: `${symbol}|${asOfDate}|${direction}`
+  symbol: string;
+  name: string;
+  market: 'BIST' | 'US';
+  currency: string;
+  direction: 'UP' | 'DOWN';
+  prevClose: number;
+  livePrice: number;
+  changePct: number;
+  volRatio: number | null;
+  isHolding: boolean;
+  asOfDate: string;
+}
+
+export const BIST_INTRADAY_MOVE_THRESHOLD_PCT = 4.5;
+export const US_INTRADAY_MOVE_THRESHOLD_PCT = 5.0;
+
+export function detectLargeIntradayMoves(
+  items: IntradayMoveInput[],
+  options?: {
+    bistThresholdPct?: number;
+    usThresholdPct?: number;
+    maxAlerts?: number;
+  }
+): IntradayMoveAlert[] {
+  const bistThresh = options?.bistThresholdPct ?? BIST_INTRADAY_MOVE_THRESHOLD_PCT;
+  const usThresh = options?.usThresholdPct ?? US_INTRADAY_MOVE_THRESHOLD_PCT;
+  const maxAlerts = options?.maxAlerts ?? 12;
+
+  const seen = new Set<string>();
+  const alerts: IntradayMoveAlert[] = [];
+
+  for (const item of items) {
+    if (
+      item.prevClose === null ||
+      item.livePrice === null ||
+      !Number.isFinite(item.prevClose) ||
+      !Number.isFinite(item.livePrice) ||
+      item.prevClose <= 0 ||
+      item.livePrice <= 0
+    ) {
+      continue;
+    }
+
+    const changePct = ((item.livePrice - item.prevClose) / item.prevClose) * 100;
+    const threshold = item.market === 'BIST' ? bistThresh : usThresh;
+    if (Math.abs(changePct) < threshold) continue;
+
+    const direction: 'UP' | 'DOWN' = changePct >= 0 ? 'UP' : 'DOWN';
+    const cleanSym = item.symbol.trim().toUpperCase();
+    const asOfDate = (item.asOfDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const id = `${cleanSym}|${asOfDate}|${direction}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const volRatio =
+      typeof item.volume === 'number' &&
+      typeof item.avgVolume20d === 'number' &&
+      Number.isFinite(item.volume) &&
+      Number.isFinite(item.avgVolume20d) &&
+      item.avgVolume20d > 0
+        ? Math.round((item.volume / item.avgVolume20d) * 100) / 100
+        : null;
+
+    alerts.push({
+      id,
+      symbol: cleanSym,
+      name: item.name || cleanSym,
+      market: item.market,
+      currency: item.currency || (item.market === 'BIST' ? 'TRY' : 'USD'),
+      direction,
+      prevClose: Math.round(item.prevClose * 100) / 100,
+      livePrice: Math.round(item.livePrice * 100) / 100,
+      changePct: Math.round(changePct * 100) / 100,
+      volRatio,
+      isHolding: Boolean(item.isHolding),
+      asOfDate,
+    });
+  }
+
+  // Holdings first, then largest absolute % move
+  alerts.sort((a, b) => {
+    if (a.isHolding !== b.isHolding) return a.isHolding ? -1 : 1;
+    return Math.abs(b.changePct) - Math.abs(a.changePct);
+  });
+
+  return alerts.slice(0, maxAlerts);
+}
