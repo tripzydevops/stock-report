@@ -136,7 +136,10 @@ export default function TradeSignalsWorkspace({
   const isTr = language === 'tr';
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState<FilterChip>('ALL');
+  const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
+  const [activeToggles, setActiveToggles] = useState<Set<'TODAY' | 'HIGH_CONVICTION' | 'ORB' | 'OWNED'>>(
+    () => new Set()
+  );
   const [selectedSymbol, setSelectedSymbol] = useState<string>(signals[0]?.symbol || '');
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
@@ -179,18 +182,18 @@ export default function TradeSignalsWorkspace({
         const hay = normalizeSearch(`${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`);
         if (!hay.includes(q)) return false;
       }
-      if (activeFilter === 'TODAY' && (sig.date || '').slice(0, 10) !== todayIso) return false;
-      if (activeFilter === 'BIST' && sig.market !== 'BIST') return false;
-      if (activeFilter === 'US' && sig.market !== 'US') return false;
-      if (activeFilter === 'HIGH_CONVICTION') {
+      if (activeToggles.has('TODAY') && (sig.date || '').slice(0, 10) !== todayIso) return false;
+      if (marketFilter === 'BIST' && sig.market !== 'BIST') return false;
+      if (marketFilter === 'US' && sig.market !== 'US') return false;
+      if (activeToggles.has('HIGH_CONVICTION')) {
         const score = sig.aiConvictionScore ?? sig.confidence ?? 0;
         if (score < 75) return false;
       }
-      if (activeFilter === 'ORB' && !orbSymbolSet.has(cleanSym)) return false;
-      if (activeFilter === 'OWNED' && !ownedSymbolSet.has(cleanSym)) return false;
+      if (activeToggles.has('ORB') && !orbSymbolSet.has(cleanSym)) return false;
+      if (activeToggles.has('OWNED') && !ownedSymbolSet.has(cleanSym)) return false;
       return true;
     });
-  }, [signals, searchQuery, activeFilter, ownedSymbolSet, orbSymbolSet]);
+  }, [signals, searchQuery, marketFilter, activeToggles, ownedSymbolSet, orbSymbolSet]);
 
   const selectedSignal = useMemo(() => {
     if (filteredSignals.length === 0) return signals[0] || null;
@@ -405,12 +408,34 @@ export default function TradeSignalsWorkspace({
               { id: 'OWNED', label: isTr ? 'Portföy' : 'Owned' },
             ] as { id: FilterChip; label: string }[]
           ).map((chip) => {
-            const active = activeFilter === chip.id;
+            const active =
+              chip.id === 'ALL'
+                ? marketFilter === 'ALL' && activeToggles.size === 0
+                : chip.id === 'BIST' || chip.id === 'US'
+                  ? marketFilter === chip.id
+                  : activeToggles.has(chip.id);
+            const handleChipClick = () => {
+              if (chip.id === 'ALL') {
+                setMarketFilter('ALL');
+                setActiveToggles(new Set());
+              } else if (chip.id === 'BIST' || chip.id === 'US') {
+                const mkt: 'BIST' | 'US' = chip.id;
+                setMarketFilter((prev) => (prev === mkt ? 'ALL' : mkt));
+              } else {
+                const toggleId = chip.id;
+                setActiveToggles((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(toggleId)) next.delete(toggleId);
+                  else next.add(toggleId);
+                  return next;
+                });
+              }
+            };
             return (
               <button
                 key={chip.id}
                 type="button"
-                onClick={() => setActiveFilter(chip.id)}
+                onClick={handleChipClick}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border ${
                   active
                     ? 'bg-blue-600 text-white border-blue-500 font-semibold'
