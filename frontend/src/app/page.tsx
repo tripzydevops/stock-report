@@ -5610,6 +5610,7 @@ export default function Home() {
                     signals={activeDisplaySignals}
                     portfolio={portfolio}
                     onSelectTicker={handleSelectTicker}
+                    lastSyncedAt={lastRefreshedAt}
                   />
                   <TradeSignalsWorkspace
                   signals={activeDisplaySignals}

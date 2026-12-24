@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronUp, Sparkles, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp, Sparkles, AlertTriangle, TrendingUp, Zap } from 'lucide-react';
 import { supabase, PortfolioItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { TradeSignal } from './TradeCard';
+import { detectLargeIntradayMoves } from '../lib/intradaySurgeDetector';
 
 interface UpcomingDividendAlert {
   symbol: string;
@@ -19,12 +20,14 @@ interface DailyBriefingCardProps {
   signals: TradeSignal[];
   portfolio: PortfolioItem[];
   onSelectTicker: (symbol: string) => void;
+  lastSyncedAt?: string | null;
 }
 
 export default function DailyBriefingCard({
   signals,
   portfolio,
   onSelectTicker,
+  lastSyncedAt,
 }: DailyBriefingCardProps) {
   const { language } = useLanguage();
   const isTr = language === 'tr';
@@ -140,7 +143,35 @@ export default function DailyBriefingCard({
     };
   }, [portfolio, todayIso]);
 
-  const totalHighlights = todaySignals.length + holdingAlerts.length + upcomingDivs.length;
+  const intradayMoves = useMemo(() => {
+    const inputs = [];
+    for (const p of portfolio) {
+      if (!p || Number(p.shares) <= 0 || !p.currentPrice || p.currentPrice <= 0) continue;
+      const dayPct = typeof (p as any).dailyChangePct === 'number' ? (p as any).dailyChangePct : null;
+      const prevClose =
+        typeof (p as any).prevClose === 'number' && (p as any).prevClose > 0
+          ? (p as any).prevClose
+          : dayPct !== null && dayPct > -99
+            ? p.currentPrice / (1 + dayPct / 100)
+            : null;
+      if (prevClose) {
+        const isBist = p.symbol.toUpperCase().endsWith('.IS') || p.currency === 'TRY';
+        inputs.push({
+          symbol: p.symbol,
+          name: p.name || p.symbol,
+          market: (isBist ? 'BIST' : 'US') as 'BIST' | 'US',
+          currency: p.currency || (isBist ? 'TRY' : 'USD'),
+          prevClose,
+          livePrice: Number(p.currentPrice),
+          isHolding: true,
+          asOfDate: todayIso,
+        });
+      }
+    }
+    return detectLargeIntradayMoves(inputs, { maxAlerts: 6 });
+  }, [portfolio, todayIso]);
+
+  const totalHighlights = todaySignals.length + holdingAlerts.length + upcomingDivs.length + intradayMoves.length;
 
   return (
     <div className="mb-3 rounded-xl bg-slate-50/90 dark:bg-[#0D1424] border border-slate-200 dark:border-[#1E293B] overflow-hidden">
@@ -162,9 +193,19 @@ export default function DailyBriefingCard({
               {isTr ? `${upcomingDivs.length} Temettü` : `${upcomingDivs.length} Ex-Div`}
             </span>
           )}
+          {intradayMoves.length > 0 && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 font-medium whitespace-nowrap">
+              ⚡ {intradayMoves.length} {isTr ? 'Hareket' : 'Moves'}
+            </span>
+          )}
           {holdingAlerts.length > 0 && (
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium whitespace-nowrap">
               {holdingAlerts.length} {isTr ? 'Uyarı' : 'Alerts'}
+            </span>
+          )}
+          {lastSyncedAt && (
+            <span className="hidden sm:inline text-[10px] font-mono text-slate-400 dark:text-slate-500 whitespace-nowrap">
+              {isTr ? `Veri: ${lastSyncedAt}` : `As of ${lastSyncedAt}`}
             </span>
           )}
         </div>
@@ -183,6 +224,31 @@ export default function DailyBriefingCard({
                 ? 'Bugün için yeni sinyal, yaklaşan temettü veya portföy uyarısı yok.'
                 : 'No new signals today, upcoming ex-dividends, or portfolio alerts.'}
             </p>
+          )}
+
+          {intradayMoves.length > 0 && (
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-purple-600 dark:text-purple-400 mb-1">
+                <Zap className="w-3.5 h-3.5" />
+                <span>{isTr ? 'Büyük Gün İçi Hareketler' : 'Large Intraday Moves'}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {intradayMoves.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onSelectTicker(m.symbol)}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                      m.direction === 'UP'
+                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                        : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                    }`}
+                  >
+                    {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           {todaySignals.length > 0 && (
