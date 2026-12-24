@@ -33,6 +33,9 @@ export default function DailyBriefingCard({
   const isTr = language === 'tr';
   const [expanded, setExpanded] = useState(false);
   const [upcomingDivs, setUpcomingDivs] = useState<UpcomingDividendAlert[]>([]);
+  const [holdingPricePairs, setHoldingPricePairs] = useState<
+    Record<string, { prevClose: number; livePrice: number; asOfDate: string }>
+  >({});
 
   const todayIso = new Date().toLocaleDateString('en-CA');
 
@@ -107,16 +110,56 @@ export default function DailyBriefingCard({
         const idToAsset = new Map(assetRows.map((a) => [a.id, a]));
         const assetIds = assetRows.map((a) => a.id);
 
-        const { data: divRows } = await supabase
-          .from('asset_dividends')
-          .select('asset_id, ex_date, amount, gross_amount, net_amount, is_confirmed')
-          .in('asset_id', assetIds)
-          .gte('ex_date', todayIso)
-          .lte('ex_date', endIso)
-          .order('ex_date', { ascending: true })
-          .limit(6);
+        const sinceDt = new Date();
+        sinceDt.setDate(sinceDt.getDate() - 10);
+        const sinceIso = sinceDt.toLocaleDateString('en-CA');
 
-        if (cancelled || !divRows) return;
+        const [{ data: divRows }, { data: phRows }] = await Promise.all([
+          supabase
+            .from('asset_dividends')
+            .select('asset_id, ex_date, amount, gross_amount, net_amount, is_confirmed')
+            .in('asset_id', assetIds)
+            .gte('ex_date', todayIso)
+            .lte('ex_date', endIso)
+            .order('ex_date', { ascending: true })
+            .limit(6),
+          supabase
+            .from('price_history')
+            .select('asset_id, date, close')
+            .in('asset_id', assetIds)
+            .gte('date', sinceIso)
+            .order('date', { ascending: false })
+            .limit(Math.max(100, assetIds.length * 5)),
+        ]);
+
+        if (cancelled) return;
+
+        if (phRows) {
+          const byAsset = new Map<string, Array<{ date: string; close: number }>>();
+          for (const r of phRows as any[]) {
+            const c = Number(r.close);
+            if (!Number.isFinite(c) || c <= 0) continue;
+            const arr = byAsset.get(r.asset_id) || [];
+            if (arr.length < 2) {
+              arr.push({ date: String(r.date).slice(0, 10), close: c });
+              byAsset.set(r.asset_id, arr);
+            }
+          }
+          const nextPairs: Record<string, { prevClose: number; livePrice: number; asOfDate: string }> = {};
+          for (const a of assetRows) {
+            const bars = byAsset.get(a.id);
+            if (bars && bars.length >= 2) {
+              nextPairs[String(a.symbol || '').toUpperCase()] = {
+                livePrice: bars[0].close,
+                prevClose: bars[1].close,
+                asOfDate: bars[0].date,
+              };
+            }
+          }
+          setHoldingPricePairs(nextPairs);
+        }
+
+        if (!divRows) return;
         const mapped: UpcomingDividendAlert[] = divRows
           .map((d) => {
             const asset = idToAsset.get(d.asset_id);
@@ -146,30 +189,24 @@ export default function DailyBriefingCard({
   const intradayMoves = useMemo(() => {
     const inputs = [];
     for (const p of portfolio) {
-      if (!p || Number(p.shares) <= 0 || !p.currentPrice || p.currentPrice <= 0) continue;
-      const dayPct = typeof (p as any).dailyChangePct === 'number' ? (p as any).dailyChangePct : null;
-      const prevClose =
-        typeof (p as any).prevClose === 'number' && (p as any).prevClose > 0
-          ? (p as any).prevClose
-          : dayPct !== null && dayPct > -99
-            ? p.currentPrice / (1 + dayPct / 100)
-            : null;
-      if (prevClose) {
-        const isBist = p.symbol.toUpperCase().endsWith('.IS') || p.currency === 'TRY';
-        inputs.push({
-          symbol: p.symbol,
-          name: p.name || p.symbol,
-          market: (isBist ? 'BIST' : 'US') as 'BIST' | 'US',
-          currency: p.currency || (isBist ? 'TRY' : 'USD'),
-          prevClose,
-          livePrice: Number(p.currentPrice),
-          isHolding: true,
-          asOfDate: todayIso,
-        });
-      }
+      if (!p || Number(p.shares) <= 0) continue;
+      const symKey = p.symbol.trim().toUpperCase();
+      const pair = holdingPricePairs[symKey] || holdingPricePairs[`${symKey}.IS`];
+      if (!pair) continue;
+      const isBist = symKey.endsWith('.IS') || p.currency === 'TRY';
+      inputs.push({
+        symbol: p.symbol,
+        name: p.name || p.symbol,
+        market: (isBist ? 'BIST' : 'US') as 'BIST' | 'US',
+        currency: p.currency || (isBist ? 'TRY' : 'USD'),
+        prevClose: pair.prevClose,
+        livePrice: p.currentPrice && p.currentPrice > 0 ? Number(p.currentPrice) : pair.livePrice,
+        isHolding: true,
+        asOfDate: pair.asOfDate,
+      });
     }
     return detectLargeIntradayMoves(inputs, { maxAlerts: 6 });
-  }, [portfolio, todayIso]);
+  }, [portfolio, holdingPricePairs]);
 
   const totalHighlights = todaySignals.length + holdingAlerts.length + upcomingDivs.length + intradayMoves.length;
 
