@@ -38,6 +38,23 @@ export interface IntradayMoveAlert {
 export const BIST_INTRADAY_MOVE_THRESHOLD_PCT = 4.5;
 export const US_INTRADAY_MOVE_THRESHOLD_PCT = 5.0;
 
+/**
+ * 50 liquid BIST 30 / BIST 100 tickers synced on every 30-min `sync_live` pass
+ * so intraday large moves (e.g. TKFEN +7.1%) surface even on stocks not currently held.
+ */
+export const BIST_CORE_WATCHLIST: readonly string[] = [
+  'AEFES.IS', 'AGHOL.IS', 'AKBNK.IS', 'AKSA.IS', 'ALARK.IS',
+  'ARCLK.IS', 'ASELS.IS', 'ASTOR.IS', 'BIMAS.IS', 'BRSAN.IS',
+  'CCOLA.IS', 'CIMSA.IS', 'DOAS.IS', 'DOHOL.IS', 'EKGYO.IS',
+  'ENJSA.IS', 'ENKAI.IS', 'EREGL.IS', 'FROTO.IS', 'GARAN.IS',
+  'GUBRF.IS', 'HALKB.IS', 'HEKTS.IS', 'ISCTR.IS', 'ISMEN.IS',
+  'KCHOL.IS', 'KONTR.IS', 'KRDMD.IS', 'MGROS.IS', 'ODAS.IS',
+  'OTKAR.IS', 'OYAKC.IS', 'PETKM.IS', 'PGSUS.IS', 'SAHOL.IS',
+  'SASA.IS', 'SISE.IS', 'TAVHL.IS', 'TCELL.IS', 'THYAO.IS',
+  'TKFEN.IS', 'TOASO.IS', 'TRGYO.IS', 'TTKOM.IS', 'TUPRS.IS',
+  'TURSG.IS', 'ULKER.IS', 'VAKBN.IS', 'VESBE.IS', 'YKBNK.IS',
+];
+
 export function detectLargeIntradayMoves(
   items: IntradayMoveInput[],
   options?: {

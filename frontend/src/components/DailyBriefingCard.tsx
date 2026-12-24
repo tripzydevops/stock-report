@@ -5,7 +5,7 @@ import { Calendar, ChevronDown, ChevronUp, Sparkles, AlertTriangle, TrendingUp, 
 import { supabase, PortfolioItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { TradeSignal } from './TradeCard';
-import { detectLargeIntradayMoves } from '../lib/intradaySurgeDetector';
+import { detectLargeIntradayMoves, BIST_CORE_WATCHLIST } from '../lib/intradaySurgeDetector';
 
 interface UpcomingDividendAlert {
   symbol: string;
@@ -89,8 +89,10 @@ export default function DailyBriefingCard({
           .map((p) => p.symbol.trim().toUpperCase())
       )
     );
-    if (heldSymbols.length === 0) {
+    const monitoredSymbols = Array.from(new Set([...heldSymbols, ...BIST_CORE_WATCHLIST]));
+    if (monitoredSymbols.length === 0) {
       setUpcomingDivs([]);
+      setHoldingPricePairs({});
       return;
     }
 
@@ -104,33 +106,41 @@ export default function DailyBriefingCard({
         const { data: assetRows } = await supabase
           .from('assets')
           .select('id, symbol, currency')
-          .in('symbol', heldSymbols);
+          .in('symbol', monitoredSymbols);
 
         if (!assetRows || assetRows.length === 0 || cancelled) return;
         const idToAsset = new Map(assetRows.map((a) => [a.id, a]));
         const assetIds = assetRows.map((a) => a.id);
+        const heldSet = new Set(heldSymbols);
+        const heldAssetIds = assetRows
+          .filter((a) => heldSet.has(String(a.symbol || '').toUpperCase()))
+          .map((a) => a.id);
 
         const sinceDt = new Date();
         sinceDt.setDate(sinceDt.getDate() - 10);
         const sinceIso = sinceDt.toLocaleDateString('en-CA');
 
-        const [{ data: divRows }, { data: phRows }] = await Promise.all([
-          supabase
-            .from('asset_dividends')
-            .select('asset_id, ex_date, amount, gross_amount, net_amount, is_confirmed')
-            .in('asset_id', assetIds)
-            .gte('ex_date', todayIso)
-            .lte('ex_date', endIso)
-            .order('ex_date', { ascending: true })
-            .limit(6),
+        const [divRes, phRes] = await Promise.all([
+          heldAssetIds.length > 0
+            ? supabase
+                .from('asset_dividends')
+                .select('asset_id, ex_date, amount, gross_amount, net_amount, is_confirmed')
+                .in('asset_id', heldAssetIds)
+                .gte('ex_date', todayIso)
+                .lte('ex_date', endIso)
+                .order('ex_date', { ascending: true })
+                .limit(6)
+            : Promise.resolve({ data: [] as any[] }),
           supabase
             .from('price_history')
             .select('asset_id, date, close')
             .in('asset_id', assetIds)
             .gte('date', sinceIso)
             .order('date', { ascending: false })
-            .limit(Math.max(100, assetIds.length * 5)),
+            .limit(Math.max(200, assetIds.length * 6)),
         ]);
+        const divRows = divRes.data;
+        const phRows = phRes.data;
 
         if (cancelled) return;
 
@@ -188,24 +198,28 @@ export default function DailyBriefingCard({
 
   const intradayMoves = useMemo(() => {
     const inputs = [];
+    const heldMap = new Map<string, PortfolioItem>();
     for (const p of portfolio) {
       if (!p || Number(p.shares) <= 0) continue;
-      const symKey = p.symbol.trim().toUpperCase();
-      const pair = holdingPricePairs[symKey] || holdingPricePairs[`${symKey}.IS`];
-      if (!pair) continue;
-      const isBist = symKey.endsWith('.IS') || p.currency === 'TRY';
+      heldMap.set(p.symbol.trim().toUpperCase(), p);
+    }
+
+    for (const [symKey, pair] of Object.entries(holdingPricePairs)) {
+      const cleanKey = symKey.replace(/\.IS$/i, '');
+      const held = heldMap.get(symKey) || heldMap.get(cleanKey);
+      const isBist = symKey.endsWith('.IS') || held?.currency === 'TRY';
       inputs.push({
-        symbol: p.symbol,
-        name: p.name || p.symbol,
+        symbol: held?.symbol || symKey,
+        name: held?.name || symKey,
         market: (isBist ? 'BIST' : 'US') as 'BIST' | 'US',
-        currency: p.currency || (isBist ? 'TRY' : 'USD'),
+        currency: held?.currency || (isBist ? 'TRY' : 'USD'),
         prevClose: pair.prevClose,
-        livePrice: p.currentPrice && p.currentPrice > 0 ? Number(p.currentPrice) : pair.livePrice,
-        isHolding: true,
+        livePrice: held?.currentPrice && held.currentPrice > 0 ? Number(held.currentPrice) : pair.livePrice,
+        isHolding: Boolean(held),
         asOfDate: pair.asOfDate,
       });
     }
-    return detectLargeIntradayMoves(inputs, { maxAlerts: 6 });
+    return detectLargeIntradayMoves(inputs, { maxAlerts: 8 });
   }, [portfolio, holdingPricePairs]);
 
   const totalHighlights = todaySignals.length + holdingAlerts.length + upcomingDivs.length + intradayMoves.length;
@@ -282,6 +296,9 @@ export default function DailyBriefingCard({
                     }`}
                   >
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
+                    {m.isHolding && (
+                      <span className="ml-1 opacity-75">· {isTr ? 'Portföy' : 'Held'}</span>
+                    )}
                   </button>
                 ))}
               </div>

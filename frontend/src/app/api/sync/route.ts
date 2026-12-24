@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminSupabase, getAuthenticatedSupabase, hasServiceRoleKey, verifyCronAuthorization } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, fetchTradingViewBistQuotesBatch, getBistTradingSessionDate, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
+import { BIST_CORE_WATCHLIST } from '@/lib/intradaySurgeDetector';
 
 export const maxDuration = 60;
 
@@ -410,7 +411,7 @@ export async function POST(request: Request) {
       .eq('status', 'open');
 
     // 4. Build comprehensive symbol set
-    const symbolSet = new Set<string>(HIGH_PRIORITY_MACRO);
+    const symbolSet = new Set<string>([...HIGH_PRIORITY_MACRO, ...BIST_CORE_WATCHLIST]);
 
     // Explicit symbols passed from caller (e.g. user portfolio on mobile)
     if (Array.isArray(body.symbols)) {
