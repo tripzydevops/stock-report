@@ -1,0 +1,10 @@
+WEBVTT
+
+00:00.000 --> 00:04.500
+The Portfolio tab tracks all your open BIST and US holdings in one unified dashboard.
+
+00:04.500 --> 00:08.500
+Every holding card displays live P&L, stop-loss, T0/T1 targets, and holding-period countdowns.
+
+00:08.500 --> 00:13.000
+Offline or expired-session orders stay safely queued and reconcile once with idempotency keys.

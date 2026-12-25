@@ -1759,6 +1759,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 className="w-full max-h-[260px] object-contain"
               >
                 <source src="/help-media/signals-tour.webm" type="video/webm" />
+                <track kind="subtitles" src="/help-media/signals-tour-tr.vtt" srcLang="tr" label="Türkçe" default={language === 'tr'} />
+                <track kind="subtitles" src="/help-media/signals-tour-en.vtt" srcLang="en" label="English" default={language !== 'tr'} />
               </video>
             </div>
             <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
@@ -1792,6 +1794,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 className="w-full max-h-[260px] object-contain"
               >
                 <source src="/help-media/portfolio-tour.webm" type="video/webm" />
+                <track kind="subtitles" src="/help-media/portfolio-tour-tr.vtt" srcLang="tr" label="Türkçe" default={language === 'tr'} />
+                <track kind="subtitles" src="/help-media/portfolio-tour-en.vtt" srcLang="en" label="English" default={language !== 'tr'} />
               </video>
             </div>
             <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
@@ -1825,6 +1829,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 className="w-full max-h-[260px] object-contain"
               >
                 <source src="/help-media/dividends-tour.webm" type="video/webm" />
+                <track kind="subtitles" src="/help-media/dividends-tour-tr.vtt" srcLang="tr" label="Türkçe" default={language === 'tr'} />
+                <track kind="subtitles" src="/help-media/dividends-tour-en.vtt" srcLang="en" label="English" default={language !== 'tr'} />
               </video>
             </div>
             <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
@@ -1858,6 +1864,8 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 className="w-full max-h-[260px] object-contain"
               >
                 <source src="/help-media/quant-copilot-tour.webm" type="video/webm" />
+                <track kind="subtitles" src="/help-media/quant-copilot-tour-tr.vtt" srcLang="tr" label="Türkçe" default={language === 'tr'} />
+                <track kind="subtitles" src="/help-media/quant-copilot-tour-en.vtt" srcLang="en" label="English" default={language !== 'tr'} />
               </video>
             </div>
             <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
