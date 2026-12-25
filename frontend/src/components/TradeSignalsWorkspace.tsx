@@ -3,6 +3,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { calculateExitDate } from '../lib/tradeTiming';
 import {
+  computeBistFundamentalBadge,
+  computeLiquidityBadge,
+  computeMedianTurnover20d,
+  computeUsFundamentalBadge,
+  percentileOf,
+  type FundamentalBadge,
+  type LiquidityBadge,
+} from '../lib/signalQualityBadges';
+import {
   Search,
   CheckCircle2,
   AlertTriangle,
@@ -146,6 +155,9 @@ export default function TradeSignalsWorkspace({
   const [chartBars, setChartBars] = useState<ChartPriceBar[]>([]);
   const [isLoadingBars, setIsLoadingBars] = useState(false);
   const [isPreviewSeries, setIsPreviewSeries] = useState(false);
+  const [signalBadges, setSignalBadges] = useState<
+    Record<string, { liq: LiquidityBadge; fund: FundamentalBadge }>
+  >({});
 
   const [riskPct, setRiskPct] = useState<number>(1.5);
   const [capitalInput, setCapitalInput] = useState<string>(() => {
@@ -206,6 +218,119 @@ export default function TradeSignalsWorkspace({
       setSelectedSymbol(selectedSignal.symbol);
     }
   }, [selectedSignal, selectedSymbol]);
+
+  useEffect(() => {
+    if (!signals || signals.length === 0) return;
+    let cancelled = false;
+    const rawSyms = Array.from(
+      new Set(
+        signals.flatMap((s) => {
+          const clean = s.symbol.replace(/\.IS$/i, '').trim().toUpperCase();
+          return s.market === 'BIST' ? [`${clean}.IS`, clean] : [clean];
+        })
+      )
+    ).slice(0, 160);
+
+    (async () => {
+      try {
+        const sinceDt = new Date();
+        sinceDt.setDate(sinceDt.getDate() - 35);
+        const sinceIso = sinceDt.toLocaleDateString('en-CA');
+
+        const { data: assetRows } = await supabase
+          .from('assets')
+          .select('id, symbol, market')
+          .in('symbol', rawSyms);
+        if (cancelled || !assetRows || assetRows.length === 0) return;
+
+        const assetIds = assetRows.map((a) => a.id);
+        const canonSyms = assetRows.map((a) => String(a.symbol || '').toUpperCase());
+
+        const [phRes, usRes, bistRes] = await Promise.all([
+          supabase
+            .from('price_history')
+            .select('asset_id, date, close, volume')
+            .in('asset_id', assetIds)
+            .gte('date', sinceIso)
+            .order('date', { ascending: false })
+            .limit(Math.max(400, assetIds.length * 22)),
+          supabase
+            .from('v_multi_year_fundamentals')
+            .select('symbol, fcf_positive_years_5y, fcf_reported_years_5y, pe_median_5y, latest_period_end')
+            .in('symbol', canonSyms),
+          supabase
+            .from('financial_statements')
+            .select('symbol, accounting_basis, fiscal_period, period_end, net_income, roe_pct')
+            .in('symbol', canonSyms)
+            .eq('period_type', 'annual')
+            .in('accounting_basis', ['XI_29', 'UFRS'])
+            .order('period_end', { ascending: false })
+            .limit(Math.max(100, canonSyms.length * 2)),
+        ]);
+
+        if (cancelled) return;
+
+        const barsByAsset = new Map<string, Array<{ close: number | null; volume: number | null }>>();
+        for (const r of (phRes.data || []) as any[]) {
+          const arr = barsByAsset.get(r.asset_id) || [];
+          if (arr.length < 20) {
+            arr.push({
+              close: r.close != null ? Number(r.close) : null,
+              volume: r.volume != null ? Number(r.volume) : null,
+            });
+            barsByAsset.set(r.asset_id, arr);
+          }
+        }
+
+        const bistTurnovers: number[] = [];
+        const usTurnovers: number[] = [];
+        for (const a of assetRows) {
+          const { medianTurnover } = computeMedianTurnover20d(barsByAsset.get(a.id) || []);
+          if (medianTurnover !== null) {
+            if (a.market === 'BIST') bistTurnovers.push(medianTurnover);
+            else usTurnovers.push(medianTurnover);
+          }
+        }
+        const bistP20 = percentileOf(bistTurnovers, 0.2);
+        const usP20 = percentileOf(usTurnovers, 0.2);
+
+        const usBySym = new Map<string, any>();
+        for (const u of (usRes.data || []) as any[]) {
+          usBySym.set(String(u.symbol || '').toUpperCase(), u);
+        }
+        const bistBySym = new Map<string, any>();
+        for (const b of (bistRes.data || []) as any[]) {
+          const k = String(b.symbol || '').toUpperCase();
+          if (!bistBySym.has(k)) bistBySym.set(k, b);
+        }
+
+        const nextMap: Record<string, { liq: LiquidityBadge; fund: FundamentalBadge }> = {};
+        for (const a of assetRows) {
+          const symUpper = String(a.symbol || '').toUpperCase();
+          const clean = symUpper.replace(/\.IS$/i, '');
+          const mkt: 'BIST' | 'US' = a.market === 'BIST' ? 'BIST' : 'US';
+          const liq = computeLiquidityBadge(
+            barsByAsset.get(a.id) || [],
+            mkt,
+            mkt === 'BIST' ? bistP20 : usP20
+          );
+          const fund =
+            mkt === 'US'
+              ? computeUsFundamentalBadge(usBySym.get(symUpper) || null)
+              : computeBistFundamentalBadge(bistBySym.get(symUpper) || null);
+          nextMap[symUpper] = { liq, fund };
+          nextMap[clean] = { liq, fund };
+        }
+        setSignalBadges(nextMap);
+      } catch {
+        // Non-blocking enrichment
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [signals]);
 
   useEffect(() => {
     if (!selectedSignal) return;
@@ -526,6 +651,34 @@ export default function TradeSignalsWorkspace({
                             📊 Vol {sig.volumeRatio.toFixed(1)}x
                           </span>
                         )}
+                        {(() => {
+                          const badge = signalBadges[sig.symbol.toUpperCase()] || signalBadges[sigClean];
+                          if (!badge) return null;
+                          return (
+                            <>
+                              {badge.liq.status === 'thin' && (
+                                <span
+                                  title={isTr ? badge.liq.tooltipTr : badge.liq.tooltipEn}
+                                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                                >
+                                  ⚠️ {isTr ? badge.liq.labelTr : badge.liq.labelEn}
+                                </span>
+                              )}
+                              <span
+                                title={isTr ? badge.fund.tooltipTr : badge.fund.tooltipEn}
+                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md border ${
+                                  badge.fund.status === 'positive'
+                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                    : badge.fund.status === 'caution'
+                                      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                                      : 'bg-slate-200/60 dark:bg-[#162238]/80 text-slate-500 dark:text-slate-400 border-transparent'
+                                }`}
+                              >
+                                {isTr ? badge.fund.labelTr : badge.fund.labelEn}
+                              </span>
+                            </>
+                          );
+                        })()}
                         {sig.date && (() => {
                           const t = calculateExitDate(sig.date, sig.strategy, false);
                           return (
