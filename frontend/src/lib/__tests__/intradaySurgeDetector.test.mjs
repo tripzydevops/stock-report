@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectLargeIntradayMoves } from '../intradaySurgeDetector.ts';
+import {
+  detectLargeIntradayMoves,
+  findFirstCrossingSlot,
+  roundTo30MinSlotIso,
+} from '../intradaySurgeDetector.ts';
 
 test('detectLargeIntradayMoves flags BIST >= 4.5% and US >= 5.0%, prioritizes holdings, and dedupes', () => {
   const alerts = detectLargeIntradayMoves([
@@ -28,4 +32,31 @@ test('detectLargeIntradayMoves flags BIST >= 4.5% and US >= 5.0%, prioritizes ho
   assert.equal(alerts[2].symbol, 'TSLA');
   assert.equal(alerts[2].direction, 'DOWN');
   assert.equal(alerts[2].changePct, -5.5);
+});
+
+test('findFirstCrossingSlot returns earliest >= 4.5% slot even if stock later retreats', () => {
+  const snapshots = [
+    { slot_ts: '2026-12-25T07:30:00.000Z', change_pct: 1.2 },
+    { slot_ts: '2026-12-25T08:30:00.000Z', change_pct: 4.85 }, // First crossing
+    { slot_ts: '2026-12-25T09:00:00.000Z', change_pct: 6.1 },
+    { slot_ts: '2026-12-25T10:30:00.000Z', change_pct: 2.1 }, // Retreated below threshold
+  ];
+
+  const first = findFirstCrossingSlot(snapshots, 4.5);
+  assert.ok(first);
+  assert.equal(first.firstObservedAt, '2026-12-25T08:30:00.000Z');
+  assert.equal(first.direction, 'UP');
+  assert.equal(first.changePct, 4.85);
+
+  // Never crossed -> null
+  assert.equal(
+    findFirstCrossingSlot([{ slot_ts: '2026-12-25T08:30:00.000Z', change_pct: 3.9 }], 4.5),
+    null
+  );
+
+  // roundTo30MinSlotIso rounds :37 down to :30 for idempotent upserts
+  assert.equal(
+    roundTo30MinSlotIso(new Date('2026-12-25T08:37:12.400Z')),
+    '2026-12-25T08:30:00.000Z'
+  );
 });

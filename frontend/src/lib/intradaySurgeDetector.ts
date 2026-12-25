@@ -18,6 +18,7 @@ export interface IntradayMoveInput {
   avgVolume20d?: number | null;
   isHolding?: boolean;
   asOfDate?: string;
+  firstObservedAt?: string | null;
 }
 
 export interface IntradayMoveAlert {
@@ -33,6 +34,73 @@ export interface IntradayMoveAlert {
   volRatio: number | null;
   isHolding: boolean;
   asOfDate: string;
+  firstObservedAt: string | null;
+}
+
+export interface IntradaySnapshotPoint {
+  slot_ts: string;
+  change_pct: number | null;
+}
+
+export interface FirstCrossingResult {
+  firstObservedAt: string;
+  direction: 'UP' | 'DOWN';
+  changePct: number;
+}
+
+/**
+ * Rounds a timestamp down to the nearest 30-minute UTC slot (e.g. :00 or :30)
+ * so retried or doubled pg_cron runs upsert idempotently on (symbol, source, slot_ts).
+ */
+export function roundTo30MinSlotIso(now: Date = new Date()): string {
+  const ms = now.getTime();
+  const slotMs = Math.floor(ms / (30 * 60 * 1000)) * (30 * 60 * 1000);
+  return new Date(slotMs).toISOString();
+}
+
+/**
+ * Returns true during BIST trading session window (Mon–Fri, 09:55–18:45 Europe/Istanbul).
+ */
+export function isWithinBistSessionHours(now: Date = new Date()): boolean {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Europe/Istanbul',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  if (parts.weekday === 'Sat' || parts.weekday === 'Sun') return false;
+  const mins = parseInt(parts.hour, 10) * 60 + parseInt(parts.minute, 10);
+  return mins >= 9 * 60 + 55 && mins <= 18 * 60 + 45;
+}
+
+/**
+ * Given a symbol's intraday 30-min snapshots for a session, returns the earliest slot
+ * where |change_pct| >= thresholdPct (even if the stock later retreated).
+ */
+export function findFirstCrossingSlot(
+  snapshots: readonly IntradaySnapshotPoint[],
+  thresholdPct: number = BIST_INTRADAY_MOVE_THRESHOLD_PCT
+): FirstCrossingResult | null {
+  const ordered = [...snapshots]
+    .filter((s) => s && s.slot_ts && s.change_pct !== null && Number.isFinite(Number(s.change_pct)))
+    .sort((a, b) => a.slot_ts.localeCompare(b.slot_ts));
+
+  for (const snap of ordered) {
+    const chg = Number(snap.change_pct);
+    if (Math.abs(chg) >= thresholdPct) {
+      return {
+        firstObservedAt: snap.slot_ts,
+        direction: chg >= 0 ? 'UP' : 'DOWN',
+        changePct: Math.round(chg * 100) / 100,
+      };
+    }
+  }
+  return null;
 }
 
 export const BIST_INTRADAY_MOVE_THRESHOLD_PCT = 4.5;
@@ -115,6 +183,7 @@ export function detectLargeIntradayMoves(
       volRatio,
       isHolding: Boolean(item.isHolding),
       asOfDate,
+      firstObservedAt: item.firstObservedAt ?? null,
     });
   }
 

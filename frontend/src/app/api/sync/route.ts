@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getAdminSupabase, getAuthenticatedSupabase, hasServiceRoleKey, verifyCronAuthorization } from '@/lib/supabaseServer';
 import { fetchTradingViewBistQuote, fetchTradingViewBistQuotesBatch, getBistTradingSessionDate, isValidBistQuoteSession } from '@/lib/tradingViewScanner';
-import { BIST_CORE_WATCHLIST } from '@/lib/intradaySurgeDetector';
+import {
+  BIST_CORE_WATCHLIST,
+  roundTo30MinSlotIso,
+  isWithinBistSessionHours,
+} from '@/lib/intradaySurgeDetector';
 
 export const maxDuration = 60;
 
@@ -696,6 +700,62 @@ export async function POST(request: Request) {
         orbUpsertSuccessCount += chunk.length;
       }
     }));
+
+    // 9.5 Append idempotent 30-min intraday snapshots (7-day rolling via pg_cron)
+    // Scoped strictly to BIST session hours + BIST_CORE_WATCHLIST / holdings
+    let intradaySnapshotCount = 0;
+    const nowUtc = new Date();
+    if (isWithinBistSessionHours(nowUtc)) {
+      const watchlistSet = new Set(BIST_CORE_WATCHLIST.map((s) => s.toUpperCase()));
+      const heldBistSet = new Set<string>();
+      if (openPos) {
+        for (const p of openPos) {
+          const sym = String((p as any).assets?.symbol || '').trim().toUpperCase();
+          if (sym.endsWith('.IS')) heldBistSet.add(sym);
+        }
+      }
+      const slotTs = roundTo30MinSlotIso(nowUtc);
+      const fetchedAt = nowUtc.toISOString();
+      const snapshotRows: any[] = [];
+
+      for (const q of quotes) {
+        if (q.source === 'tefas') continue;
+        const symUpper = q.symbol.toUpperCase();
+        if (!symUpper.endsWith('.IS')) continue;
+        if (!watchlistSet.has(symUpper) && !heldBistSet.has(symUpper)) continue;
+
+        const prevClose =
+          typeof q.prevClose === 'number' && Number.isFinite(q.prevClose) && q.prevClose > 0
+            ? q.prevClose
+            : null;
+        const changePct =
+          prevClose !== null ? Number((((q.price - prevClose) / prevClose) * 100).toFixed(2)) : null;
+
+        snapshotRows.push({
+          symbol: symUpper,
+          market: 'BIST',
+          source: 'intraday_30m',
+          slot_ts: slotTs,
+          fetched_at: fetchedAt,
+          price: q.price,
+          prev_close: prevClose,
+          change_pct: changePct,
+          volume: typeof q.volume === 'number' && Number.isFinite(q.volume) ? Math.round(q.volume) : null,
+        });
+      }
+
+      if (snapshotRows.length > 0) {
+        const { error } = await supabase
+          .from('intraday_price_snapshots')
+          .upsert(snapshotRows, { onConflict: 'symbol,source,slot_ts' });
+        if (error) {
+          console.error('Failed to upsert intraday_price_snapshots:', error);
+          writeErrors.push(`intraday_price_snapshots (${snapshotRows.length} rows): ${error.message}`);
+        } else {
+          intradaySnapshotCount = snapshotRows.length;
+        }
+      }
+    }
 
     const marketSessionDate = getBistTradingSessionDate();
 

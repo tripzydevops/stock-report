@@ -5,7 +5,12 @@ import { Calendar, ChevronDown, ChevronUp, Sparkles, AlertTriangle, TrendingUp, 
 import { supabase, PortfolioItem } from '../lib/supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
 import { TradeSignal } from './TradeCard';
-import { detectLargeIntradayMoves, BIST_CORE_WATCHLIST } from '../lib/intradaySurgeDetector';
+import {
+  detectLargeIntradayMoves,
+  BIST_CORE_WATCHLIST,
+  findFirstCrossingSlot,
+  BIST_INTRADAY_MOVE_THRESHOLD_PCT,
+} from '../lib/intradaySurgeDetector';
 
 interface UpcomingDividendAlert {
   symbol: string;
@@ -34,7 +39,7 @@ export default function DailyBriefingCard({
   const [expanded, setExpanded] = useState(false);
   const [upcomingDivs, setUpcomingDivs] = useState<UpcomingDividendAlert[]>([]);
   const [holdingPricePairs, setHoldingPricePairs] = useState<
-    Record<string, { prevClose: number; livePrice: number; asOfDate: string }>
+    Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null }>
   >({});
 
   const todayIso = new Date().toLocaleDateString('en-CA');
@@ -120,7 +125,7 @@ export default function DailyBriefingCard({
         sinceDt.setDate(sinceDt.getDate() - 10);
         const sinceIso = sinceDt.toLocaleDateString('en-CA');
 
-        const [divRes, phRes] = await Promise.all([
+        const [divRes, phRes, snapRes] = await Promise.all([
           heldAssetIds.length > 0
             ? supabase
                 .from('asset_dividends')
@@ -138,9 +143,24 @@ export default function DailyBriefingCard({
             .gte('date', sinceIso)
             .order('date', { ascending: false })
             .limit(Math.max(200, assetIds.length * 6)),
+          supabase
+            .from('intraday_price_snapshots')
+            .select('symbol, slot_ts, change_pct')
+            .in('symbol', monitoredSymbols)
+            .gte('slot_ts', `${todayIso}T00:00:00Z`)
+            .order('slot_ts', { ascending: true })
+            .limit(1200),
         ]);
         const divRows = divRes.data;
         const phRows = phRes.data;
+        const snapRows = (snapRes?.data || []) as Array<{ symbol: string; slot_ts: string; change_pct: number | null }>;
+        const snapsBySym = new Map<string, Array<{ slot_ts: string; change_pct: number | null }>>();
+        for (const s of snapRows) {
+          const k = String(s.symbol || '').toUpperCase();
+          const arr = snapsBySym.get(k) || [];
+          arr.push({ slot_ts: s.slot_ts, change_pct: s.change_pct != null ? Number(s.change_pct) : null });
+          snapsBySym.set(k, arr);
+        }
 
         if (cancelled) return;
 
@@ -155,14 +175,20 @@ export default function DailyBriefingCard({
               byAsset.set(r.asset_id, arr);
             }
           }
-          const nextPairs: Record<string, { prevClose: number; livePrice: number; asOfDate: string }> = {};
+          const nextPairs: Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null }> = {};
           for (const a of assetRows) {
             const bars = byAsset.get(a.id);
             if (bars && bars.length >= 2) {
-              nextPairs[String(a.symbol || '').toUpperCase()] = {
+              const symKey = String(a.symbol || '').toUpperCase();
+              const crossing = findFirstCrossingSlot(
+                snapsBySym.get(symKey) || [],
+                BIST_INTRADAY_MOVE_THRESHOLD_PCT
+              );
+              nextPairs[symKey] = {
                 livePrice: bars[0].close,
                 prevClose: bars[1].close,
                 asOfDate: bars[0].date,
+                firstObservedAt: crossing?.firstObservedAt ?? null,
               };
             }
           }
@@ -217,6 +243,7 @@ export default function DailyBriefingCard({
         livePrice: held?.currentPrice && held.currentPrice > 0 ? Number(held.currentPrice) : pair.livePrice,
         isHolding: Boolean(held),
         asOfDate: pair.asOfDate,
+        firstObservedAt: pair.firstObservedAt ?? null,
       });
     }
     return detectLargeIntradayMoves(inputs, { maxAlerts: 8 });
@@ -296,6 +323,16 @@ export default function DailyBriefingCard({
                     }`}
                   >
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
+                    {m.firstObservedAt && (
+                      <span className="ml-1 opacity-75">
+                        · {isTr ? 'İlk gözlem' : 'First observed'}{' '}
+                        {new Date(m.firstObservedAt).toLocaleTimeString('tr-TR', {
+                          timeZone: 'Europe/Istanbul',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    )}
                     {m.isHolding && (
                       <span className="ml-1 opacity-75">· {isTr ? 'Portföy' : 'Held'}</span>
                     )}
