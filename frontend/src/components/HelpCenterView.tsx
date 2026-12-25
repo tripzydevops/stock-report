@@ -1734,6 +1734,57 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          {/* Featured Live Video Walkthrough Example: Signals & Badges */}
+          <div className="md:col-span-2 p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-blue-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>🎬</span>
+                <span>
+                  {language === 'tr'
+                    ? 'Video Rehber: Sinyaller, Çoklu Filtreler ve Rozetler'
+                    : 'Video Walkthrough: Signals, Multi-Select Filters & Badges'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                1280×720 · WebM
+              </span>
+            </div>
+
+            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+              <video
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                poster="/help-media/signals-tour.png"
+                className="w-full max-h-[420px] object-contain"
+              >
+                <source src="/help-media/signals-tour.webm" type="video/webm" />
+              </video>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white">1. </span>
+                {language === 'tr'
+                  ? 'Üstteki Günlük Özet çubuğundan ⚡ Büyük Gün İçi Hareketler ve 10 günlük temettüleri görün.'
+                  : 'Check ⚡ Large Intraday Moves and 10-day ex-dividends in the Daily Briefing bar.'}
+              </div>
+              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white">2. </span>
+                {language === 'tr'
+                  ? 'BIST / US filtrelerini Bugün, Yüksek Güven veya Portföy etiketleriyle birleştirin.'
+                  : 'Combine BIST / US with Today, High Conviction, 15m ORB, or Owned toggles.'}
+              </div>
+              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white">3. </span>
+                {language === 'tr'
+                  ? 'Kartlardaki ⚠️ İnce Hacim ve Temel Veri rozetlerini inceleyip grafiği açın.'
+                  : 'Review ⚠️ Thin Volume and Fundamental badges on each card before opening the chart.'}
+              </div>
+            </div>
+          </div>
+
           {/* 1. Signal Quality Badges */}
           <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-slate-200/80 dark:border-slate-800 space-y-2">
             <div className="font-bold text-sm text-slate-900 dark:text-white">
