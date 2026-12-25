@@ -1078,9 +1078,27 @@ export default function PortfolioView({
                     {language === 'tr' ? `Nakit Yatırımları (${pendingDeposits.length})` : `Deposits (${pendingDeposits.length})`}
                   </div>
                   {pendingDeposits.map((d) => (
-                    <div key={d.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
-                      <span className="font-mono font-bold">{formatCurr(d.transfer.amount, d.transfer.currency)}</span>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{d.status}</span>
+                    <div key={d.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold">{formatCurr(d.transfer.amount, d.transfer.currency)}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{d.status}</span>
+                          {onDiscardFailedMutation && d.status === 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => onDiscardFailedMutation(d.clientOrderId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              {language === 'tr' ? 'Kaldır' : 'Dismiss'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {(d as { lastError?: string }).lastError && (
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
+                          {(d as { lastError?: string }).lastError}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1092,9 +1110,27 @@ export default function PortfolioView({
                     {language === 'tr' ? `Nakit Çekimleri (${pendingWithdrawals.length})` : `Withdrawals (${pendingWithdrawals.length})`}
                   </div>
                   {pendingWithdrawals.map((w) => (
-                    <div key={w.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
-                      <span className="font-mono font-bold">-{formatCurr(w.transfer.amount, w.transfer.currency)}</span>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{w.status}</span>
+                    <div key={w.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold">-{formatCurr(w.transfer.amount, w.transfer.currency)}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{w.status}</span>
+                          {onDiscardFailedMutation && w.status === 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => onDiscardFailedMutation(w.clientOrderId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              {language === 'tr' ? 'Kaldır' : 'Dismiss'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {(w as { lastError?: string }).lastError && (
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
+                          {(w as { lastError?: string }).lastError}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1106,9 +1142,27 @@ export default function PortfolioView({
                     {language === 'tr' ? `Alım Emirleri (${pendingBuys.length})` : `Buys (${pendingBuys.length})`}
                   </div>
                   {pendingBuys.map((b) => (
-                    <div key={b.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
-                      <span className="font-bold">{b.holding.symbol} +{b.holding.shares}</span>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{b.status}</span>
+                    <div key={b.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{b.holding.symbol} +{b.holding.shares}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{b.status}</span>
+                          {onDiscardFailedMutation && b.status === 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => onDiscardFailedMutation(b.clientOrderId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              {language === 'tr' ? 'Kaldır' : 'Dismiss'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {(b as { lastError?: string }).lastError && (
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
+                          {(b as { lastError?: string }).lastError}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1120,9 +1174,27 @@ export default function PortfolioView({
                     {language === 'tr' ? `Satış Emirleri (${pendingSells.length})` : `Sells (${pendingSells.length})`}
                   </div>
                   {pendingSells.map((s) => (
-                    <div key={s.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex justify-between">
-                      <span className="font-bold">{s.order.symbol} -{s.order.shares}</span>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{s.status}</span>
+                    <div key={s.clientOrderId} className="px-3 py-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{s.order.symbol} -{s.order.shares}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{s.status}</span>
+                          {onDiscardFailedMutation && s.status === 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => onDiscardFailedMutation(s.clientOrderId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              {language === 'tr' ? 'Kaldır' : 'Dismiss'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {(s as { lastError?: string }).lastError && (
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
+                          {(s as { lastError?: string }).lastError}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1134,9 +1206,27 @@ export default function PortfolioView({
                     {language === 'tr' ? `Pozisyon Silmeleri (${pendingDeletes.length})` : `Position Deletions (${pendingDeletes.length})`}
                   </div>
                   {pendingDeletes.map((del) => (
-                    <div key={del.clientOrderId} className="px-3 py-2 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 flex justify-between">
-                      <span className="font-bold">{del.target.symbol}</span>
-                      <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300">{del.status}</span>
+                    <div key={del.clientOrderId} className="px-3 py-2 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{del.target.symbol}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300">{del.status}</span>
+                          {onDiscardFailedMutation && del.status === 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => onDiscardFailedMutation(del.clientOrderId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              {language === 'tr' ? 'Kaldır' : 'Dismiss'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {(del as { lastError?: string }).lastError && (
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
+                          {(del as { lastError?: string }).lastError}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
