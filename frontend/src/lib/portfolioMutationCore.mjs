@@ -49,7 +49,12 @@ export function resolveEndpointForMutation(mutation) {
 }
 
 function isDeterministicRejection(response) {
-  return response.status >= 400 && response.status < 500 && response.status !== 429;
+  return (
+    response.status >= 400 &&
+    response.status < 500 &&
+    response.status !== 401 &&
+    response.status !== 429
+  );
 }
 
 /**
@@ -72,15 +77,53 @@ function replaceQueuedItem(updated) {
 export function createPortfolioMutationController({
   sendRequestToServer,
   onReconciliationSuccess,
+  refreshAuthSession,
   isOffline = false,
   rollbackRegistry = new Map(),
 }) {
   let status = 'IDLE';
   let activeAction = null;
   let drainPromise = null;
+  let refreshPromise = null;
   const listeners = new Set();
 
   const readOffline = () => (typeof isOffline === 'function' ? Boolean(isOffline()) : Boolean(isOffline));
+
+  async function refreshSessionShared() {
+    if (!refreshAuthSession) return false;
+    if (!refreshPromise) {
+      refreshPromise = Promise.resolve()
+        .then(() => refreshAuthSession())
+        .then((ok) => Boolean(ok))
+        .catch(() => false)
+        .finally(() => {
+          refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+  }
+
+  async function sendWithAuthRetry(mutation) {
+    const first = await sendRequestToServer(mutation);
+    if (first.ok || first.status !== 401) {
+      return first;
+    }
+    const refreshed = await refreshSessionShared();
+    if (!refreshed) {
+      return {
+        ...first,
+        error: 'Session expired — sign in to sync',
+      };
+    }
+    const second = await sendRequestToServer(mutation);
+    if (!second.ok && second.status === 401) {
+      return {
+        ...second,
+        error: 'Session expired — sign in to sync',
+      };
+    }
+    return second;
+  }
 
   function emit() {
     for (const listener of [...listeners]) {
@@ -138,7 +181,7 @@ export function createPortfolioMutationController({
       };
     }
 
-    const response = await sendRequestToServer(mutation);
+    const response = await sendWithAuthRetry(mutation);
 
     if (response.ok) {
       rollbackRegistry.delete(clientOrderId);

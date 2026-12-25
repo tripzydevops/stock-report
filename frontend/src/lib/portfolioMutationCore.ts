@@ -21,6 +21,7 @@ export interface MutationServerResponse {
 export interface PortfolioMutationControllerOptions {
   sendRequestToServer: (mutation: PortfolioMutation) => Promise<MutationServerResponse>;
   onReconciliationSuccess?: (data: unknown, mutation: PortfolioMutation) => void;
+  refreshAuthSession?: () => Promise<boolean>;
   isOffline?: boolean | (() => boolean);
   rollbackRegistry?: Map<string, () => void>;
 }

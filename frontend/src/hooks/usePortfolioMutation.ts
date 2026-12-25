@@ -15,10 +15,12 @@ import {
   createPortfolioMutationController,
   resolveEndpointForMutation as coreResolveEndpoint,
 } from '../lib/portfolioMutationCore';
+import { supabase } from '../lib/supabaseClient';
 
 export interface UsePortfolioMutationOptions {
   onReconciliationSuccess?: (result: unknown, mutation: PortfolioMutation) => void;
   getAuthToken?: () => Promise<string | null>;
+  refreshAuthSession?: () => Promise<boolean>;
   isOffline?: boolean;
 }
 
@@ -126,6 +128,17 @@ export function usePortfolioMutation(
       sendRequestToServer: (m: PortfolioMutation) => sendRequestToServer(m),
       onReconciliationSuccess: (data: unknown, mutation: PortfolioMutation) =>
         optionsRef.current.onReconciliationSuccess?.(data, mutation),
+      refreshAuthSession: async () => {
+        if (optionsRef.current.refreshAuthSession) {
+          return optionsRef.current.refreshAuthSession();
+        }
+        try {
+          const { data, error } = await supabase.auth.refreshSession();
+          return Boolean(!error && data?.session?.access_token);
+        } catch {
+          return false;
+        }
+      },
       isOffline: () =>
         Boolean(optionsRef.current.isOffline) ||
         (typeof navigator !== 'undefined' && !navigator.onLine),
@@ -152,10 +165,27 @@ export function usePortfolioMutation(
         syncStateFromStorage();
       }
     };
+    // Refresh session before replaying queued mutations when returning from background
+    const handleVisibility = async () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (getOfflineMutationQueue().length === 0) return;
+      try {
+        if (optionsRef.current.refreshAuthSession) {
+          await optionsRef.current.refreshAuthSession();
+        } else {
+          await supabase.auth.refreshSession();
+        }
+      } catch {
+        // Non-blocking: drainQueue will keep items queued if still unauthenticated
+      }
+      await controller.drainQueue();
+    };
     window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       unsubscribe();
       window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [controller, syncStateFromStorage]);
 

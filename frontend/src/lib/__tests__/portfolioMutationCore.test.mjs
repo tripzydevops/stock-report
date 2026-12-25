@@ -479,3 +479,66 @@ test('isOffline getter is evaluated live and subscribe() reports transitions', a
   await controller.discardAction('cl-live-1');
   assert.equal(seen.length, before, 'no notifications after unsubscribe');
 });
+
+test('Auth 401: refreshes session once, retries with identical clientOrderId, and reconciles without duplicate', async () => {
+  memoryStorage.clear();
+  let attempts = 0;
+  let refreshCalls = 0;
+  const seenKeys = [];
+
+  const controller = createPortfolioMutationController({
+    refreshAuthSession: async () => {
+      refreshCalls++;
+      return true;
+    },
+    sendRequestToServer: async (mutation) => {
+      attempts++;
+      seenKeys.push(mutation.clientOrderId);
+      if (attempts === 1) {
+        return { ok: false, status: 401, error: 'Authentication required' };
+      }
+      return { ok: true, status: 200, data: { orderId: 'ord-1' } };
+    },
+  });
+
+  const res = await controller.executeMutation({
+    type: 'BUY',
+    body: { symbol: 'ISDMR', shares: 20, price: 51.55 },
+    clientOrderId: 'cl-isdmr-401-ok',
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.status, 'IDLE');
+  assert.equal(refreshCalls, 1);
+  assert.equal(attempts, 2);
+  assert.deepEqual(seenKeys, ['cl-isdmr-401-ok', 'cl-isdmr-401-ok']);
+  assert.equal(getFailedMutationList().length, 0);
+});
+
+test('Auth 401: failed refresh keeps action queued as RETRYABLE (never REJECTED/FAILED and no rollback)', async () => {
+  memoryStorage.clear();
+  let rollbackCalls = 0;
+  const rollbackRegistry = new Map();
+
+  const controller = createPortfolioMutationController({
+    refreshAuthSession: async () => false,
+    sendRequestToServer: async () => ({ ok: false, status: 401, error: 'Authentication required' }),
+    rollbackRegistry,
+  });
+
+  const res = await controller.executeMutation({
+    type: 'BUY',
+    body: { symbol: 'ISDMR', shares: 20, price: 51.55 },
+    clientOrderId: 'cl-isdmr-401-queued',
+    optimisticRollback: () => {
+      rollbackCalls++;
+    },
+  });
+
+  assert.equal(res.status, 'RETRYABLE');
+  assert.equal(rollbackCalls, 0, '401 must not trigger deterministic rollback');
+  assert.equal(getFailedMutationList().length, 0, '401 must never be recorded as FAILED/REJECTED');
+  const queued = getOfflineMutationQueue();
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].clientOrderId, 'cl-isdmr-401-queued');
+});
