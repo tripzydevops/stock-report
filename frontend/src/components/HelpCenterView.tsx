@@ -1734,22 +1734,21 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          {/* Featured Live Video Walkthrough Example: Signals & Badges */}
-          <div className="md:col-span-2 p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-blue-500/25 space-y-3">
+          {/* Walkthrough 1: Signals & Badges */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-blue-500/25 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                 <span>🎬</span>
                 <span>
                   {language === 'tr'
-                    ? 'Video Rehber: Sinyaller, Çoklu Filtreler ve Rozetler'
-                    : 'Video Walkthrough: Signals, Multi-Select Filters & Badges'}
+                    ? '1. Sinyaller, Çoklu Filtreler & Rozetler'
+                    : '1. Signals, Multi-Select Filters & Badges'}
                 </span>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                1280×720 · WebM
+                WebM
               </span>
             </div>
-
             <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
               <video
                 controls
@@ -1757,32 +1756,114 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
                 playsInline
                 preload="metadata"
                 poster="/help-media/signals-tour.png"
-                className="w-full max-h-[420px] object-contain"
+                className="w-full max-h-[260px] object-contain"
               >
                 <source src="/help-media/signals-tour.webm" type="video/webm" />
               </video>
             </div>
+            <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Günlük Özet çubuğundan ⚡ Büyük Gün İçi Hareketler (İlk gözlem HH:MM) ve 10 günlük temettüleri görün.' : 'Track ⚡ Large Intraday Moves (First observed HH:MM) and 10d ex-dividends in Daily Briefing.'}</li>
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'BIST/US filtrelerini Bugün, Yüksek Güven veya Portföy ile birleştirin; ⚠️ İnce Hacim ve Temel Veri rozetlerini okuyun.' : 'Combine BIST/US with Today, High Conviction, or Owned; review ⚠️ Thin Volume and Fundamental pills.'}</li>
+            </ul>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
-              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
-                <span className="font-bold text-slate-900 dark:text-white">1. </span>
-                {language === 'tr'
-                  ? 'Üstteki Günlük Özet çubuğundan ⚡ Büyük Gün İçi Hareketler ve 10 günlük temettüleri görün.'
-                  : 'Check ⚡ Large Intraday Moves and 10-day ex-dividends in the Daily Briefing bar.'}
+          {/* Walkthrough 2: Portfolio & Risk */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-emerald-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>🎬</span>
+                <span>
+                  {language === 'tr'
+                    ? '2. Portföy Yönetimi, Stop/Hedef & Senkronizasyon'
+                    : '2. Portfolio, Stop/Target & Sync Queue'}
+                </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
-                <span className="font-bold text-slate-900 dark:text-white">2. </span>
-                {language === 'tr'
-                  ? 'BIST / US filtrelerini Bugün, Yüksek Güven veya Portföy etiketleriyle birleştirin.'
-                  : 'Combine BIST / US with Today, High Conviction, 15m ORB, or Owned toggles.'}
-              </div>
-              <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#090e1a] border border-slate-200/70 dark:border-slate-800">
-                <span className="font-bold text-slate-900 dark:text-white">3. </span>
-                {language === 'tr'
-                  ? 'Kartlardaki ⚠️ İnce Hacim ve Temel Veri rozetlerini inceleyip grafiği açın.'
-                  : 'Review ⚠️ Thin Volume and Fundamental badges on each card before opening the chart.'}
-              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                WebM
+              </span>
             </div>
+            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+              <video
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                poster="/help-media/portfolio-tour.png"
+                className="w-full max-h-[260px] object-contain"
+              >
+                <source src="/help-media/portfolio-tour.webm" type="video/webm" />
+              </video>
+            </div>
+            <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Açık pozisyonların stop-loss, hedef (T0/T1) ve kalan gün sayaçlarını tek ekranda izleyin.' : 'Monitor open positions with live stop-loss, T0/T1 targets, and holding-period countdowns.'}</li>
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Mobil bağlantı koparsa emirler güvenle kuyrukta bekler ve oturum yenilenince tek seferde eşitlenir.' : 'Offline or expired-session orders queue safely and sync once via idempotency keys.'}</li>
+            </ul>
+          </div>
+
+          {/* Walkthrough 3: Dividends & Income */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-amber-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>🎬</span>
+                <span>
+                  {language === 'tr'
+                    ? '3. Temettü Verim Dilimleri & Ödeme Sıklığı'
+                    : '3. Dividend Yield Brackets & Payout Frequency'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                WebM
+              </span>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+              <video
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                poster="/help-media/dividends-tour.png"
+                className="w-full max-h-[260px] object-contain"
+              >
+                <source src="/help-media/dividends-tour.webm" type="video/webm" />
+              </video>
+            </div>
+            <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Son 12 ay verimine göre (1–5%, 5–10%, %10+ verim) ve ödeme sıklığına göre (Aylık, Çeyreklik, Yıllık) filtreleyin.' : 'Filter by objective TTM yield brackets (1–5%, 5–10%, 10%+ yield) and cadence (Monthly, Quarterly, Annual).'}</li>
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Kesinleşen (Onaylı) ve tahmini temettü takvimlerini BIST ve ABD için ayrı ayrı takip edin.' : 'Track confirmed vs. estimated ex-dates and payment dates across both BIST and US markets.'}</li>
+            </ul>
+          </div>
+
+          {/* Walkthrough 4: Quant Hub & AI Co-Pilot */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-purple-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>🎬</span>
+                <span>
+                  {language === 'tr'
+                    ? '4. Quant Merkezi & AI Co-Pilot Bilanço Analizi'
+                    : '4. Quant Hub & AI Co-Pilot Financials'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                WebM
+              </span>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+              <video
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                poster="/help-media/quant-copilot-tour.png"
+                className="w-full max-h-[260px] object-contain"
+              >
+                <source src="/help-media/quant-copilot-tour.webm" type="video/webm" />
+              </video>
+            </div>
+            <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'Strateji karnelerini, kazanma oranlarını ve piyasa rejimi verilerini inceleyin.' : 'Audit strategy scorecards, win rates, and market regime diagnostics in one view.'}</li>
+              <li><strong className="text-slate-900 dark:text-white">•</strong> {language === 'tr' ? 'AI Co-Pilot ile çok yıllık bilanço, rakip karşılaştırması (örn. KO vs PEP) ve TMS-29/UFRS kontrolü yapın.' : 'Ask AI Co-Pilot for multi-year fundamentals, peer comparisons (e.g. KO vs PEP), and accounting quality checks.'}</li>
+            </ul>
           </div>
 
           {/* 1. Signal Quality Badges */}

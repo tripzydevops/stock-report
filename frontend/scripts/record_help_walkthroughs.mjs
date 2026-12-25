@@ -5,9 +5,9 @@ import { chromium } from 'playwright';
 const BASE_URL = process.env.HELP_TOUR_URL || 'https://stock-report-tan.vercel.app';
 const OUT_DIR = path.resolve(process.cwd(), 'public', 'help-media');
 
-async function recordSignalsTour() {
+async function recordTour(name, urlPath, stepsFn) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const tempVideoDir = path.join(OUT_DIR, '_tmp_videos');
+  const tempVideoDir = path.join(OUT_DIR, `_tmp_${name}`);
   fs.mkdirSync(tempVideoDir, { recursive: true });
 
   const browser = await chromium.launch({ headless: true });
@@ -20,36 +20,15 @@ async function recordSignalsTour() {
   const page = await context.newPage();
 
   try {
-    console.log(`Opening ${BASE_URL}/?tab=signals ...`);
-    await page.goto(`${BASE_URL}/?tab=signals`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    console.log(`[${name}] Opening ${BASE_URL}${urlPath} ...`);
+    await page.goto(`${BASE_URL}${urlPath}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForTimeout(4500);
 
-    // Capture crisp high-DPI poster screenshot of the Signals workspace
-    const posterPath = path.join(OUT_DIR, 'signals-tour.png');
+    const posterPath = path.join(OUT_DIR, `${name}.png`);
     await page.screenshot({ path: posterPath, fullPage: false });
-    console.log(`Saved poster screenshot: ${posterPath}`);
+    console.log(`[${name}] Saved poster: ${posterPath}`);
 
-    // Demonstrate clicking BIST filter chip if visible
-    const bistBtn = page.getByRole('button', { name: 'BIST', exact: true }).first();
-    if (await bistBtn.isVisible().catch(() => false)) {
-      await bistBtn.click();
-      await page.waitForTimeout(2000);
-    }
-
-    // Smooth scroll down to show signal cards & badges
-    await page.mouse.wheel(0, 320);
-    await page.waitForTimeout(2000);
-
-    // Click US filter chip to demonstrate composable market switching
-    const usBtn = page.getByRole('button', { name: 'US', exact: true }).first();
-    if (await usBtn.isVisible().catch(() => false)) {
-      await usBtn.click();
-      await page.waitForTimeout(2000);
-    }
-
-    // Scroll back up to Günlük Özet / Daily Briefing
-    await page.mouse.wheel(0, -320);
-    await page.waitForTimeout(1500);
+    await stepsFn(page);
   } finally {
     const video = page.video();
     await context.close();
@@ -57,16 +36,95 @@ async function recordSignalsTour() {
 
     if (video) {
       const rawPath = await video.path();
-      const targetVideoPath = path.join(OUT_DIR, 'signals-tour.webm');
+      const targetVideoPath = path.join(OUT_DIR, `${name}.webm`);
       if (fs.existsSync(targetVideoPath)) fs.unlinkSync(targetVideoPath);
       fs.renameSync(rawPath, targetVideoPath);
-      console.log(`Saved walkthrough video: ${targetVideoPath}`);
+      console.log(`[${name}] Saved video: ${targetVideoPath}`);
     }
     fs.rmSync(tempVideoDir, { recursive: true, force: true });
   }
 }
 
-recordSignalsTour().catch((err) => {
+async function main() {
+  const only = process.argv[2]; // optional filter e.g. "portfolio-tour"
+
+  const tours = [
+    {
+      name: 'signals-tour',
+      urlPath: '/?tab=signals',
+      steps: async (page) => {
+        const bistBtn = page.getByRole('button', { name: 'BIST', exact: true }).first();
+        if (await bistBtn.isVisible().catch(() => false)) {
+          await bistBtn.click();
+          await page.waitForTimeout(1800);
+        }
+        await page.mouse.wheel(0, 320);
+        await page.waitForTimeout(1800);
+        const usBtn = page.getByRole('button', { name: 'US', exact: true }).first();
+        if (await usBtn.isVisible().catch(() => false)) {
+          await usBtn.click();
+          await page.waitForTimeout(1800);
+        }
+        await page.mouse.wheel(0, -320);
+        await page.waitForTimeout(1200);
+      },
+    },
+    {
+      name: 'portfolio-tour',
+      urlPath: '/?tab=portfolio',
+      steps: async (page) => {
+        await page.mouse.wheel(0, 280);
+        await page.waitForTimeout(2000);
+        await page.mouse.wheel(0, 320);
+        await page.waitForTimeout(2000);
+        await page.mouse.wheel(0, -600);
+        await page.waitForTimeout(1500);
+      },
+    },
+    {
+      name: 'dividends-tour',
+      urlPath: '/?tab=dividends',
+      steps: async (page) => {
+        const bracketBtn = page.getByRole('button', { name: '5–10%', exact: true }).first();
+        if (await bracketBtn.isVisible().catch(() => false)) {
+          await bracketBtn.click();
+          await page.waitForTimeout(1800);
+        }
+        const monthlyBtn = page.getByRole('button', { name: /Aylık|Monthly/i }).first();
+        if (await monthlyBtn.isVisible().catch(() => false)) {
+          await monthlyBtn.click();
+          await page.waitForTimeout(1800);
+        }
+        const allBtn = page.getByRole('button', { name: /Tüm Verimler|All Yields/i }).first();
+        if (await allBtn.isVisible().catch(() => false)) {
+          await allBtn.click();
+          await page.waitForTimeout(1200);
+        }
+        await page.mouse.wheel(0, 350);
+        await page.waitForTimeout(1800);
+      },
+    },
+    {
+      name: 'quant-copilot-tour',
+      urlPath: '/?tab=quant',
+      steps: async (page) => {
+        await page.mouse.wheel(0, 300);
+        await page.waitForTimeout(2000);
+        await page.mouse.wheel(0, 350);
+        await page.waitForTimeout(2000);
+        await page.mouse.wheel(0, -650);
+        await page.waitForTimeout(1500);
+      },
+    },
+  ];
+
+  for (const t of tours) {
+    if (only && t.name !== only) continue;
+    await recordTour(t.name, t.urlPath, t.steps);
+  }
+}
+
+main().catch((err) => {
   console.error('Tour recording failed:', err);
   process.exit(1);
 });
