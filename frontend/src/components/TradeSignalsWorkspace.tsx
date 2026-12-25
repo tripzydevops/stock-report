@@ -11,6 +11,7 @@ import {
   type FundamentalBadge,
   type LiquidityBadge,
 } from '../lib/signalQualityBadges';
+import { sortTradeSignals } from '../lib/signalSorting';
 import {
   Search,
   CheckCircle2,
@@ -188,7 +189,7 @@ export default function TradeSignalsWorkspace({
   const filteredSignals = useMemo(() => {
     const q = normalizeSearch(searchQuery.trim());
     const todayIso = new Date().toLocaleDateString('en-CA');
-    return signals.filter((sig) => {
+    const filtered = signals.filter((sig) => {
       const cleanSym = sig.symbol.replace('.IS', '').trim().toUpperCase();
       if (q) {
         const hay = normalizeSearch(`${sig.symbol} ${sig.name || ''} ${sig.strategy || ''}`);
@@ -205,6 +206,7 @@ export default function TradeSignalsWorkspace({
       if (activeToggles.has('OWNED') && !ownedSymbolSet.has(cleanSym)) return false;
       return true;
     });
+    return sortTradeSignals(filtered);
   }, [signals, searchQuery, marketFilter, activeToggles, ownedSymbolSet, orbSymbolSet]);
 
   const selectedSignal = useMemo(() => {
@@ -574,7 +576,7 @@ export default function TradeSignalsWorkspace({
         </div>
 
         {/* Scrollable Signal Cards List */}
-        <div className="space-y-2.5 max-h-[670px] overflow-y-auto pr-0.5">
+        <div className="space-y-2.5 lg:max-h-[670px] lg:overflow-y-auto pr-0.5">
           {filteredSignals.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
               {isTr ? 'Bu filtreyle eşleşen sinyal bulunamadı.' : 'No signals match the active filter.'}

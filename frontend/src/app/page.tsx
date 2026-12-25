@@ -4,6 +4,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { buildStockDetailHref } from '../lib/stockWorkspaceHelpers';
 import {
+  sortTradeSignals,
+  buildCachedSignalsEnvelope,
+  parseFreshCachedSignals,
+} from '../lib/signalSorting';
+import {
   Menu,
   Search,
   Calendar,
@@ -2256,12 +2261,19 @@ export default function Home() {
             };
           });
 
-          const allMappedSignals = [...openSignals, ...recoveredSignals, ...heldResolvedSignals];
+          const allMappedSignals = sortTradeSignals([
+            ...openSignals,
+            ...recoveredSignals,
+            ...heldResolvedSignals,
+          ]);
           if (allMappedSignals.length > 0) {
             setSignals(allMappedSignals);
             try {
               if (typeof window !== 'undefined') {
-                localStorage.setItem('market_pulse_cached_signals', JSON.stringify(allMappedSignals));
+                localStorage.setItem(
+                  'market_pulse_cached_signals',
+                  JSON.stringify(buildCachedSignalsEnvelope(allMappedSignals))
+                );
               }
             } catch (e) {}
           }
@@ -2998,8 +3010,12 @@ export default function Home() {
 
         const cachedSignals = localStorage.getItem('market_pulse_cached_signals');
         if (cachedSignals) {
-          const parsed = JSON.parse(cachedSignals);
-          if (Array.isArray(parsed) && parsed.length > 0) setSignals(parsed);
+          const freshSignals = parseFreshCachedSignals<TradeSignal>(cachedSignals);
+          if (freshSignals && freshSignals.length > 0) {
+            setSignals(freshSignals);
+          } else {
+            localStorage.removeItem('market_pulse_cached_signals');
+          }
         }
 
         const cachedPortfolio = localStorage.getItem('market_pulse_cached_portfolio');
