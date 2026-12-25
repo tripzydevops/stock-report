@@ -1715,6 +1715,75 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         </div>
       </div>
 
+      {/* New Features, Badges & Filters Guide */}
+      <div className="bg-white dark:bg-[#090e1a] rounded-3xl p-5 sm:p-8 border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-5">
+        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <span>✨</span>
+            <span>
+              {language === 'tr'
+                ? 'Rozetler, Gün İçi Radar ve Yeni Filtreler Rehberi'
+                : 'Badges, Intraday Radar & New Filters Guide'}
+            </span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {language === 'tr'
+              ? 'Sinyal kartları, Günlük Özet ve Temettü ekranlarındaki nesnel veri rozetlerinin ve filtrelerin anlamı'
+              : 'What every objective data badge, intraday alert, and quick filter means across Signals, Daily Briefing, and Dividends'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          {/* 1. Signal Quality Badges */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="font-bold text-sm text-slate-900 dark:text-white">
+              {language === 'tr' ? '1. Sinyal Kalite & Likidite Rozetleri' : '1. Signal Quality & Liquidity Badges'}
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              {language === 'tr'
+                ? 'Her sinyal kartında sıralamayı değiştirmeyen iki nesnel veri rozeti bulunur: ⚠️ İnce Hacim (son 20 seans medyan işlem hacmi piyasanın alt %20 diliminde olan hisseler) ve Temel Veri Özeti (ABD için 5/5 Pozitif FCF & 5Y F/K medyanı, BIST için yıllık Net Kâr & ROE — bilanço yoksa nötr gri "Temel Veri Yok").'
+                : 'Each signal card shows two objective, non-ranking data-fact badges: ⚠️ Thin Volume (20-session median currency turnover in the bottom 20% of its market) and a Fundamental Snapshot pill (US: Positive FCF 5/5 & P/E below 5Y median; BIST: latest annual Net Income & ROE, or neutral grey "No Financials" when unsynced).'}
+            </p>
+          </div>
+
+          {/* 2. Large Intraday Moves Radar */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="font-bold text-sm text-slate-900 dark:text-white">
+              {language === 'tr' ? '2. ⚡ Büyük Gün İçi Hareketler (Günlük Özet)' : '2. ⚡ Large Intraday Moves (Daily Briefing)'}
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              {language === 'tr'
+                ? 'Gün sonu strateji sinyallerinden tamamen ayrıdır. BIST seans saatlerinde her 30 dakikada bir güncellenen fiyatlarla ±%4.5 (BIST) ve ±%5.0 (ABD) üzerindeki hareketleri yakalar; portföyünüzdeki hisseleri ilk sırada gösterir ve 30 dakikalık anlık kayıtlardan "İlk gözlem HH:MM" saatini yazar.'
+                : 'Strictly separate from EOD trade signals. Uses 30-minute intraday syncs during market hours to flag ±4.5% (BIST) and ±5.0% (US) moves on your holdings and the 50-stock BIST Core Watchlist—prioritizing holdings first and showing "First observed HH:MM" from 7-day rolling snapshots.'}
+            </p>
+          </div>
+
+          {/* 3. Composable Signal Filters */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="font-bold text-sm text-slate-900 dark:text-white">
+              {language === 'tr' ? '3. Çoklu Sinyal Filtreleri (BIST/US + Etiketler)' : '3. Composable Multi-Select Signal Filters'}
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              {language === 'tr'
+                ? 'Sinyal listesinde artık birden fazla filtreyi aynı anda seçebilirsiniz: örneğin BIST + Bugün veya US + Yüksek Güven + Portföy. Sinyaller tarih (en yeni), güven skoru ve sembol sırasına göre sabit sıralanır.'
+                : 'Combine market filters (BIST or US) with one or more toggles (Today, High Conviction, 15m ORB, Owned) simultaneously. Signals are deterministically ordered by date, confidence, and ticker so cards never shuffle across reloads.'}
+            </p>
+          </div>
+
+          {/* 4. Dividend Yield & Frequency Filters */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="font-bold text-sm text-slate-900 dark:text-white">
+              {language === 'tr' ? '4. Temettü Verim Dilimleri & Ödeme Sıklığı' : '4. Dividend TTM Yield Brackets & Payout Frequency'}
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              {language === 'tr'
+                ? 'Temettü ekranında hisseleri son 12 ay temettü verimine (1–5%, 5–10%, %10+ verim, Verim Yok) ve ödeme sıklığına (Aylık, Çeyreklik, 6 Aylık, Yıllık, Düzensiz) göre tek tıkla filtreleyebilirsiniz.'
+                : 'Filter the Dividend tab by objective trailing-12-month yield brackets (1–5%, 5–10%, 10%+ yield, No yield data) and payout cadence (Monthly, Quarterly, Semi-Annual, Annual, Irregular).'}
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* FAQ Accordion Section */}
       <div className="bg-white dark:bg-[#090e1a] rounded-3xl p-5 sm:p-8 border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-6">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
