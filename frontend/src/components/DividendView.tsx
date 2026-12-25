@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { DividendAsset, PortfolioItem, CapitalTransfer } from '../lib/supabaseClient';
 import {
+  classifyYieldBracket,
+  normalizeAssetFrequencyCategory,
+  type YieldBracket,
+  type PayoutFrequencyCategory,
+} from '../lib/dividendFilterHelpers';
+import {
   aggregateConfirmedDividendsBySymbol,
   computeHoldingTotalReturn,
   normalizeTickerKey,
@@ -217,6 +223,8 @@ export default function DividendView({
     };
   }, []);
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
+  const [yieldBracketFilter, setYieldBracketFilter] = useState<'ALL' | YieldBracket>('ALL');
+  const [frequencyFilter, setFrequencyFilter] = useState<'ALL' | PayoutFrequencyCategory>('ALL');
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframePreset>('ALL');
   const [onlyConfirmed, setOnlyConfirmed] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -366,6 +374,18 @@ export default function DividendView({
       // Confirmed only
       if (onlyConfirmed && asset.paymentStatus !== 'Confirmed') return false;
 
+      // Yield bracket filter (TTM yield = trailing 12m distributions / current price)
+      if (yieldBracketFilter !== 'ALL') {
+        const assetBracket = classifyYieldBracket(asset.dividendYield);
+        if (assetBracket !== yieldBracketFilter) return false;
+      }
+
+      // Payout frequency filter
+      if (frequencyFilter !== 'ALL') {
+        const assetFreq = normalizeAssetFrequencyCategory(asset.frequency);
+        if (assetFreq !== frequencyFilter) return false;
+      }
+
       // Timeframe Preset Filter (Investing.com style)
       if (timeframeFilter === 'IMMINENT_30D') {
         const ex = asset.nextExDate || '';
@@ -390,7 +410,7 @@ export default function DividendView({
       }
       return true;
     });
-  }, [universeBase, marketFilter, onlyConfirmed, timeframeFilter, searchQuery]);
+  }, [universeBase, marketFilter, yieldBracketFilter, frequencyFilter, onlyConfirmed, timeframeFilter, searchQuery]);
 
   // Global date filter support
   const filteredUpcomingAssets = useMemo(() => {
@@ -856,6 +876,66 @@ export default function DividendView({
               <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{language === 'tr' ? 'Sadece Kesinleşenler' : 'Confirmed Only'}</span>
             </button>
+
+            {/* Yield Bracket Filter (TTM distributions / current price) */}
+            <div
+              className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-[11px]"
+              title={
+                language === 'tr'
+                  ? 'Verim = Son 12 ay temettü toplamı ÷ güncel fiyat (yarı açık aralıklar: %1–5, %5–10, %10+)'
+                  : 'TTM Yield = Trailing 12-month distributions ÷ current price (half-open: 1–5%, 5–10%, 10%+)'
+              }
+            >
+              {(
+                [
+                  { id: 'ALL', label: language === 'tr' ? 'Tüm Verimler' : 'All Yields' },
+                  { id: '1_TO_5', label: '1–5%' },
+                  { id: '5_TO_10', label: '5–10%' },
+                  { id: '10_PLUS', label: language === 'tr' ? '%10+ verim' : '10%+ yield' },
+                  { id: 'NO_DATA', label: language === 'tr' ? 'Verim Yok' : 'No yield data' },
+                ] as const
+              ).map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setYieldBracketFilter(b.id)}
+                  className={`px-2 py-1 font-medium rounded-md transition-colors cursor-pointer ${
+                    yieldBracketFilter === b.id
+                      ? 'bg-white dark:bg-[#162238] text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Payout Frequency Filter */}
+            <div className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'ALL', label: language === 'tr' ? 'Tüm Sıklıklar' : 'All Freq' },
+                  { id: 'Monthly', label: language === 'tr' ? 'Aylık' : 'Monthly' },
+                  { id: 'Quarterly', label: language === 'tr' ? 'Çeyreklik' : 'Quarterly' },
+                  { id: 'Semi-Annual', label: language === 'tr' ? '6 Aylık' : 'Semi-Annual' },
+                  { id: 'Annual', label: language === 'tr' ? 'Yıllık' : 'Annual' },
+                  { id: 'Irregular', label: language === 'tr' ? 'Düzensiz' : 'Irregular' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFrequencyFilter(f.id)}
+                  className={`px-2 py-1 font-medium rounded-md transition-colors cursor-pointer ${
+                    frequencyFilter === f.id
+                      ? 'bg-white dark:bg-[#162238] text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Search */}
