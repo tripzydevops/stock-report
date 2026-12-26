@@ -36,15 +36,15 @@ test('detectLargeIntradayMoves flags BIST >= 4.5% and US >= 5.0%, prioritizes ho
 
 test('findFirstCrossingSlot returns earliest >= 4.5% slot even if stock later retreats', () => {
   const snapshots = [
-    { slot_ts: '2026-12-25T07:30:00.000Z', change_pct: 1.2 },
-    { slot_ts: '2026-12-25T08:30:00.000Z', change_pct: 4.85 }, // First crossing
-    { slot_ts: '2026-12-25T09:00:00.000Z', change_pct: 6.1 },
-    { slot_ts: '2026-12-25T10:30:00.000Z', change_pct: 2.1 }, // Retreated below threshold
+    { slot_ts: '2026-12-25T07:30:00.000Z', fetched_at: '2026-12-25T07:37:02.000Z', change_pct: 1.2 },
+    { slot_ts: '2026-12-25T08:30:00.000Z', fetched_at: '2026-12-25T08:37:04.000Z', change_pct: 4.85 }, // First crossing
+    { slot_ts: '2026-12-25T09:00:00.000Z', fetched_at: '2026-12-25T09:07:01.000Z', change_pct: 6.1 },
+    { slot_ts: '2026-12-25T10:30:00.000Z', fetched_at: '2026-12-25T10:37:03.000Z', change_pct: 2.1 }, // Retreated below threshold
   ];
 
   const first = findFirstCrossingSlot(snapshots, 4.5);
   assert.ok(first);
-  assert.equal(first.firstObservedAt, '2026-12-25T08:30:00.000Z');
+  assert.equal(first.firstObservedAt, '2026-12-25T08:37:04.000Z');
   assert.equal(first.direction, 'UP');
   assert.equal(first.changePct, 4.85);
 

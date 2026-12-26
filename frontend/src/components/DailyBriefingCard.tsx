@@ -145,7 +145,7 @@ export default function DailyBriefingCard({
             .limit(Math.max(200, assetIds.length * 6)),
           supabase
             .from('intraday_price_snapshots')
-            .select('symbol, slot_ts, change_pct')
+            .select('symbol, slot_ts, fetched_at, change_pct')
             .in('symbol', monitoredSymbols)
             .gte('slot_ts', `${todayIso}T00:00:00Z`)
             .order('slot_ts', { ascending: true })
@@ -153,12 +153,24 @@ export default function DailyBriefingCard({
         ]);
         const divRows = divRes.data;
         const phRows = phRes.data;
-        const snapRows = (snapRes?.data || []) as Array<{ symbol: string; slot_ts: string; change_pct: number | null }>;
-        const snapsBySym = new Map<string, Array<{ slot_ts: string; change_pct: number | null }>>();
+        const snapRows = (snapRes?.data || []) as Array<{
+          symbol: string;
+          slot_ts: string;
+          fetched_at?: string | null;
+          change_pct: number | null;
+        }>;
+        const snapsBySym = new Map<
+          string,
+          Array<{ slot_ts: string; fetched_at?: string | null; change_pct: number | null }>
+        >();
         for (const s of snapRows) {
           const k = String(s.symbol || '').toUpperCase();
           const arr = snapsBySym.get(k) || [];
-          arr.push({ slot_ts: s.slot_ts, change_pct: s.change_pct != null ? Number(s.change_pct) : null });
+          arr.push({
+            slot_ts: s.slot_ts,
+            fetched_at: s.fetched_at ?? null,
+            change_pct: s.change_pct != null ? Number(s.change_pct) : null,
+          });
           snapsBySym.set(k, arr);
         }
 

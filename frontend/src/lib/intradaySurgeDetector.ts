@@ -39,6 +39,7 @@ export interface IntradayMoveAlert {
 
 export interface IntradaySnapshotPoint {
   slot_ts: string;
+  fetched_at?: string | null;
   change_pct: number | null;
 }
 
@@ -94,7 +95,7 @@ export function findFirstCrossingSlot(
     const chg = Number(snap.change_pct);
     if (Math.abs(chg) >= thresholdPct) {
       return {
-        firstObservedAt: snap.slot_ts,
+        firstObservedAt: snap.fetched_at || snap.slot_ts,
         direction: chg >= 0 ? 'UP' : 'DOWN',
         changePct: Math.round(chg * 100) / 100,
       };

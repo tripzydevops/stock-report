@@ -302,47 +302,33 @@ const TEST_ADMIN_EMAIL = 'successofmentors@gmail.com';
  * 2. Authenticated administrative user (app_metadata.role === 'admin' or temporary test allowlist)
  * Unauthenticated same-origin or regular user sessions are blocked.
  */
-async function isAuthorizedSyncRequest(request: Request): Promise<boolean> {
-  // 1. Cron secret authorization
+async function getSyncAuthLevel(request: Request): Promise<'cron' | 'admin' | 'user' | 'none'> {
+  // 1. Cron secret authorization (Vercel Cron, GitHub Actions, Supabase pg_cron + Vault)
   if (verifyCronAuthorization(request)) {
-    return true;
+    return 'cron';
   }
 
-  // 2. Authenticated Admin Session or Authenticated User
+  // 2. Authenticated Admin or Signed-In User Session
   try {
     const authClient = getAuthenticatedSupabase(request);
     const { data: { user }, error } = await authClient.auth.getUser();
     if (!error && user) {
-      const email = user.email?.toLowerCase();
       // Only trust server-managed app_metadata.role (never user-editable user_metadata)
       const role = user.app_metadata?.role;
-
-      const isAllowlistedAdmin = (
-        user.id === TEST_ADMIN_USER_ID || 
-        email === TEST_ADMIN_EMAIL ||
-        email === 'successofmentors@gmail.com'
-      );
+      const isAllowlistedAdmin =
+        user.id === TEST_ADMIN_USER_ID ||
+        user.email?.toLowerCase() === TEST_ADMIN_EMAIL;
 
       if (role === 'admin' || isAllowlistedAdmin) {
-        return true;
+        return 'admin';
       }
-
-      // Any authenticated user can trigger live quote sync for their active portfolio & signals
-      return true;
+      return 'user';
     }
   } catch (err) {
-    console.warn('Admin authorization check failed in /api/sync:', err);
+    console.warn('Authorization check failed in /api/sync:', err);
   }
 
-  // 3. Same-origin browser request for live quote sync (mobile/desktop app navigation)
-  const origin = request.headers.get('origin') || '';
-  const host = request.headers.get('host') || '';
-  const secFetchSite = request.headers.get('sec-fetch-site') || '';
-  if (secFetchSite === 'same-origin' || (origin && host && origin.includes(host))) {
-    return true;
-  }
-
-  return false;
+  return 'none';
 }
 
 export async function GET(request: Request) {
@@ -351,10 +337,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const isAuthorized = await isAuthorizedSyncRequest(request);
-    if (!isAuthorized) {
+    const authLevel = await getSyncAuthLevel(request);
+    if (authLevel === 'none') {
       return NextResponse.json(
-        { error: 'Unauthorized: valid cron secret, user session, or same-origin request required' },
+        { error: 'Unauthorized: valid cron secret or signed-in session required' },
         { status: 401 }
       );
     }
@@ -439,10 +425,12 @@ export async function POST(request: Request) {
     }
 
     // Targeted Sync vs Full Cloud Crawl:
-    // If request is sync_live or sync_portfolio, only sync priority macro + active positions + active signals
-    // (Takes < 2s, completely immune to mobile/serverless 10s timeouts).
-    // Full catalog crawl is reserved for explicit 'cloud_crawl' action.
-    const isTargetedSync = body.action === 'sync_live' || body.action === 'sync_portfolio' || (Array.isArray(body.symbols) && body.symbols.length > 0);
+    // Regular signed-in users are restricted to targeted sync only; full cloud_crawl requires cron or admin.
+    const isTargetedSync =
+      authLevel === 'user' ||
+      body.action === 'sync_live' ||
+      body.action === 'sync_portfolio' ||
+      (Array.isArray(body.symbols) && body.symbols.length > 0);
     if (!isTargetedSync && dbAssets) {
       for (const a of dbAssets) {
         if (a.symbol) {

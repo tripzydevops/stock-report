@@ -882,8 +882,8 @@ export default function DividendView({
               className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-[11px]"
               title={
                 language === 'tr'
-                  ? 'Verim = Son 12 ay temettü toplamı ÷ güncel fiyat (yarı açık aralıklar: %1–5, %5–10, %10+)'
-                  : 'TTM Yield = Trailing 12-month distributions ÷ current price (half-open: 1–5%, 5–10%, 10%+)'
+                  ? 'Hissenin bildirilen temettü verimine göre yarı açık aralıklar: %1–5, %5–10, %10+'
+                  : 'Filters by reported dividend yield (half-open brackets: 1–5%, 5–10%, 10%+)'
               }
             >
               {(
@@ -919,7 +919,6 @@ export default function DividendView({
                   { id: 'Quarterly', label: language === 'tr' ? 'Çeyreklik' : 'Quarterly' },
                   { id: 'Semi-Annual', label: language === 'tr' ? '6 Aylık' : 'Semi-Annual' },
                   { id: 'Annual', label: language === 'tr' ? 'Yıllık' : 'Annual' },
-                  { id: 'Irregular', label: language === 'tr' ? 'Düzensiz' : 'Irregular' },
                 ] as const
               ).map((f) => (
                 <button
