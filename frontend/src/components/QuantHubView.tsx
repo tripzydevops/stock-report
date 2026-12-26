@@ -228,7 +228,7 @@ interface QuantHubViewProps {
 
 export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHubViewProps = {}) {
   const { language } = useLanguage();
-  const [activeSubTab, setActiveSubTab] = useState<'pairs' | 'factors' | 'sizing'>('pairs');
+  const [activeSubTab, setActiveSubTab] = useState<'pairs' | 'factors' | 'sizing'>('factors');
   const [pairs, setPairs] = useState<PairOpportunity[]>(FALLBACK_PAIRS);
   const [factors, setFactors] = useState<FactorItem[]>(FALLBACK_FACTORS_113);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -397,8 +397,8 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
           >
             <span>📈</span>
             <span>{language === 'tr' ? '1. Eşli İşlem (Pairs Stat-Arb)' : '1. Pairs Stat-Arb'}</span>
-            <span className="ml-1 text-[10px] bg-emerald-500/30 text-emerald-300 px-1.5 py-0.5 rounded-full font-mono">
-              {activeArbitrageCount} Fırsat
+            <span className="ml-1 text-[10px] bg-amber-500/30 text-amber-300 px-1.5 py-0.5 rounded-full font-mono">
+              {language === 'tr' ? 'Yakında · VİOP' : 'Coming Soon'}
             </span>
           </button>
           <button
@@ -412,7 +412,7 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
             <span>📊</span>
             <span>{language === 'tr' ? `2. Faktör Z-Skorları (${factors.length} Hisse)` : `2. Factor Z-Scores (${factors.length} Assets)`}</span>
             <span className="ml-1 text-[10px] bg-blue-500/30 text-blue-300 px-1.5 py-0.5 rounded-full font-mono">
-              Top %10 Liderler
+              Z ≥ +1.5σ
             </span>
           </button>
           <button
@@ -508,13 +508,13 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               <div>
                 <div className="flex items-center gap-2 font-black text-amber-700 dark:text-amber-400 mb-1.5">
                   <span className="text-base">📈</span>
-                  <span>1. Eşli İşlem (Borsa Düşse Bile Kâr)</span>
+                  <span>1. Eşli İşlem (Yakında · VİOP / Rotasyon)</span>
                 </div>
                 <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                  Örneğin <strong>AKBNK</strong> ile <strong>GARAN</strong> normalde ikiz gibi hareket eder. Bazen biri çok ucuz kalır, diğeri pahalılaşır (makas açılır).
+                  Örneğin <strong>AKBNK</strong> ile <strong>GARAN</strong> benzer sektör hareketi gösterir. Gerçek piyasa nötr eşli işlem kısa satış (VİOP) gerektirir; spotta ise göreceli rotasyon takibi olarak geliştirilmektedir.
                 </p>
                 <div className="mt-2.5 p-2 bg-amber-50 dark:bg-amber-950/40 rounded-lg text-amber-900 dark:text-amber-200 font-semibold">
-                  🎯 <strong>Eylem:</strong> Ucuz kalanı al, pahalı olanı sat. Makas ortalamaya döndüğünde borsa batsa bile garantili kâr elde edersiniz!
+                  ℹ️ <strong>Not:</strong> Makas her zaman ortalamaya dönmek zorunda değildir ve daha da açılabilir; VİOP/rotasyon entegrasyonu tamamlandığında aktif edilecektir.
                 </div>
               </div>
             </div>
@@ -524,13 +524,13 @@ export default function QuantHubView({ dateFilter, portfolioValueTRY }: QuantHub
               <div>
                 <div className="flex items-center gap-2 font-black text-blue-700 dark:text-blue-400 mb-1.5">
                   <span className="text-base">📊</span>
-                  <span>2. Faktör Z-Skorları (113 Hisse Arasından Şampiyonları Bulma)</span>
+                  <span>2. Faktör Z-Skorları (Nesnel Momentum Sıralaması)</span>
                 </div>
                 <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                  Borsadaki tüm hisseleri tek tek takip edemezsiniz. Bu liste, kurumsal büyük fonların gizlice en çok topladığı elit <strong>Top %10</strong> hisseleri en tepeye koyar.
+                  Hisseleri son dönem fiyat momentumu, trend ve volatiliteye göre standart <strong>Z-skor</strong> ölçeğinde sıralar; bir al/sat tavsiyesi değil, son dönem göreli güç özetidir.
                 </p>
                 <div className="mt-2.5 p-2 bg-blue-50 dark:bg-blue-950/40 rounded-lg text-blue-900 dark:text-blue-200 font-semibold">
-                  🎯 <strong>Eylem:</strong> Alım yaparken yeşil <strong>Top %10</strong> hisseleri seçin (+1.5σ Z-skor). Kırmızı bölgedeki hisselerden uzak durun.
+                  📊 <strong>Okuma:</strong> Yeşil bölge (<strong>Z ≥ +1.5σ</strong>) en güçlü son dönem momentumunu, kırmızı bölge ise en zayıf momentumu gösterir.
                 </div>
               </div>
             </div>
