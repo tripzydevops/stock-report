@@ -23,7 +23,7 @@ export function extractDividendSymbolFromNote(notes?: string | null): string | n
   if (!notes || typeof notes !== 'string') return null;
   const match = notes.match(/\[DIVIDEND:([^\]]+)\]/i);
   if (!match || !match[1]) return null;
-  const parts = match[1].split(':').map((p) => p.trim()).filter(Boolean);
+  const parts = match[1].split(':').map((p) => p.trim());
   if (parts.length < 2) return null;
   // Legacy 2-part format: [DIVIDEND:SYMBOL:YYYY-MM-DD]
   // Standard 3-part format: [DIVIDEND:portfolio:SYMBOL:YYYY-MM-DD]
