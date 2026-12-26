@@ -1924,6 +1924,99 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
         </div>
       </div>
 
+      {/* Strategy Video Academy (1080p Candlestick Deep Dives — YouTube & Social Ready) */}
+      <div className="bg-white dark:bg-[#090e1a] rounded-3xl p-5 sm:p-8 border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-5">
+        <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <span>🎓</span>
+              <span>
+                {language === 'tr'
+                  ? 'Strateji Video Akademisi (1080p Mum Grafikleri)'
+                  : 'Strategy Video Academy (1080p Candlestick Deep Dives)'}
+              </span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {language === 'tr'
+                ? 'Her işlem stratejisinin mum grafiği, hacim, EMA/Bollinger ve giriş-stop-hedef mantığını adım adım anlatan 1080p eğitim videoları'
+                : 'Full 1080p animated candlestick walkthroughs explaining setup context, indicators, and exact entry, stop-loss, and target rules'}
+            </p>
+          </div>
+          <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            1920×1080 · TR/EN CC
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          {[
+            {
+              id: 'strategy-momentum-breakout',
+              border: 'border-blue-500/25',
+              badge: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
+              titleTr: '1. Momentum Breakout (20 Günlük Kırılım)',
+              titleEn: '1. Momentum Breakout (20-Day High)',
+              descTr: 'Yükselen EMA200 üzerinde 20 günlük direnç kırılımı, 1.8x+ hacim onayı ve 2.1x R:R hedef yönetimi.',
+              descEn: '20-day high breakout above rising EMA200 with 1.8x+ volume confirmation and 2.1x R:R risk management.',
+            },
+            {
+              id: 'strategy-trend-pullback',
+              border: 'border-emerald-500/25',
+              badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+              titleTr: '2. Trend Pullback (EMA20/50 Geri Çekilme)',
+              titleEn: '2. Trend Pullback (EMA20/50 Support Bounce)',
+              descTr: 'Güçlü yükseliş trendinde düşük hacimli geri çekilme, EMA20 destek dönüşü ve dar stop ile 2.3x R:R.',
+              descEn: 'Controlled pullback on light volume to rising EMA20 support, bullish reversal confirmation, and tight 2.3x R:R.',
+            },
+            {
+              id: 'strategy-volatility-squeeze',
+              border: 'border-purple-500/25',
+              badge: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
+              titleTr: '3. Volatility Squeeze (Bollinger Sıkışması)',
+              titleEn: '3. Volatility Squeeze (Bollinger Expansion)',
+              descTr: 'Daralan Bollinger Bantlarında biriken enerji, üst bant hacimli kırılımı ve 2.0x volatilite hedefi.',
+              descEn: 'Tight Bollinger Band compression followed by high-volume upper-band expansion and 2.0x volatility target.',
+            },
+            {
+              id: 'strategy-rsi2-mean-reversion',
+              border: 'border-amber-500/25',
+              badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+              titleTr: '4. Connors RSI-2 (Ortalamaya Dönüş)',
+              titleEn: '4. Connors RSI-2 Snapback (Mean Reversion)',
+              descTr: 'EMA200 üzerindeki hissede 3–4 günlük aşırı satım (RSI-2 < 10) tepkisi ve EMA5/EMA10 hızlı kâr alımı.',
+              descEn: 'Short-term oversold flush (RSI-2 < 10) inside a long-term uptrend (EMA200) with fast exit back to EMA5/EMA10.',
+            },
+          ].map((vid) => (
+            <div key={vid.id} className={`p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border ${vid.border} space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-sm text-slate-900 dark:text-white">
+                  {language === 'tr' ? vid.titleTr : vid.titleEn}
+                </div>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${vid.badge}`}>
+                  1080p · 52s
+                </span>
+              </div>
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+                <video
+                  controls
+                  muted
+                  playsInline
+                  preload="metadata"
+                  poster={`/help-media/${vid.id}.png`}
+                  className="w-full max-h-[280px] object-contain"
+                >
+                  <source src={`/help-media/${vid.id}.webm`} type="video/webm" />
+                  <track kind="subtitles" src={`/help-media/${vid.id}-tr.vtt`} srcLang="tr" label="Türkçe" default={language === 'tr'} />
+                  <track kind="subtitles" src={`/help-media/${vid.id}-en.vtt`} srcLang="en" label="English" default={language !== 'tr'} />
+                </video>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                {language === 'tr' ? vid.descTr : vid.descEn}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* FAQ Accordion Section */}
       <div className="bg-white dark:bg-[#090e1a] rounded-3xl p-5 sm:p-8 border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-6">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
