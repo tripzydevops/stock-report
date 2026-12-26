@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.000 --> 00:10.000
+Bölüm 1 — Pozisyon Boyutu Neden Önemli: %60 kazanma oranına sahip bir strateji bile tek bir aşırı büyük kayıpla bozulabilir.
+
+00:10.000 --> 00:22.000
+Bölüm 2 — Sermaye ve Risk % Belirleme: Portföy sermayenizi (örn. ₺100.000) ve işlem başı sabit riskinizi (%1.5 = ₺1.500) girin.
+
+00:22.000 --> 00:34.000
+Bölüm 3 — Stop Mesafesi: VektorFin hisse başı riski otomatik hesaplar: Giriş (₺100) eksi Stop-Loss (₺95) = hisse başı ₺5 risk.
+
+00:34.000 --> 00:45.000
+Bölüm 4 — Tam Lot Hesabı: ₺1.500 risk bütçesi ÷ ₺5 = en fazla 300 lot. Stop çalışsa bile hesap etkisi tam -%1.5 olur.
+
+00:45.000 --> 00:52.000
+Bölüm 5 — İstikrarlı Bileşik Getiri: Her işlemde eşit parasal risk alarak uzun vadede sermayenizi dengeli büyütün.

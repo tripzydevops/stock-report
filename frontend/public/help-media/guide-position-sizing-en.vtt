@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.000 --> 00:10.000
+Chapter 1 — Why Sizing Matters: Even a 60% win-rate system fails if one oversized loss wipes out five winners.
+
+00:10.000 --> 00:22.000
+Chapter 2 — Set Capital & Risk %: Enter your portfolio capital (e.g. ₺100,000) and fixed risk per trade (1.5% = ₺1,500).
+
+00:22.000 --> 00:34.000
+Chapter 3 — Stop-Loss Distance: VektorFin calculates exact per-share risk: Entry (₺100) minus Stop (₺95) = ₺5 per share.
+
+00:34.000 --> 00:45.000
+Chapter 4 — Exact Share Count: ₺1,500 risk budget ÷ ₺5 = 300 shares max. If stopped out, account impact is exactly -1.5%.
+
+00:45.000 --> 00:52.000
+Chapter 5 — Consistent Compounding: Equal dollar risk on every setup lets your positive expectancy compound smoothly.

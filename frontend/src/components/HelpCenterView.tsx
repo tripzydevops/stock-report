@@ -1985,6 +1985,42 @@ export default function HelpCenterView({ onNavigateToTab, onOpenSettings }: Help
               descTr: 'EMA200 üzerindeki hissede 3–4 günlük aşırı satım (RSI-2 < 10) tepkisi ve EMA5/EMA10 hızlı kâr alımı.',
               descEn: 'Short-term oversold flush (RSI-2 < 10) inside a long-term uptrend (EMA200) with fast exit back to EMA5/EMA10.',
             },
+            {
+              id: 'guide-position-sizing',
+              border: 'border-cyan-500/25',
+              badge: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
+              titleTr: '5. Pozisyon Boyutu & Risk Hesaplayıcı',
+              titleEn: '5. Position Sizing & Risk Calculator',
+              descTr: 'Sermaye, sabit risk % ve stop mesafesinden tam lot hesabı — tek işlemde aşırı risk almadan sermaye yönetimi.',
+              descEn: 'Compute exact share count from capital, fixed risk %, and stop-loss distance so one loss never hurts your account.',
+            },
+            {
+              id: 'guide-market-regime',
+              border: 'border-rose-500/25',
+              badge: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
+              titleTr: '6. Piyasa Rejimi, Düzeltme & Güvenli Mod',
+              titleEn: '6. Market Regime, Correction & Safe Mode',
+              descTr: 'SPY ve XU100 EMA200 rejimi, üstteki düzeltme uyarı bandı ve türbülans dönemlerinde Güvenli Mod koruması.',
+              descEn: 'How SPY & XU100 EMA200 regime detection, the Correction banner, and Safe Mode protect capital in drawdowns.',
+            },
+            {
+              id: 'guide-intraday-orb',
+              border: 'border-violet-500/25',
+              badge: 'bg-violet-500/10 text-violet-600 dark:text-violet-400',
+              titleTr: '7. 15m ORB & Gün İçi Hareket Radarı',
+              titleEn: '7. 15m ORB & Intraday Surge Radar',
+              descTr: 'İlk 15 dakikalık açılış kırılımları, 30 dakikalık ±%4.5 hareket taraması ve "İlk gözlem HH:MM" zaman damgası.',
+              descEn: '15-minute opening range breakouts, 30-minute ±4.5% surge scans, and "First observed HH:MM" timestamps.',
+            },
+            {
+              id: 'guide-valuation-bands',
+              border: 'border-teal-500/25',
+              badge: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
+              titleTr: '8. Değerleme Bantları & Çok Yıllık Bilançolar',
+              titleEn: '8. Valuation Bands & Multi-Year Financials',
+              descTr: '5 yıllık bölünme düzeltmeli F/K bantları, 5/5 Pozitif FCF ve 430+ BIST şirketi için TMS-29/UFRS kontrolü.',
+              descEn: '5-year split-adjusted P/E bands, Positive FCF 5/5, and TMS-29/UFRS fundamentals across 430+ BIST stocks.',
+            },
           ].map((vid) => (
             <div key={vid.id} className={`p-4 rounded-2xl bg-slate-50/80 dark:bg-[#0F1624] border ${vid.border} space-y-3`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
