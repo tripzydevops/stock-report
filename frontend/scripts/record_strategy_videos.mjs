@@ -11,8 +11,8 @@ const STRATEGIES = [
     title: 'Momentum Breakout',
     subtitle: '20-Day High + Volume Surge + EMA200 Regime Filter',
     accent: '#3b82f6',
-    rr: '2.1x R:R',
-    winRate: 'Strong Trend Regime',
+    rr: '2.1x Target Example',
+    winRate: 'EMA200 Trend Filter',
     chapters: [
       { t: 0, heading: '1. Setup Context', text: 'Price consolidates above the rising EMA200 in a confirmed uptrend.' },
       { t: 10, heading: '2. Resistance Test', text: '20-day high resistance forms a clear ceiling as volatility tightens.' },
@@ -46,8 +46,8 @@ const STRATEGIES = [
     title: 'Trend Pullback',
     subtitle: 'Controlled Dip to Rising EMA20 / EMA50 Support',
     accent: '#10b981',
-    rr: '2.3x R:R',
-    winRate: 'High Risk-Adjusted Edge',
+    rr: '2.3x Target Example',
+    winRate: 'EMA20/50 Support',
     chapters: [
       { t: 0, heading: '1. Established Uptrend', text: 'Price prints higher highs and higher lows above EMA20 and EMA50.' },
       { t: 10, heading: '2. Healthy Pullback', text: 'Short-term profit-taking pulls price back to the rising EMA20 on lighter volume.' },
@@ -81,8 +81,8 @@ const STRATEGIES = [
     title: 'Volatility Squeeze',
     subtitle: 'Bollinger Band Compression -> Directional Expansion',
     accent: '#a855f7',
-    rr: '2.0x R:R',
-    winRate: 'Explosive Move Capture',
+    rr: '2.0x Target Example',
+    winRate: 'Bollinger Expansion',
     chapters: [
       { t: 0, heading: '1. Volatility Contraction', text: 'Bollinger Bands pinch tightly as daily ranges shrink to multi-week lows.' },
       { t: 10, heading: '2. Coiled Energy', text: 'Low volatility always precedes high volatility — institutional accumulation builds.' },
@@ -113,8 +113,8 @@ const STRATEGIES = [
     title: 'Connors RSI-2 Snapback',
     subtitle: 'Short-Term Oversold Flush Inside a Long-Term Uptrend',
     accent: '#f59e0b',
-    rr: '1.8x R:R',
-    winRate: 'High Win-Rate Bounce',
+    rr: '1.8x Target Example',
+    winRate: 'RSI-2 < 10 Filter',
     chapters: [
       { t: 0, heading: '1. Long-Term Uptrend Filter', text: 'Stock must remain strictly above its EMA200 — never catch falling knives.' },
       { t: 10, heading: '2. Panic Selloff (RSI-2 < 10)', text: '3–4 consecutive red days push 2-period RSI into extreme oversold territory.' },
@@ -147,8 +147,8 @@ const STRATEGIES = [
     title: 'Position Sizing & Risk Calculator',
     subtitle: 'Exact Share Count From Capital, Risk % & Stop-Loss Distance',
     accent: '#06b6d4',
-    rr: '1.5% Max Risk',
-    winRate: 'Zero Over-Leverage',
+    rr: '1.5% Risk Example',
+    winRate: 'Fixed Risk Sizing',
     chapters: [
       { t: 0, heading: '1. Why Sizing Matters', text: 'Even a 60% win-rate strategy fails if one oversized loss wipes out 5 winners.' },
       { t: 10, heading: '2. Set Capital & Risk %', text: 'Enter your portfolio capital (e.g. ₺100,000) and fixed risk per trade (1.5% = ₺1,500).' },
@@ -327,8 +327,9 @@ function buildStudioHtml(strategy) {
     </div>
     <div class="brand">
       <div class="brand-name">VektorFin Academy</div>
-      <div class="brand-sub">Quantitative Trading Guide</div>
+      <div class="brand-sub">Illustrative Example · Educational Only</div>
       <div class="pills">
+        <div class="pill" style="border-color:rgba(245,158,11,0.45);color:#fbbf24;">Illustrative Chart</div>
         <div class="pill">${strategy.rr}</div>
         <div class="pill">${strategy.winRate}</div>
       </div>
