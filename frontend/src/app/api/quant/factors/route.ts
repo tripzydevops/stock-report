@@ -1,17 +1,16 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabaseServer';
+import { getAdminSupabase } from '@/lib/supabaseServer';
 import {
   scoreFactorsPerMarket,
   type RawFactorInput,
   type ScoredFactorRow,
 } from '@/lib/factorZScoreEngine';
 
-const supabase = getServerSupabase();
-
 export type FactorOutputItem = ScoredFactorRow;
 
 export async function GET(request: Request) {
   try {
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const minPercentileStr = searchParams.get('min_percentile');
     const minPercentile = minPercentileStr ? parseFloat(minPercentileStr) : null;
