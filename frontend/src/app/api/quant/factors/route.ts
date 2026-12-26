@@ -52,11 +52,18 @@ export async function GET(request: Request) {
       rankings = rankings.filter((r) => r.percentile_rank >= minPercentile);
     }
 
-    return NextResponse.json({
-      status: 'success',
-      assets_evaluated: rankings.length,
-      rankings,
-    });
+    return NextResponse.json(
+      {
+        status: 'success',
+        assets_evaluated: rankings.length,
+        rankings,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=1800',
+        },
+      }
+    );
   } catch (error: any) {
     console.error('Error computing factors route:', error);
     return NextResponse.json(
