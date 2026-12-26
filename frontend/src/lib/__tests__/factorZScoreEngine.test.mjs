@@ -22,7 +22,7 @@ test('calcWinsorizedZScores prevents a single extreme outlier from distorting no
 test('scoreFactorsPerMarket scores BIST and US separately and filters thin/short-history stocks', () => {
   const base = {
     as_of_date: '2026-12-25',
-    history_bars: 60,
+    history_bars: 70,
     vol_surge: 1.1,
     bb_z_score: 0.5,
     rsi: 55,

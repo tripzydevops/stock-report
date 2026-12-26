@@ -28,8 +28,8 @@ export interface ScoredFactorRow {
   factor_tier: string;
 }
 
-export const DEFAULT_MIN_HISTORY_BARS = 20;
-export const DEFAULT_BIST_MIN_TURNOVER_TRY = 10_000_000;
+export const DEFAULT_MIN_HISTORY_BARS = 64;
+export const DEFAULT_BIST_MIN_TURNOVER_TRY = 25_000_000;
 export const DEFAULT_US_MIN_TURNOVER_USD = 1_000_000;
 
 /**
