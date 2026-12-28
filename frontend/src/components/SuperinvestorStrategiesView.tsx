@@ -85,9 +85,10 @@ export default function SuperinvestorStrategiesView({
   const [showCriteriaIds, setShowCriteriaIds] = useState<Record<string, boolean>>({});
   const [legendarySectionOpen, setLegendarySectionOpen] = useState(false);
 
-  const fetchStrategies = useCallback(async () => {
+  const fetchStrategies = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
+    setData(null);
     try {
       const headers: Record<string, string> = {};
       if (session?.access_token) {
@@ -96,22 +97,30 @@ export default function SuperinvestorStrategiesView({
       const res = await fetch(`/api/strategies/superinvestor?market=${market}`, {
         headers,
         cache: 'no-store',
+        signal,
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `HTTP ${res.status}`);
       }
       const json: ApiResponse = await res.json();
-      setData(json);
+      if (!signal?.aborted) {
+        setData(json);
+      }
     } catch (e: unknown) {
+      if ((e as { name?: string })?.name === 'AbortError') return;
       setError(e instanceof Error ? e.message : 'Failed to load strategies');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [market, session?.access_token]);
 
   useEffect(() => {
-    fetchStrategies();
+    const ac = new AbortController();
+    fetchStrategies(ac.signal);
+    return () => ac.abort();
   }, [fetchStrategies]);
 
   const toggleExpand = (id: string) =>
@@ -159,7 +168,7 @@ export default function SuperinvestorStrategiesView({
           </div>
 
           <button
-            onClick={fetchStrategies}
+            onClick={() => fetchStrategies()}
             disabled={loading}
             className="p-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-white disabled:opacity-50"
             title="Refresh strategies"
