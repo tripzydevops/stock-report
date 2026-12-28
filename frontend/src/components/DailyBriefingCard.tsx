@@ -39,7 +39,7 @@ export default function DailyBriefingCard({
   const [expanded, setExpanded] = useState(false);
   const [upcomingDivs, setUpcomingDivs] = useState<UpcomingDividendAlert[]>([]);
   const [holdingPricePairs, setHoldingPricePairs] = useState<
-    Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null }>
+    Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null; peakChangePct?: number | null }>
   >({});
 
   const todayIso = new Date().toLocaleDateString('en-CA');
@@ -187,7 +187,7 @@ export default function DailyBriefingCard({
               byAsset.set(r.asset_id, arr);
             }
           }
-          const nextPairs: Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null }> = {};
+          const nextPairs: Record<string, { prevClose: number; livePrice: number; asOfDate: string; firstObservedAt?: string | null; peakChangePct?: number | null }> = {};
           for (const a of assetRows) {
             const bars = byAsset.get(a.id);
             if (bars && bars.length >= 2) {
@@ -201,6 +201,7 @@ export default function DailyBriefingCard({
                 prevClose: bars[1].close,
                 asOfDate: bars[0].date,
                 firstObservedAt: crossing?.firstObservedAt ?? null,
+                peakChangePct: crossing?.peakChangePct ?? null,
               };
             }
           }
@@ -258,6 +259,7 @@ export default function DailyBriefingCard({
         isHolding: Boolean(held),
         asOfDate: pair.asOfDate,
         firstObservedAt: pair.firstObservedAt ?? null,
+        peakChangePct: pair.peakChangePct ?? null,
       });
     }
     return detectLargeIntradayMoves(inputs, { maxAlerts: 8 });
@@ -331,12 +333,19 @@ export default function DailyBriefingCard({
                     type="button"
                     onClick={() => onSelectTicker(m.symbol)}
                     className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                      m.isFaded ? 'opacity-75 ' : ''
+                    }${
                       m.direction === 'UP'
                         ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
                         : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
                     }`}
                   >
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
+                    {m.peakChangePct !== null && (m.isFaded || Math.abs(m.peakChangePct) - Math.abs(m.changePct) >= 1.5) && (
+                      <span className="ml-1 opacity-80">
+                        ({isTr ? 'Zirve' : 'Peak'} {m.peakChangePct >= 0 ? '+' : ''}{m.peakChangePct.toFixed(1)}%)
+                      </span>
+                    )}
                     {m.firstObservedAt && (
                       <span className="ml-1 opacity-75">
                         · {isTr ? 'İlk gözlem' : 'First observed'}{' '}

@@ -66,4 +66,17 @@ test('findFirstCrossingSlot returns earliest >= 4.5% slot even if stock later re
   assert.equal(isQuoteFromCurrentSession(null, '2026-12-28'), false);
   // Fresh Monday quote -> accepted
   assert.equal(isQuoteFromCurrentSession('2026-12-28', '2026-12-28'), true);
+
+  // Peak tracking & faded intraday mover (e.g. VESBE peaked +9.93% at 12:37, closed +2.05%)
+  assert.equal(first.peakChangePct, 6.1);
+  const fadedAlerts = detectLargeIntradayMoves([
+    { symbol: 'VESBE.IS', market: 'BIST', prevClose: 10.0, livePrice: 10.205, peakChangePct: 9.93, firstObservedAt: '2026-12-28T09:37:05Z', isHolding: false, asOfDate: '2026-12-28' },
+    { symbol: 'ASTOR.IS', market: 'BIST', prevClose: 100.0, livePrice: 109.95, peakChangePct: 9.95, firstObservedAt: '2026-12-28T09:37:05Z', isHolding: false, asOfDate: '2026-12-28' },
+  ]);
+  assert.equal(fadedAlerts.length, 2);
+  assert.equal(fadedAlerts[0].symbol, 'ASTOR.IS');
+  assert.equal(fadedAlerts[0].isFaded, false);
+  assert.equal(fadedAlerts[1].symbol, 'VESBE.IS');
+  assert.equal(fadedAlerts[1].isFaded, true);
+  assert.equal(fadedAlerts[1].peakChangePct, 9.93);
 });

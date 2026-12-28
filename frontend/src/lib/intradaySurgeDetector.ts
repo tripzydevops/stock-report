@@ -19,6 +19,7 @@ export interface IntradayMoveInput {
   isHolding?: boolean;
   asOfDate?: string;
   firstObservedAt?: string | null;
+  peakChangePct?: number | null;
 }
 
 export interface IntradayMoveAlert {
@@ -31,6 +32,8 @@ export interface IntradayMoveAlert {
   prevClose: number;
   livePrice: number;
   changePct: number;
+  peakChangePct: number | null;
+  isFaded: boolean;
   volRatio: number | null;
   isHolding: boolean;
   asOfDate: string;
@@ -47,6 +50,7 @@ export interface FirstCrossingResult {
   firstObservedAt: string;
   direction: 'UP' | 'DOWN';
   changePct: number;
+  peakChangePct: number;
 }
 
 /**
@@ -104,17 +108,27 @@ export function findFirstCrossingSlot(
     .filter((s) => s && s.slot_ts && s.change_pct !== null && Number.isFinite(Number(s.change_pct)))
     .sort((a, b) => a.slot_ts.localeCompare(b.slot_ts));
 
+  let firstCross: { firstObservedAt: string; direction: 'UP' | 'DOWN'; changePct: number } | null = null;
+  let peakVal = 0;
+
   for (const snap of ordered) {
     const chg = Number(snap.change_pct);
-    if (Math.abs(chg) >= thresholdPct) {
-      return {
+    if (Math.abs(chg) > Math.abs(peakVal)) {
+      peakVal = chg;
+    }
+    if (!firstCross && Math.abs(chg) >= thresholdPct) {
+      firstCross = {
         firstObservedAt: snap.fetched_at || snap.slot_ts,
         direction: chg >= 0 ? 'UP' : 'DOWN',
         changePct: Math.round(chg * 100) / 100,
       };
     }
   }
-  return null;
+  if (!firstCross) return null;
+  return {
+    ...firstCross,
+    peakChangePct: Math.round(peakVal * 100) / 100,
+  };
 }
 
 export const BIST_INTRADAY_MOVE_THRESHOLD_PCT = 4.5;
@@ -166,9 +180,18 @@ export function detectLargeIntradayMoves(
 
     const changePct = ((item.livePrice - item.prevClose) / item.prevClose) * 100;
     const threshold = item.market === 'BIST' ? bistThresh : usThresh;
-    if (Math.abs(changePct) < threshold) continue;
+    const peakPct =
+      item.peakChangePct !== undefined &&
+      item.peakChangePct !== null &&
+      Number.isFinite(item.peakChangePct)
+        ? item.peakChangePct
+        : null;
+    const isCurrentlyActive = Math.abs(changePct) >= threshold;
+    const crossedEarlier = peakPct !== null && Math.abs(peakPct) >= threshold;
+    if (!isCurrentlyActive && !crossedEarlier) continue;
 
-    const direction: 'UP' | 'DOWN' = changePct >= 0 ? 'UP' : 'DOWN';
+    const effectiveForDir = isCurrentlyActive ? changePct : (peakPct as number);
+    const direction: 'UP' | 'DOWN' = effectiveForDir >= 0 ? 'UP' : 'DOWN';
     const cleanSym = item.symbol.trim().toUpperCase();
     const asOfDate = (item.asOfDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
     const id = `${cleanSym}|${asOfDate}|${direction}`;
@@ -194,6 +217,8 @@ export function detectLargeIntradayMoves(
       prevClose: Math.round(item.prevClose * 100) / 100,
       livePrice: Math.round(item.livePrice * 100) / 100,
       changePct: Math.round(changePct * 100) / 100,
+      peakChangePct: peakPct !== null ? Math.round(peakPct * 100) / 100 : null,
+      isFaded: !isCurrentlyActive && crossedEarlier,
       volRatio,
       isHolding: Boolean(item.isHolding),
       asOfDate,
@@ -201,10 +226,13 @@ export function detectLargeIntradayMoves(
     });
   }
 
-  // Holdings first, then largest absolute % move
+  // Holdings first, then active (non-faded) before faded, then largest absolute peak/current move
   alerts.sort((a, b) => {
     if (a.isHolding !== b.isHolding) return a.isHolding ? -1 : 1;
-    return Math.abs(b.changePct) - Math.abs(a.changePct);
+    if (a.isFaded !== b.isFaded) return a.isFaded ? 1 : -1;
+    const magA = Math.max(Math.abs(a.changePct), Math.abs(a.peakChangePct ?? 0));
+    const magB = Math.max(Math.abs(b.changePct), Math.abs(b.peakChangePct ?? 0));
+    return magB - magA;
   });
 
   return alerts.slice(0, maxAlerts);
