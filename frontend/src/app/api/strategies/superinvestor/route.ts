@@ -11,6 +11,8 @@ import {
 export const dynamic = 'force-dynamic';
 
 const FREE_VISIBLE_ROWS = 5;
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const strategyCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,6 +37,17 @@ export async function GET(request: NextRequest) {
     } catch {
       planTier = 'FREE';
       isProUnlocked = false;
+    }
+
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    const cacheKey = `${marketFilter}|${isProUnlocked ? 'pro' : 'free'}`;
+    if (!forceRefresh) {
+      const cached = strategyCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return NextResponse.json(cached.payload, {
+          headers: { 'X-Strategy-Cache': 'HIT' },
+        });
+      }
     }
 
     const db = getAdminSupabase() || getServerSupabase();
@@ -180,13 +193,18 @@ export async function GET(request: NextRequest) {
     // 3. Apply server-side tier gating so FREE users never receive unlocked Pro scores or hidden rows
     const gatedStrategies = applyStrategyTierGate(evaluated, isProUnlocked, FREE_VISIBLE_ROWS);
 
-    return NextResponse.json({
+    const payload = {
       market: marketFilter,
       planTier,
       isProUnlocked,
       freeVisibleLimit: FREE_VISIBLE_ROWS,
       evaluatedAssetCount: rawAssets.length,
       strategies: gatedStrategies,
+    };
+    strategyCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Strategy-Cache': 'MISS' },
     });
   } catch (err: unknown) {
     console.error('Superinvestor strategies route exception:', err);

@@ -66,6 +66,9 @@ function formatCriterionValue(
   return formatCompactCurrency(val, currency);
 }
 
+const clientStrategyCache = new Map<string, { ts: number; data: ApiResponse }>();
+const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
+
 export default function SuperinvestorStrategiesView({
   onSelectTicker,
 }: {
@@ -85,7 +88,17 @@ export default function SuperinvestorStrategiesView({
   const [showCriteriaIds, setShowCriteriaIds] = useState<Record<string, boolean>>({});
   const [legendarySectionOpen, setLegendarySectionOpen] = useState(false);
 
-  const fetchStrategies = useCallback(async (signal?: AbortSignal) => {
+  const fetchStrategies = useCallback(async (signal?: AbortSignal, forceRefresh = false) => {
+    const cacheKey = `${market}|${session?.access_token ? 'auth' : 'anon'}`;
+    if (!forceRefresh) {
+      const cached = clientStrategyCache.get(cacheKey);
+      if (cached && Date.now() - cached.ts < CLIENT_CACHE_TTL_MS) {
+        setData(cached.data);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     setData(null);
@@ -94,17 +107,21 @@ export default function SuperinvestorStrategiesView({
       if (session?.access_token) {
         headers.Authorization = `Bearer ${session.access_token}`;
       }
-      const res = await fetch(`/api/strategies/superinvestor?market=${market}`, {
-        headers,
-        cache: 'no-store',
-        signal,
-      });
+      const res = await fetch(
+        `/api/strategies/superinvestor?market=${market}${forceRefresh ? '&refresh=1' : ''}`,
+        {
+          headers,
+          cache: 'no-store',
+          signal,
+        }
+      );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `HTTP ${res.status}`);
       }
       const json: ApiResponse = await res.json();
       if (!signal?.aborted) {
+        clientStrategyCache.set(cacheKey, { ts: Date.now(), data: json });
         setData(json);
       }
     } catch (e: unknown) {
@@ -168,7 +185,7 @@ export default function SuperinvestorStrategiesView({
           </div>
 
           <button
-            onClick={() => fetchStrategies()}
+            onClick={() => fetchStrategies(undefined, true)}
             disabled={loading}
             className="p-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-white disabled:opacity-50"
             title="Refresh strategies"
