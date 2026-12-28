@@ -397,8 +397,9 @@ export default function StockDetailWorkspace({
           const [posRes, txRes, wlRes] = await Promise.all([
             supabase
               .from('portfolio_positions')
-              .select('id, symbol, quantity, avg_cost, currency, bucket, is_dividend, asset_id')
+              .select('id, quantity, avg_entry_price, bucket, asset_id, is_open')
               .eq('user_id', user.id)
+              .eq('is_open', true)
               .gt('quantity', 0),
             supabase
               .from('portfolio_transfers')
@@ -415,17 +416,16 @@ export default function StockDetailWorkspace({
           if (cancelled) return;
 
           const matchedPos = (posRes.data || []).find(
-            (p: Record<string, unknown>) =>
-              p.asset_id === meta!.id || normalizeTickerKey(String(p.symbol || '')) === resolvedCleanSym
+            (p: Record<string, unknown>) => p.asset_id === meta!.id
           );
           if (matchedPos) {
             setHolding({
               id: String(matchedPos.id),
               shares: Number(matchedPos.quantity) || 0,
-              entryPrice: Number(matchedPos.avg_cost) || 0,
-              currency: String(matchedPos.currency || meta.currency),
+              entryPrice: Number(matchedPos.avg_entry_price) || 0,
+              currency: meta.currency,
               bucket: matchedPos.bucket ? String(matchedPos.bucket) : null,
-              isDividend: Boolean(matchedPos.is_dividend),
+              isDividend: String(matchedPos.bucket || '').toLowerCase() === 'dividend',
             });
           } else {
             setHolding(null);
