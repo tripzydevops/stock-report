@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import type { SupportResistanceLevel } from '../lib/supportResistanceEngine';
 import { 
   createChart, 
   CandlestickSeries, 
@@ -68,6 +69,28 @@ export default function InteractiveCanvasChart({
   const [showEma20, setShowEma20] = useState(true);
   const [showEma50, setShowEma50] = useState(true);
   const [showEma200, setShowEma200] = useState(false);
+  const [showSR, setShowSR] = useState(false);
+  const [srLevels, setSrLevels] = useState<SupportResistanceLevel[]>([]);
+
+  useEffect(() => {
+    setSrLevels([]);
+  }, [symbol]);
+
+  useEffect(() => {
+    if (!showSR || !symbol) return;
+    let cancelled = false;
+    fetch(`/api/technicals/support-resistance?symbol=${encodeURIComponent(symbol)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json && json.status === 'success') {
+          setSrLevels([...(json.supports || []), ...(json.resistances || [])]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showSR, symbol]);
 
   const [crosshairInfo, setCrosshairInfo] = useState<{
     time: string;
@@ -314,6 +337,25 @@ export default function InteractiveCanvasChart({
       }
     }
 
+    // Optional Support & Resistance (S1/S2, R1/R2) past-pivot reference lines (off by default)
+    if (showSR && srLevels.length > 0) {
+      for (const lvl of srLevels) {
+        const isSupport = lvl.type === 'SUPPORT';
+        const isWeak = lvl.touches <= 1;
+        const color = isSupport
+          ? isWeak ? 'rgba(16, 185, 129, 0.45)' : 'rgba(16, 185, 129, 0.90)'
+          : isWeak ? 'rgba(244, 63, 94, 0.45)' : 'rgba(244, 63, 94, 0.90)';
+        candleSeries.createPriceLine({
+          price: lvl.price,
+          color,
+          lineWidth: isWeak ? 1 : 2,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: `${lvl.label} (${lvl.touches}×)`,
+        });
+      }
+    }
+
     // Set latest bar as default crosshair info
     const latest = sortedData[sortedData.length - 1];
     if (latest) {
@@ -391,7 +433,7 @@ export default function InteractiveCanvasChart({
         chartInstanceRef.current = null;
       }
     };
-  }, [sortedData, entryPrice, stopLoss, targetPrice, currency, height, showBollinger, showEma20, showEma50, showEma200]);
+  }, [sortedData, entryPrice, stopLoss, targetPrice, currency, height, showBollinger, showEma20, showEma50, showEma200, showSR, srLevels]);
 
   const setZoom = (months: number) => {
     if (!chartInstanceRef.current || sortedData.length === 0) return;
@@ -470,6 +512,18 @@ export default function InteractiveCanvasChart({
             title="Bollinger Bands (20 period, 2.0σ)"
           >
             BB (20, 2σ)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSR(!showSR)}
+            className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-all ${
+              showSR
+                ? 'bg-teal-950/90 text-teal-300 border-teal-500'
+                : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-gray-300'
+            }`}
+            title="Support & Resistance past-pivot reference levels (S1/S2, R1/R2 — not predictions)"
+          >
+            S/R
           </button>
 
           {/* Timeframe Zoom Controls */}
