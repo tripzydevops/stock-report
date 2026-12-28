@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { buildStockDetailHref } from '../../lib/stockWorkspaceHelpers';
@@ -8,6 +8,7 @@ import type { TabId } from '../../config/navigation';
 import type { ScreenerRow } from '../../hooks/useScreenerData';
 import { fmtMoney, type TechSnapshot, type TradeSignalRecord } from './types';
 import type { HistoricalRegimePoint } from '../../app/api/market/regime-history/route';
+import type { SupportResistanceResult } from '../../lib/supportResistanceEngine';
 
 function lookupRegimeForDate(
   map: Record<string, HistoricalRegimePoint> | undefined,
@@ -28,6 +29,7 @@ function lookupRegimeForDate(
 }
 
 export interface StockSignalsPeersTabProps {
+  symbol: string;
   isTr: boolean;
   currency: string;
   techSnapshot: TechSnapshot | null;
@@ -40,6 +42,7 @@ export interface StockSignalsPeersTabProps {
 }
 
 export default function StockSignalsPeersTab({
+  symbol,
   isTr,
   currency,
   techSnapshot,
@@ -50,8 +53,119 @@ export default function StockSignalsPeersTab({
   sector,
   validFromTab,
 }: StockSignalsPeersTabProps) {
+  // S/R toggle is OFF by default so it never clutters the view
+  const [showSR, setShowSR] = useState(false);
+  const [srData, setSrData] = useState<SupportResistanceResult | null>(null);
+  const [srLoading, setSrLoading] = useState(false);
+
+  useEffect(() => {
+    setSrData(null);
+  }, [symbol]);
+
+  useEffect(() => {
+    if (!showSR || !symbol || srData) return;
+    let cancelled = false;
+    setSrLoading(true);
+    fetch(`/api/technicals/support-resistance?symbol=${encodeURIComponent(symbol)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json && json.status === 'success') {
+          setSrData(json);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setSrLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showSR, symbol, srData]);
+
+  const nearestSupport = srData?.supports?.[0] ?? null;
+  const nearestResistance = srData?.resistances?.[0] ?? null;
+
   return (
     <div className="space-y-5">
+      {/* Support & Resistance Reference Toggle (Off by default, separate from trade Entry/Stop/Target) */}
+      <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowSR((v) => !v)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                showSR
+                  ? 'bg-indigo-600 text-white border-indigo-500'
+                  : 'bg-slate-50 dark:bg-[#0A0F1A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1E293B] hover:border-indigo-500/50'
+              }`}
+            >
+              {showSR
+                ? isTr ? 'S/R Referansları: Açık' : 'S/R Reference Levels: On'
+                : isTr ? 'S/R Referanslarını Göster' : 'Show S/R Levels'}
+            </button>
+            {showSR && srData && !srData.insufficientHistory && (
+              <div className="flex items-center gap-1.5 text-[11px] font-mono">
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/20">
+                  S1: {nearestSupport ? `${fmtMoney(nearestSupport.price, currency)} (${nearestSupport.distancePct.toFixed(1)}%)` : isTr ? 'Seviye yok' : 'No level'}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20">
+                  R1: {nearestResistance ? `${fmtMoney(nearestResistance.price, currency)} (+${nearestResistance.distancePct.toFixed(1)}%)` : isTr ? 'Seviye yok' : 'No level'}
+                </span>
+              </div>
+            )}
+          </div>
+          <span className="text-[10px] text-slate-400">
+            {isTr
+              ? 'Geçmiş pivot referanslarıdır (tahmin veya işlem tavsiyesi değildir)'
+              : 'Past-pivot reference points only (not predictions or trade advice)'}
+          </span>
+        </div>
+
+        {showSR && (
+          srLoading ? (
+            <div className="text-xs text-slate-400 py-1">
+              {isTr ? 'Pivot seviyeleri hesaplanıyor...' : 'Computing pivot reference levels...'}
+            </div>
+          ) : srData?.insufficientHistory ? (
+            <div className="text-xs text-slate-400 py-1">
+              {isTr ? 'Yeterli fiyat geçmişi yok (en az 30 seans gerekir).' : 'Insufficient price history (minimum 30 sessions required).'}
+            </div>
+          ) : srData ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              {[...srData.supports, ...srData.resistances].length === 0 ? (
+                <div className="col-span-full text-slate-400">
+                  {isTr ? 'Onaylı pivot seviyesi bulunamadı.' : 'No confirmed pivot levels found.'}
+                </div>
+              ) : (
+                [...srData.supports, ...srData.resistances].map((lvl) => (
+                  <div
+                    key={lvl.label}
+                    className={`p-2.5 rounded-lg border font-mono ${
+                      lvl.type === 'SUPPORT'
+                        ? 'bg-emerald-500/5 border-emerald-500/20'
+                        : 'bg-rose-500/5 border-rose-500/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className={lvl.type === 'SUPPORT' ? 'font-bold text-emerald-500' : 'font-bold text-rose-500'}>
+                        {lvl.label}
+                      </span>
+                      <span className="text-slate-400">{lvl.touches}×</span>
+                    </div>
+                    <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                      {fmtMoney(lvl.price, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      {lvl.distancePct >= 0 ? '+' : ''}{lvl.distancePct.toFixed(1)}% · {lvl.lastTouchDate}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null
+        )}
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-[#0F1624] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4">
           <div className="text-[11px] text-slate-500">{isTr ? 'EMA-200 Trendi' : 'Trend vs EMA-200'}</div>

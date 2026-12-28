@@ -85,4 +85,12 @@ test('computeSupportResistanceLevels handles edge cases: new 52W high, short his
   assert.equal(flatRes.insufficientHistory, false);
   assert.equal(flatRes.supports.length, 0);
   assert.equal(flatRes.resistances.length, 0);
+
+  // 4. Null / zero volume -> falls back cleanly to touch count + recency with finite scores (no NaN)
+  const zeroVolBars = makeWaveSeries(70, 100).map((b) => ({ ...b, volume: null }));
+  const zvRes = computeSupportResistanceLevels(zeroVolBars);
+  assert.equal(zvRes.supports.length, 2);
+  assert.equal(zvRes.resistances.length, 2);
+  assert.ok(Number.isFinite(zvRes.supports[0].score));
+  assert.ok(Number.isFinite(zvRes.resistances[0].score));
 });

@@ -1086,6 +1086,7 @@ export default function StockDetailWorkspace({
               {/* TAB 4: SIGNALS & TECHNICALS */}
               {activeTab === 'technicals' && (
                 <StockSignalsPeersTab
+                  symbol={assetMeta?.symbol || ''}
                   isTr={isTr}
                   currency={currency}
                   techSnapshot={techSnapshot}
