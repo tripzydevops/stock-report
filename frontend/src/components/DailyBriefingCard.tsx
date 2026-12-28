@@ -325,6 +325,9 @@ export default function DailyBriefingCard({
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-purple-600 dark:text-purple-400 mb-1">
                 <Zap className="w-3.5 h-3.5" />
                 <span>{isTr ? 'Büyük Gün İçi Hareketler' : 'Large Intraday Moves'}</span>
+                <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                  {isTr ? '(30dk gözlemler)' : '(30m snapshots)'}
+                </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {intradayMoves.map((m) => (
@@ -343,7 +346,8 @@ export default function DailyBriefingCard({
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
                     {m.peakChangePct !== null && (m.isFaded || Math.abs(m.peakChangePct) - Math.abs(m.changePct) >= 1.5) && (
                       <span className="ml-1 opacity-80">
-                        ({isTr ? 'Zirve' : 'Peak'} {m.peakChangePct >= 0 ? '+' : ''}{m.peakChangePct.toFixed(1)}%)
+                        ({m.peakChangePct < 0 ? (isTr ? 'Dip' : 'Low') : (isTr ? 'Zirve' : 'Peak')}{' '}
+                        {m.peakChangePct >= 0 ? '+' : ''}{m.peakChangePct.toFixed(1)}%)
                       </span>
                     )}
                     {m.firstObservedAt && (
