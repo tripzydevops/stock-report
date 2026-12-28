@@ -252,7 +252,9 @@ export default function DailyBriefingCard({
         market: (isBist ? 'BIST' : 'US') as 'BIST' | 'US',
         currency: held?.currency || (isBist ? 'TRY' : 'USD'),
         prevClose: pair.prevClose,
-        livePrice: held?.currentPrice && held.currentPrice > 0 ? Number(held.currentPrice) : pair.livePrice,
+        // Always compare pair.livePrice against pair.prevClose from the same price_history series
+        // (mixing portfolio.currentPrice with price_history.prevClose can create phantom % jumps)
+        livePrice: pair.livePrice,
         isHolding: Boolean(held),
         asOfDate: pair.asOfDate,
         firstObservedAt: pair.firstObservedAt ?? null,
