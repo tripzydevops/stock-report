@@ -274,19 +274,26 @@ export default function StockSummaryTab({
             </div>
             <div className="text-right font-mono">
               <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                {screenerRow?.composite_score != null ? screenerRow.composite_score.toFixed(0) : '—'}
+                {screenerRow?.composite_score != null
+                  ? (screenerRow.composite_score <= 10
+                      ? screenerRow.composite_score * 10
+                      : screenerRow.composite_score
+                    ).toFixed(0)
+                  : '—'}
               </span>
               <span className="text-xs text-slate-400"> / 100</span>
             </div>
           </div>
           <div className="divide-y divide-slate-200 dark:divide-[#1E293B] text-xs">
             {factorRows.map((f) => {
-              const { grade, tone } = scoreToLetterGrade(f.score);
+              const normalizedScore =
+                f.score !== null && f.score <= 10 ? f.score * 10 : f.score;
+              const { grade, tone } = scoreToLetterGrade(normalizedScore);
               return (
                 <div key={f.label} className="flex items-center justify-between py-2.5">
                   <span className="text-slate-600 dark:text-slate-300">{f.label}</span>
                   <div className="flex items-center gap-2">
-                    {f.score !== null && <span className="font-mono text-slate-400">{f.score.toFixed(0)}</span>}
+                    {normalizedScore !== null && <span className="font-mono text-slate-400">{normalizedScore.toFixed(0)}</span>}
                     <span className={`px-2 py-0.5 rounded border font-mono font-bold text-xs min-w-[34px] text-center ${gradeBadgeClass(tone)}`}>
                       {grade}
                     </span>
