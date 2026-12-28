@@ -344,6 +344,11 @@ export default function DailyBriefingCard({
                     }`}
                   >
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
+                    {m.symbol.endsWith('.IS') && Math.abs(m.changePct) >= 9.8 && (
+                      <span className="ml-1 px-1 py-0.2 rounded bg-current/15 text-[9px] font-bold uppercase">
+                        {m.changePct > 0 ? (isTr ? 'Tavan' : 'Limit-Up') : (isTr ? 'Taban' : 'Limit-Down')}
+                      </span>
+                    )}
                     {m.peakChangePct !== null && (m.isFaded || Math.abs(m.peakChangePct) - Math.abs(m.changePct) >= 1.5) && (
                       <span className="ml-1 opacity-80">
                         ({m.peakChangePct < 0 ? (isTr ? 'Dip' : 'Low') : (isTr ? 'Zirve' : 'Peak')}{' '}

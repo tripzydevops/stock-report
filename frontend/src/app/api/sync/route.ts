@@ -736,9 +736,11 @@ export async function POST(request: Request) {
       }
 
       if (snapshotRows.length > 0) {
+        // Write-once per (symbol, source, slot_ts) so later manual/retried syncs
+        // in the same 30-min slot never overwrite fetched_at ("İlk gözlem").
         const { error } = await supabase
           .from('intraday_price_snapshots')
-          .upsert(snapshotRows, { onConflict: 'symbol,source,slot_ts' });
+          .upsert(snapshotRows, { onConflict: 'symbol,source,slot_ts', ignoreDuplicates: true });
         if (error) {
           console.error('Failed to upsert intraday_price_snapshots:', error);
           writeErrors.push(`intraday_price_snapshots (${snapshotRows.length} rows): ${error.message}`);
