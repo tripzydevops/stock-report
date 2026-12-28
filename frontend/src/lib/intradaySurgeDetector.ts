@@ -80,6 +80,19 @@ export function isWithinBistSessionHours(now: Date = new Date()): boolean {
 }
 
 /**
+ * Returns true only when a quote's own session date matches the current trading session date.
+ * Prevents stale prior-day closes (e.g. Friday's close at 10:07 Monday due to 15m delay,
+ * or exchange holidays) from being logged as fresh intraday snapshots.
+ */
+export function isQuoteFromCurrentSession(
+  quoteSessionDate: string | null | undefined,
+  currentSessionDate: string
+): boolean {
+  if (!quoteSessionDate || !currentSessionDate) return false;
+  return String(quoteSessionDate).slice(0, 10) === String(currentSessionDate).slice(0, 10);
+}
+
+/**
  * Given a symbol's intraday 30-min snapshots for a session, returns the earliest slot
  * where |change_pct| >= thresholdPct (even if the stock later retreated).
  */

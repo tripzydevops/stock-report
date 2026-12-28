@@ -4,6 +4,7 @@ import {
   detectLargeIntradayMoves,
   findFirstCrossingSlot,
   roundTo30MinSlotIso,
+  isQuoteFromCurrentSession,
 } from '../intradaySurgeDetector.ts';
 
 test('detectLargeIntradayMoves flags BIST >= 4.5% and US >= 5.0%, prioritizes holdings, and dedupes', () => {
@@ -59,4 +60,10 @@ test('findFirstCrossingSlot returns earliest >= 4.5% slot even if stock later re
     roundTo30MinSlotIso(new Date('2026-12-25T08:37:12.400Z')),
     '2026-12-25T08:30:00.000Z'
   );
+
+  // Stale Friday close (2026-12-25) arriving at 10:07 Monday (2026-12-28) -> rejected
+  assert.equal(isQuoteFromCurrentSession('2026-12-25', '2026-12-28'), false);
+  assert.equal(isQuoteFromCurrentSession(null, '2026-12-28'), false);
+  // Fresh Monday quote -> accepted
+  assert.equal(isQuoteFromCurrentSession('2026-12-28', '2026-12-28'), true);
 });

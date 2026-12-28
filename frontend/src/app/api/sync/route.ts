@@ -5,6 +5,7 @@ import {
   BIST_CORE_WATCHLIST,
   roundTo30MinSlotIso,
   isWithinBistSessionHours,
+  isQuoteFromCurrentSession,
 } from '@/lib/intradaySurgeDetector';
 
 export const maxDuration = 60;
@@ -690,9 +691,10 @@ export async function POST(request: Request) {
     }));
 
     // 9.5 Append idempotent 30-min intraday snapshots (7-day rolling via pg_cron)
-    // Scoped strictly to BIST session hours + BIST_CORE_WATCHLIST / holdings
+    // Scoped strictly to BIST session hours + BIST_CORE_WATCHLIST / holdings + current session date
     let intradaySnapshotCount = 0;
     const nowUtc = new Date();
+    const todayBistSession = getBistTradingSessionDate(nowUtc);
     if (isWithinBistSessionHours(nowUtc)) {
       const watchlistSet = new Set(BIST_CORE_WATCHLIST.map((s) => s.toUpperCase()));
       const heldBistSet = new Set<string>();
@@ -708,6 +710,7 @@ export async function POST(request: Request) {
 
       for (const q of quotes) {
         if (q.source === 'tefas') continue;
+        if (!isQuoteFromCurrentSession(q.sessionDate, todayBistSession)) continue;
         const symUpper = q.symbol.toUpperCase();
         if (!symUpper.endsWith('.IS')) continue;
         if (!watchlistSet.has(symUpper) && !heldBistSet.has(symUpper)) continue;
