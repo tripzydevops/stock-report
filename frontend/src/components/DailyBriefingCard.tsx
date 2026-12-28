@@ -344,11 +344,15 @@ export default function DailyBriefingCard({
                     }`}
                   >
                     {m.symbol.replace('.IS', '')} {m.changePct >= 0 ? '+' : ''}{m.changePct.toFixed(1)}%
-                    {m.symbol.endsWith('.IS') && Math.abs(m.changePct) >= 9.8 && (
+                    {m.symbol.endsWith('.IS') && Math.abs(m.changePct) >= 9.8 ? (
                       <span className="ml-1 px-1 py-0.2 rounded bg-current/15 text-[9px] font-bold uppercase">
                         {m.changePct > 0 ? (isTr ? 'Tavan' : 'Limit-Up') : (isTr ? 'Taban' : 'Limit-Down')}
                       </span>
-                    )}
+                    ) : m.symbol.endsWith('.IS') && m.peakChangePct !== null && m.peakChangePct >= 9.8 && m.changePct < 9.5 ? (
+                      <span className="ml-1 px-1 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-bold uppercase">
+                        {isTr ? "Tavan'dan döndü" : 'Faded Limit'}
+                      </span>
+                    ) : null}
                     {m.peakChangePct !== null && (m.isFaded || Math.abs(m.peakChangePct) - Math.abs(m.changePct) >= 1.5) && (
                       <span className="ml-1 opacity-80">
                         ({m.peakChangePct < 0 ? (isTr ? 'Dip' : 'Low') : (isTr ? 'Zirve' : 'Peak')}{' '}
