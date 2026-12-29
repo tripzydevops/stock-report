@@ -38,7 +38,7 @@ export async function GET() {
     }
 
     const { data: multiYear } = await supabase
-      .from('v_multi_year_fundamentals')
+      .from('mv_multi_year_fundamentals')
       .select('*')
       .limit(2000);
 
