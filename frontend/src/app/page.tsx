@@ -5400,6 +5400,8 @@ export default function Home() {
           <HomeDashboardView
             signals={signals}
             portfolio={portfolio}
+            usdTryRate={usdTryRate}
+            cashBalanceTRY={cashBalance}
             onSelectTicker={handleSelectTicker}
             onNavigateTab={handleTabChange}
             lastSyncedAt={lastRefreshedAt}
