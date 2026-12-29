@@ -2565,9 +2565,12 @@ export default function Home() {
               );
               const livePrice = matched?.price || exitPr;
 
-              let recommendedTarget = matchedSig?.targetPrice && matchedSig.targetPrice > 0
-                ? matchedSig.targetPrice
-                : (avgEntry > 0 ? Number((avgEntry * 1.12).toFixed(2)) : exitPr);
+              // Only accept a matched signal's targetPrice if it is strictly above the trade's entryPrice;
+              // stale/unrelated signals below cost basis produced negative targetPnl & bogus "left on table" alerts.
+              let recommendedTarget =
+                matchedSig?.targetPrice && matchedSig.targetPrice > avgEntry
+                  ? matchedSig.targetPrice
+                  : (avgEntry > 0 ? Number((avgEntry * 1.12).toFixed(2)) : exitPr);
 
               const targetPnl = (recommendedTarget - avgEntry) * qty;
               const targetPnlPercent = avgEntry > 0 ? ((recommendedTarget - avgEntry) / avgEntry) * 100 : 0;
@@ -2576,10 +2579,14 @@ export default function Home() {
               let leftOnTable = 0;
               let aiNote = '';
 
-              if (livePrice >= recommendedTarget) {
+              if (livePrice >= recommendedTarget && targetPnl > calcPnl) {
                 verdict = 'TARGET_HIT';
                 leftOnTable = targetPnl - calcPnl;
                 aiNote = `Hedef (${currSymbol}${recommendedTarget.toFixed(2)}) vuruldu! Erken çıkış nedeniyle masada kâr bırakıldı.`;
+              } else if (exitPr >= recommendedTarget) {
+                verdict = 'PULLBACK_PROTECTED';
+                leftOnTable = 0;
+                aiNote = `Hedef (${currSymbol}${recommendedTarget.toFixed(2)}) veya üzeri fiyattan kârla çıkış yapıldı!`;
               } else if (livePrice > exitPr) {
                 verdict = 'RUNNING';
                 leftOnTable = (livePrice - exitPr) * qty;
@@ -4301,7 +4308,12 @@ export default function Home() {
     const matchedSig = scannedSignals.find(s => s.symbol.replace('.IS', '').toUpperCase() === cleanSym);
     const currSymbol = target.currency === 'USD' ? '$' : '₺';
     const livePrice = matchedAsset?.price || sellPrice;
-    const recommendedTarget = target.targetPrice || matchedSig?.targetPrice || (target.entryPrice > 0 ? Number((target.entryPrice * 1.12).toFixed(2)) : sellPrice);
+    // Only accept a targetPrice strictly above costBasis to avoid stale targets below entry.
+    const candidateTarget = target.targetPrice || matchedSig?.targetPrice;
+    const recommendedTarget =
+      candidateTarget && candidateTarget > costBasis
+        ? candidateTarget
+        : (costBasis > 0 ? Number((costBasis * 1.12).toFixed(2)) : sellPrice);
     const targetPnl = (recommendedTarget - costBasis) * actualSold;
     const targetPnlPercent = costBasis > 0 ? ((recommendedTarget - costBasis) / costBasis) * 100 : 0;
 
@@ -4309,10 +4321,14 @@ export default function Home() {
     let leftOnTable = 0;
     let aiNote = '';
 
-    if (livePrice >= recommendedTarget) {
+    if (livePrice >= recommendedTarget && targetPnl > realizedPnl) {
       verdict = 'TARGET_HIT';
       leftOnTable = targetPnl - realizedPnl;
       aiNote = `Hedef (${currSymbol}${recommendedTarget.toFixed(2)}) vuruldu! Masada kâr bırakıldı.`;
+    } else if (sellPrice >= recommendedTarget) {
+      verdict = 'PULLBACK_PROTECTED';
+      leftOnTable = 0;
+      aiNote = `Hedef (${currSymbol}${recommendedTarget.toFixed(2)}) veya üzeri fiyattan kârla çıkış yapıldı!`;
     } else if (livePrice > sellPrice) {
       verdict = 'RUNNING';
       leftOnTable = (livePrice - sellPrice) * actualSold;

@@ -3747,7 +3747,7 @@ export default function PortfolioView({
                                   <span>{formatCurr(trade.recommendedTargetPrice || 0, trade.currency)}</span>
                                 </div>
                                 <div className="text-[10px] text-blue-500 font-semibold">
-                                  +{formatCurr(targetPotentialPnl, trade.currency)} (+{targetPotentialPct.toFixed(1)}%)
+                                  {targetPotentialPnl >= 0 ? '+' : ''}{formatCurr(targetPotentialPnl, trade.currency)} ({targetPotentialPct >= 0 ? '+' : ''}{targetPotentialPct.toFixed(1)}%)
                                 </div>
                               </div>
                             ) : (
@@ -3864,7 +3864,7 @@ export default function PortfolioView({
                                 <span>{formatCurr(trade.recommendedTargetPrice || 0, trade.currency)}</span>
                               </span>
                               <div className="text-[11px] text-blue-500/90 mt-0.5 font-medium">
-                                +{formatCurr(targetPotentialPnl, trade.currency)} ({language === 'tr' ? 'Potansiyel' : 'Target'})
+                                {targetPotentialPnl >= 0 ? '+' : ''}{formatCurr(targetPotentialPnl, trade.currency)} ({language === 'tr' ? 'Potansiyel' : 'Target'})
                               </div>
                             </>
                           ) : (
@@ -3881,10 +3881,10 @@ export default function PortfolioView({
                         </div>
 
                         <div>
-                          {trade.executionVerdict === 'TARGET_HIT' && (
+                          {trade.executionVerdict === 'TARGET_HIT' && leftAmount > 0 && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                               <span>⚠️ Masada:</span>
-                              <strong>-{formatCurr(Math.abs(leftAmount), trade.currency)}</strong>
+                              <strong>-{formatCurr(leftAmount, trade.currency)}</strong>
                             </span>
                           )}
                           {trade.executionVerdict === 'PULLBACK_PROTECTED' && (
