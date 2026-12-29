@@ -60,12 +60,12 @@ export default function SidebarNav({
   const { language, setLanguage } = useLanguage();
   const { user, signOut } = useAuth();
   const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('marketpulse_sidebar_collapsed') === 'true';
-    }
-    return false;
-  });
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('marketpulse_sidebar_collapsed') === 'true') setIsCollapsed(true);
+    } catch {}
+  }, []);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {

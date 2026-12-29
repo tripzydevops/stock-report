@@ -13,15 +13,15 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('market_pulse_lang');
-        if (saved === 'en' || saved === 'tr') return saved;
-      } catch {}
-    }
-    return 'tr';
-  });
+  // Always start with the SSR default, then apply the saved preference after mount
+  // (reading localStorage during render caused React #418 hydration text mismatches).
+  const [language, setLanguageState] = useState<Language>('tr');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('market_pulse_lang');
+      if (saved === 'en' || saved === 'tr') setLanguageState(saved);
+    } catch {}
+  }, []);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
