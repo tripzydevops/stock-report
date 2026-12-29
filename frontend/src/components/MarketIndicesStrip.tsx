@@ -123,18 +123,28 @@ export function MarketIndicesStrip({ onSelectSymbol }: { onSelectSymbol?: (symbo
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/home/indices')
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status))))
-      .then((json: { cards?: HomeIndexCard[] }) => {
-        if (!cancelled && Array.isArray(json.cards)) {
-          setCards(json.cards);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
+    let hasLoaded = false;
+    const load = () => {
+      fetch('/api/home/indices')
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status))))
+        .then((json: { cards?: HomeIndexCard[] }) => {
+          if (!cancelled && Array.isArray(json.cards)) {
+            hasLoaded = true;
+            setCards(json.cards);
+            setError(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled && !hasLoaded) setError(true);
+        });
+    };
+    load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 5 * 60 * 1000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, []);
 
