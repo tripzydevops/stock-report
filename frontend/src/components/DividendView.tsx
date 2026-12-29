@@ -906,8 +906,8 @@ export default function DividendView({
               className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-[11px]"
               title={
                 language === 'tr'
-                  ? 'Son 12 aylık (TTM) brüt temettü / güncel fiyat oranına göre aralıklar (veri yoksa bildirilen verim kullanılır)'
-                  : 'Filters by trailing-12-month gross yield (falls back to reported yield when TTM history is unavailable)'
+                  ? 'Son 12 aylık (TTM) temettü / güncel fiyat oranına göre aralıklar (brüt öncelikli; BIST\'te brüt yoksa net kullanılır, geçmiş yoksa bildirilen verim)'
+                  : 'Filters by trailing-12-month yield (gross where available, net fallback on BIST; reported yield if TTM history is unavailable)'
               }
             >
               {(
