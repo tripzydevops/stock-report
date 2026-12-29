@@ -225,6 +225,20 @@ export default function DividendView({
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [yieldBracketFilter, setYieldBracketFilter] = useState<'ALL' | YieldBracket>('ALL');
   const [frequencyFilter, setFrequencyFilter] = useState<'ALL' | PayoutFrequencyCategory>('ALL');
+  const [ttmMetrics, setTtmMetrics] = useState<Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number }>>({});
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/dividends/ttm-metrics')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { metrics?: Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number }> } | null) => {
+        if (active && json?.metrics) setTtmMetrics(json.metrics);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframePreset>('ALL');
   const [onlyConfirmed, setOnlyConfirmed] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -374,15 +388,25 @@ export default function DividendView({
       // Confirmed only
       if (onlyConfirmed && asset.paymentStatus !== 'Confirmed') return false;
 
-      // Yield bracket filter (TTM yield = trailing 12m distributions / current price)
+      // Yield bracket filter (uses TTM distributions / current price when available; falls back to reported yield)
+      const normKey = normalizeTickerKey(asset.symbol);
+      const ttm = ttmMetrics[normKey];
       if (yieldBracketFilter !== 'ALL') {
-        const assetBracket = classifyYieldBracket(asset.dividendYield);
+        const computedTtmYield =
+          ttm && ttm.ttmAmount > 0 && asset.currentPrice && asset.currentPrice > 0
+            ? (ttm.ttmAmount / asset.currentPrice) * 100
+            : asset.dividendYield;
+        const assetBracket = classifyYieldBracket(computedTtmYield);
         if (assetBracket !== yieldBracketFilter) return false;
       }
 
-      // Payout frequency filter
+      // Payout frequency filter (prefers 12m observed cadence from asset_dividends; falls back to stored frequency)
       if (frequencyFilter !== 'ALL') {
-        const assetFreq = normalizeAssetFrequencyCategory(asset.frequency);
+        const observedFreq = ttm?.frequency12m;
+        const assetFreq =
+          observedFreq && observedFreq !== 'Insufficient History'
+            ? observedFreq
+            : normalizeAssetFrequencyCategory(asset.frequency);
         if (assetFreq !== frequencyFilter) return false;
       }
 
@@ -410,7 +434,7 @@ export default function DividendView({
       }
       return true;
     });
-  }, [universeBase, marketFilter, yieldBracketFilter, frequencyFilter, onlyConfirmed, timeframeFilter, searchQuery]);
+  }, [universeBase, marketFilter, yieldBracketFilter, frequencyFilter, onlyConfirmed, timeframeFilter, searchQuery, ttmMetrics]);
 
   // Global date filter support
   const filteredUpcomingAssets = useMemo(() => {
@@ -882,8 +906,8 @@ export default function DividendView({
               className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-[#0A0F1A] border border-slate-200 dark:border-[#1E293B] p-0.5 text-[11px]"
               title={
                 language === 'tr'
-                  ? 'Hissenin bildirilen temettü verimine göre yarı açık aralıklar: %1–5, %5–10, %10+'
-                  : 'Filters by reported dividend yield (half-open brackets: 1–5%, 5–10%, 10%+)'
+                  ? 'Son 12 aylık (TTM) brüt temettü / güncel fiyat oranına göre aralıklar (veri yoksa bildirilen verim kullanılır)'
+                  : 'Filters by trailing-12-month gross yield (falls back to reported yield when TTM history is unavailable)'
               }
             >
               {(
@@ -919,6 +943,7 @@ export default function DividendView({
                   { id: 'Quarterly', label: language === 'tr' ? 'Çeyreklik' : 'Quarterly' },
                   { id: 'Semi-Annual', label: language === 'tr' ? '6 Aylık' : 'Semi-Annual' },
                   { id: 'Annual', label: language === 'tr' ? 'Yıllık' : 'Annual' },
+                  { id: 'Irregular', label: language === 'tr' ? 'Düzensiz' : 'Irregular' },
                 ] as const
               ).map((f) => (
                 <button
