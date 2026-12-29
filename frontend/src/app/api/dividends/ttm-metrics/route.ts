@@ -8,6 +8,7 @@ export interface DividendTtmMetric {
   ttmAmount: number;
   frequency12m: PayoutFrequencyCategory;
   paymentCount12m: number;
+  basis: 'gross' | 'net';
 }
 
 function normSymbol(raw: string): string {
@@ -27,12 +28,13 @@ export async function GET() {
       ex_date: string;
       amount: number | string | null;
       gross_amount: number | string | null;
+      net_amount: number | string | null;
     }> = [];
 
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await supabase
         .from('asset_dividends')
-        .select('symbol, ex_date, amount, gross_amount')
+        .select('symbol, ex_date, amount, gross_amount, net_amount')
         .gte('ex_date', cutoff)
         .lte('ex_date', today)
         .order('ex_date', { ascending: true })
@@ -45,19 +47,32 @@ export async function GET() {
         ex_date: string;
         amount: number | string | null;
         gross_amount: number | string | null;
+        net_amount: number | string | null;
       }>;
       rows.push(...batch);
       if (batch.length < PAGE_SIZE) break;
     }
 
-    const bySymbol = new Map<string, Array<{ date: string; amount: number }>>();
+    const bySymbol = new Map<string, Array<{ date: string; amount: number; basis: 'gross' | 'net' }>>();
     for (const r of rows) {
       const sym = normSymbol(r.symbol);
       if (!sym || !r.ex_date) continue;
-      const amt = Number(r.gross_amount ?? r.amount ?? 0);
+      const gross = Number(r.gross_amount ?? 0);
+      const base = Number(r.amount ?? 0);
+      const net = Number(r.net_amount ?? 0);
+      let amt = 0;
+      let basis: 'gross' | 'net' = 'gross';
+      if (Number.isFinite(gross) && gross > 0) {
+        amt = gross;
+      } else if (Number.isFinite(base) && base > 0) {
+        amt = base;
+      } else if (Number.isFinite(net) && net > 0) {
+        amt = net;
+        basis = 'net';
+      }
       if (!Number.isFinite(amt) || amt <= 0) continue;
       const list = bySymbol.get(sym) ?? [];
-      list.push({ date: String(r.ex_date).slice(0, 10), amount: amt });
+      list.push({ date: String(r.ex_date).slice(0, 10), amount: amt, basis });
       bySymbol.set(sym, list);
     }
 
@@ -76,6 +91,7 @@ export async function GET() {
         ttmAmount: Math.round(ttmSum * 10000) / 10000,
         frequency12m,
         paymentCount12m: new Set(dates).size,
+        basis: payments.some((p) => p.basis === 'net') ? 'net' : 'gross',
       };
     }
 
