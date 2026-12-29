@@ -191,29 +191,50 @@ export function useScreenerData() {
     setLoading(true);
     setError(null);
     try {
-      // Page in 1,000-row chunks so PostgREST's default 1,000-row cap never drops assets
-      const PAGE_SIZE = 1000;
-      const allData: Record<string, unknown>[] = [];
-      for (let from = 0; ; from += PAGE_SIZE) {
-        const { data, error: supaErr } = await supabase
-          .from('v_asset_screener')
-          .select('*')
-          .order('asset_id', { ascending: true })
-          .range(from, from + PAGE_SIZE - 1);
+      let allData: Record<string, unknown>[] = [];
+      let myRows: Record<string, unknown>[] = [];
 
-        if (supaErr) throw supaErr;
-        const batch = (data || []) as Record<string, unknown>[];
-        allData.push(...batch);
-        if (batch.length < PAGE_SIZE) break;
+      // Primary: server-cached route (service role + 15m CDN cache, avoids anon timeout)
+      let loadedFromApi = false;
+      try {
+        const res = await fetch('/api/screener');
+        if (res.ok) {
+          const json = (await res.json()) as { rows?: Record<string, unknown>[]; multiYear?: Record<string, unknown>[] };
+          if (Array.isArray(json.rows) && json.rows.length > 0) {
+            allData = json.rows;
+            myRows = json.multiYear || [];
+            loadedFromApi = true;
+          }
+        }
+      } catch {
+        // fall through to direct Supabase
       }
 
-      // Fetch multi-year US GAAP summary (non-fatal if unavailable)
+      if (!loadedFromApi) {
+        // Fallback: page in 1,000-row chunks so PostgREST's default cap never drops assets
+        const PAGE_SIZE = 1000;
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error: supaErr } = await supabase
+            .from('v_asset_screener')
+            .select('*')
+            .order('asset_id', { ascending: true })
+            .range(from, from + PAGE_SIZE - 1);
+
+          if (supaErr) throw supaErr;
+          const batch = (data || []) as Record<string, unknown>[];
+          allData.push(...batch);
+          if (batch.length < PAGE_SIZE) break;
+        }
+        const { data: myData } = await supabase
+          .from('v_multi_year_fundamentals')
+          .select('*')
+          .limit(2000);
+        myRows = (myData || []) as Record<string, unknown>[];
+      }
+
+      // Multi-year US GAAP summary (non-fatal if unavailable)
       const multiYearMap = new Map<string, MultiYearFundamentalMetrics>();
-      const { data: myData } = await supabase
-        .from('v_multi_year_fundamentals')
-        .select('*')
-        .limit(2000);
-      for (const m of (myData || []) as Record<string, unknown>[]) {
+      for (const m of myRows) {
         const aid = String(m.asset_id ?? '');
         if (!aid) continue;
         multiYearMap.set(aid, {
