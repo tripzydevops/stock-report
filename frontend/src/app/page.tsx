@@ -34,7 +34,7 @@ import SidebarNav from '../components/SidebarNav';
 import NavIcon from '../components/NavIcon';
 import TradeSignalsWorkspace from '../components/TradeSignalsWorkspace';
 import DailyBriefingCard from '../components/DailyBriefingCard';
-import { MarketIndicesStrip } from '../components/MarketIndicesStrip';
+import HomeDashboardView from '../components/HomeDashboardView';
 import LandingPage from '../components/LandingPage';
 import { NavIconName } from '../config/navigation';
 import { RegimeStatus } from '../lib/regime';
@@ -121,6 +121,7 @@ import PortfolioRiskDesk from '../components/PortfolioRiskDesk';
 import RegulatoryDisclaimer from '../components/RegulatoryDisclaimer';
 
 const TAB_TITLES: Record<TabId, { icon: string; iconName: NavIconName; tr: string; en: string }> = {
+  home: { icon: '🏠', iconName: 'home', tr: 'Genel Bakış', en: 'Home' },
   signals: { icon: '🎯', iconName: 'crosshair', tr: 'Sinyaller', en: 'Signals' },
   screener: { icon: '🔍', iconName: 'git-compare', tr: 'Tarayıcı & Karşılaştır', en: 'Screener & Compare' },
   assistant: { icon: '🤖', iconName: 'sparkles', tr: 'AI Asistan', en: 'AI Copilot' },
@@ -1125,7 +1126,7 @@ const INITIAL_SCANNED_SIGNALS: ScannedTradeSignal[] = [
   }
 ];
 
-const VALID_TABS: TabId[] = ['signals', 'screener', 'assistant', 'watchlist', 'portfolio', 'dividend', 'forecast', 'scorecard', 'orb', 'catalysts', 'quant', 'help'];
+const VALID_TABS: TabId[] = ['home', 'signals', 'screener', 'assistant', 'watchlist', 'portfolio', 'dividend', 'forecast', 'scorecard', 'orb', 'catalysts', 'quant', 'help'];
 
 const GUEST_CUSTOMIZED_KEY = 'marketpulse_guest_customized';
 const GUEST_PORTFOLIO_KEY = 'marketpulse_guest_portfolio';
@@ -1263,7 +1264,7 @@ export default function Home() {
   const { language, setLanguage, t } = useLanguage();
   const { user, session, isLoading: isAuthLoading, isDemoMode, signOut, enterDemoMode } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabId>('signals');
+  const [activeTab, setActiveTab] = useState<TabId>('home');
   const [geminiApiKey, setGeminiApiKey] = useState('');
 
   const [usRegime, setUsRegime] = useState<RegimeStatus | undefined>(undefined);
@@ -5394,6 +5395,17 @@ export default function Home() {
 
 
 
+        {/* TAB 0: HOME / OVERVIEW */}
+        {activeTab === 'home' && (
+          <HomeDashboardView
+            signals={signals}
+            portfolio={portfolio}
+            onSelectTicker={handleSelectTicker}
+            onNavigateTab={handleTabChange}
+            lastSyncedAt={lastRefreshedAt}
+          />
+        )}
+
         {/* TAB 1: SIGNALS & SCANNER */}
         {activeTab === 'signals' && (() => {
           const activeDisplaySignals = signals.filter(sig => {
@@ -5623,9 +5635,6 @@ export default function Home() {
 
               return (
                 <>
-                  <div className="mb-3">
-                    <MarketIndicesStrip onSelectSymbol={handleSelectTicker} />
-                  </div>
                   <DailyBriefingCard
                     signals={activeDisplaySignals}
                     portfolio={portfolio}

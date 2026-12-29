@@ -1,4 +1,5 @@
 export type TabId = 
+  | 'home'
   | 'signals' 
   | 'screener'
   | 'orb' 
@@ -12,9 +13,10 @@ export type TabId =
   | 'help' 
   | 'assistant';
 
-export type HubKey = 'trade' | 'portfolio' | 'dividend' | 'quant';
+export type HubKey = 'home' | 'portfolio' | 'trade' | 'dividend' | 'quant';
 
 export type NavIconName =
+  | 'home'
   | 'radar'
   | 'crosshair'
   | 'activity'
@@ -55,21 +57,18 @@ export interface NavHub {
 
 export const CORE_HUBS: NavHub[] = [
   {
-    hubKey: 'trade',
-    primaryTab: 'signals',
-    labelTr: 'Al-Sat & Radar',
-    labelEn: 'Trade & Radar',
-    shortLabelTr: 'Al-Sat',
-    shortLabelEn: 'Trade',
-    icon: '🎯',
-    iconName: 'radar',
-    descriptionTr: 'Canlı BIST & US al-sat fırsatları, 15m açılış aralığı kırılımları ve dinamik radar havuzu.',
-    descriptionEn: 'Live BIST & US swing setups, 15m opening range breakouts, and custom watchlist radars.',
+    hubKey: 'home',
+    primaryTab: 'home',
+    labelTr: 'Genel Bakış',
+    labelEn: 'Home',
+    shortLabelTr: 'Özet',
+    shortLabelEn: 'Home',
+    icon: '🏠',
+    iconName: 'home',
+    descriptionTr: 'Piyasa endeksleri, günlük özet ve portföy durumuna hızlı bakış.',
+    descriptionEn: 'Market indices, daily briefing, and quick overview of your portfolio.',
     subTabs: [
-      { id: 'signals', labelTr: 'Sinyaller', labelEn: 'Setups', icon: '🎯', iconName: 'crosshair' },
-      { id: 'screener', labelTr: 'Tarayıcı & Karşılaştır', labelEn: 'Screener & Compare', icon: '🔍', iconName: 'git-compare' },
-      { id: 'orb', labelTr: '15m Açılış (ORB)', labelEn: '15m ORB', icon: '🔔', iconName: 'activity' },
-      { id: 'watchlist', labelTr: 'Takip & Radar', labelEn: 'Watchlist', icon: '⭐', iconName: 'bookmark' },
+      { id: 'home', labelTr: 'Genel Bakış', labelEn: 'Overview', icon: '🏠', iconName: 'home' },
     ],
   },
   {
@@ -85,6 +84,24 @@ export const CORE_HUBS: NavHub[] = [
     descriptionEn: 'Wealth command center, multi-tranche lot accounting, cash ledger, and trade performance journal.',
     subTabs: [
       { id: 'portfolio', labelTr: 'Varlıklarım & Kasa', labelEn: 'Holdings & Ledger', icon: '💼', iconName: 'briefcase' },
+    ],
+  },
+  {
+    hubKey: 'trade',
+    primaryTab: 'signals',
+    labelTr: 'Al-Sat & Radar',
+    labelEn: 'Trade & Radar',
+    shortLabelTr: 'Al-Sat',
+    shortLabelEn: 'Trade',
+    icon: '🎯',
+    iconName: 'radar',
+    descriptionTr: 'Canlı BIST & US al-sat fırsatları, 15m açılış aralığı kırılımları ve dinamik radar havuzu.',
+    descriptionEn: 'Live BIST & US swing setups, 15m opening range breakouts, and custom watchlist radars.',
+    subTabs: [
+      { id: 'signals', labelTr: 'Sinyaller', labelEn: 'Setups', icon: '🎯', iconName: 'crosshair' },
+      { id: 'screener', labelTr: 'Tarayıcı & Karşılaştır', labelEn: 'Screener & Compare', icon: '🔍', iconName: 'git-compare' },
+      { id: 'orb', labelTr: '15m Açılış (ORB)', labelEn: '15m ORB', icon: '🔔', iconName: 'activity' },
+      { id: 'watchlist', labelTr: 'Takip & Radar', labelEn: 'Watchlist', icon: '⭐', iconName: 'bookmark' },
     ],
   },
   {

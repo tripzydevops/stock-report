@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  Home,
   Radar,
   Crosshair,
   Activity,
@@ -30,6 +31,8 @@ export default function NavIcon({
   strokeWidth = 1.75,
 }: NavIconProps) {
   switch (name) {
+    case 'home':
+      return <Home className={className} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'radar':
       return <Radar className={className} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'crosshair':

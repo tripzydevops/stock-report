@@ -81,6 +81,7 @@ const VALID_FROM_TABS: TabId[] = [
 ];
 
 const HUB_LABELS: Record<TabId, { en: string; tr: string }> = {
+  home: { en: 'Home', tr: 'Genel Bakış' },
   signals: { en: 'Trade Signals', tr: 'Al-Sat Sinyalleri' },
   screener: { en: 'Screener', tr: 'Tarayıcı' },
   orb: { en: 'Opening Direction', tr: 'Açılış Yönü' },
