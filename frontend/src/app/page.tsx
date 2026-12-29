@@ -34,6 +34,7 @@ import SidebarNav from '../components/SidebarNav';
 import NavIcon from '../components/NavIcon';
 import TradeSignalsWorkspace from '../components/TradeSignalsWorkspace';
 import DailyBriefingCard from '../components/DailyBriefingCard';
+import { MarketIndicesStrip } from '../components/MarketIndicesStrip';
 import LandingPage from '../components/LandingPage';
 import { NavIconName } from '../config/navigation';
 import { RegimeStatus } from '../lib/regime';
@@ -5622,6 +5623,9 @@ export default function Home() {
 
               return (
                 <>
+                  <div className="mb-3">
+                    <MarketIndicesStrip onSelectSymbol={handleSelectTicker} />
+                  </div>
                   <DailyBriefingCard
                     signals={activeDisplaySignals}
                     portfolio={portfolio}
