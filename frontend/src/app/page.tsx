@@ -1419,6 +1419,17 @@ export default function Home() {
           .select('asset_id, assets(symbol)')
           .eq('user_id', user.id);
 
+        // Safety guard: NEVER auto-migrate localStorage guest holdings into an account that
+        // already has cloud positions — stale device caches would resurrect deleted holdings
+        // (e.g. ASELS) with brand-new order refs on every visit.
+        if (existingPositions && existingPositions.length > 0) {
+          localStorage.removeItem(GUEST_CUSTOMIZED_KEY);
+          localStorage.removeItem(GUEST_PORTFOLIO_KEY);
+          localStorage.removeItem(GUEST_ORDERS_KEY);
+          localStorage.removeItem(GUEST_TRANSFERS_KEY);
+          return;
+        }
+
         const existingSymbols = new Set(
           (existingPositions || []).map((p: any) => {
             const sym = Array.isArray(p.assets) ? p.assets[0]?.symbol : p.assets?.symbol;
@@ -1465,7 +1476,8 @@ export default function Home() {
               isDividend: Boolean(item.isDividend),
               status: 'Filled',
               isHistoricalImport: true,
-              autoFund: true
+              autoFund: true,
+              client_order_id: `GUEST-MIG-${user.id.slice(0, 8)}-${cleanSym}-${item.shares}-${item.entryPrice}`
             })
           });
         }
