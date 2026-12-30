@@ -225,13 +225,13 @@ export default function DividendView({
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'BIST' | 'US'>('ALL');
   const [yieldBracketFilter, setYieldBracketFilter] = useState<'ALL' | YieldBracket>('ALL');
   const [frequencyFilter, setFrequencyFilter] = useState<'ALL' | PayoutFrequencyCategory>('ALL');
-  const [ttmMetrics, setTtmMetrics] = useState<Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number }>>({});
+  const [ttmMetrics, setTtmMetrics] = useState<Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number; basis?: 'gross' | 'net' }>>({});
 
   useEffect(() => {
     let active = true;
     fetch('/api/dividends/ttm-metrics')
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { metrics?: Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number }> } | null) => {
+      .then((json: { metrics?: Record<string, { ttmAmount: number; frequency12m: PayoutFrequencyCategory; paymentCount12m: number; basis?: 'gross' | 'net' }> } | null) => {
         if (active && json?.metrics) setTtmMetrics(json.metrics);
       })
       .catch(() => {});
@@ -1113,7 +1113,12 @@ export default function DividendView({
                       </div>
                       {asset.dividendYield !== null && (
                         <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                          %{asset.dividendYield.toFixed(2)} verim
+                          %{asset.dividendYield.toFixed(2)} {language === 'tr' ? 'verim' : 'yield'}
+                          {ttmMetrics[normalizeTickerKey(asset.symbol)]?.basis === 'net' && (
+                            <span className="ml-1 text-[9px] font-semibold px-1 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 uppercase">
+                              net
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
