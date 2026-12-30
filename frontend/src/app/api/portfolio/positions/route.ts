@@ -232,6 +232,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Server-side guard against stale client bundles running legacy guest auto-migration
+    // without an idempotency key (which minted random ORD-... refs and resurrected deleted stocks like ASELS).
+    if (isHistoricalImport === true && !sanitizedIdempotencyKey) {
+      return NextResponse.json(
+        { error: 'Legacy historical import without idempotency key rejected.' },
+        { status: 409 }
+      );
+    }
+
     // 4. Execution Date & Order Reference (with Idempotency Protection)
     if (sanitizedIdempotencyKey) {
       const { data: existingOrder } = await serverSupabase
