@@ -1,0 +1,54 @@
+name: BIST Official KAP/MKK Dividend Sync
+
+on:
+  schedule:
+    # Weekly Sunday 06:00 UTC (09:00 TRT) — upgrades BIST net-only payouts to official gross + net.
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Reconcile without writing to Supabase'
+        required: false
+        type: boolean
+        default: true
+      symbols:
+        description: 'Optional comma-separated tickers (e.g. TUPRS,ISCTR,FROTO)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  sync-kap-dividends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run İş Yatırım KAP/MKK dividend sync
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SYMBOLS: ${{ inputs.symbols }}
+        run: |
+          ARGS="--limit 500"
+          if [ -n "$SYMBOLS" ]; then
+            ARGS="--symbols $SYMBOLS"
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python backend/scripts/sync_isyatirim_kap_dividends.py $ARGS
