@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import type { SupportResistanceLevel } from '../lib/supportResistanceEngine';
+import QuickAnalyzeDrawer from './QuickAnalyzeDrawer';
 import { 
   createChart, 
   CandlestickSeries, 
   HistogramSeries, 
   LineSeries,
+  BaselineSeries,
   LineStyle,
   ColorType,
   IChartApi
@@ -70,6 +72,8 @@ export default function InteractiveCanvasChart({
   const [showEma50, setShowEma50] = useState(true);
   const [showEma200, setShowEma200] = useState(false);
   const [showSR, setShowSR] = useState(false);
+  const [showRRBox, setShowRRBox] = useState(true);
+  const [quickAnalyzeOpen, setQuickAnalyzeOpen] = useState(false);
   const [srLevels, setSrLevels] = useState<SupportResistanceLevel[]>([]);
 
   useEffect(() => {
@@ -239,6 +243,47 @@ export default function InteractiveCanvasChart({
         axisLabelVisible: true,
         title: `TARGET: ${currSym}${targetPrice.toFixed(2)}`
       });
+    }
+
+    // 3b. Shaded Green/Red Risk-Reward Box (native BaselineSeries over recent bars)
+    if (
+      showRRBox &&
+      entryPrice && entryPrice > 0 &&
+      stopLoss && stopLoss > 0 &&
+      targetPrice && targetPrice > 0 &&
+      entryPrice > stopLoss && targetPrice > entryPrice &&
+      sortedData.length >= 2
+    ) {
+      const boxBars = sortedData.slice(-Math.min(20, sortedData.length));
+      const targetZone = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: entryPrice },
+        topLineColor: 'rgba(16, 185, 129, 0.35)',
+        topFillColor1: 'rgba(16, 185, 129, 0.16)',
+        topFillColor2: 'rgba(16, 185, 129, 0.08)',
+        bottomLineColor: 'rgba(0,0,0,0)',
+        bottomFillColor1: 'rgba(0,0,0,0)',
+        bottomFillColor2: 'rgba(0,0,0,0)',
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      targetZone.setData(boxBars.map((b) => ({ time: b.time, value: targetPrice })));
+
+      const stopZone = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: entryPrice },
+        topLineColor: 'rgba(0,0,0,0)',
+        topFillColor1: 'rgba(0,0,0,0)',
+        topFillColor2: 'rgba(0,0,0,0)',
+        bottomLineColor: 'rgba(239, 68, 68, 0.35)',
+        bottomFillColor1: 'rgba(239, 68, 68, 0.08)',
+        bottomFillColor2: 'rgba(239, 68, 68, 0.16)',
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      stopZone.setData(boxBars.map((b) => ({ time: b.time, value: stopLoss })));
     }
 
     // 4. EMA 20 Overlay (Amber)
@@ -433,7 +478,7 @@ export default function InteractiveCanvasChart({
         chartInstanceRef.current = null;
       }
     };
-  }, [sortedData, entryPrice, stopLoss, targetPrice, currency, height, showBollinger, showEma20, showEma50, showEma200, showSR, srLevels]);
+  }, [sortedData, entryPrice, stopLoss, targetPrice, currency, height, showBollinger, showEma20, showEma50, showEma200, showSR, srLevels, showRRBox]);
 
   const setZoom = (months: number) => {
     if (!chartInstanceRef.current || sortedData.length === 0) return;
@@ -525,6 +570,28 @@ export default function InteractiveCanvasChart({
           >
             S/R
           </button>
+          {Boolean(entryPrice && stopLoss && targetPrice && entryPrice > stopLoss && targetPrice > entryPrice) && (
+            <button
+              type="button"
+              onClick={() => setShowRRBox(!showRRBox)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-all ${
+                showRRBox
+                  ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500'
+                  : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-gray-300'
+              }`}
+              title="Shaded Risk/Reward box (Target zone green, Stop zone red)"
+            >
+              R:R Box
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setQuickAnalyzeOpen(true)}
+            className="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-all bg-blue-600/20 text-blue-300 border-blue-500/50 hover:bg-blue-600/35"
+            title="Quick Analyze: Rule checks, S/R levels & Factor Z-Score"
+          >
+            Analyze
+          </button>
 
           {/* Timeframe Zoom Controls */}
           <div className="flex items-center space-x-1 pl-2 border-l border-gray-800">
@@ -609,6 +676,17 @@ export default function InteractiveCanvasChart({
         ref={chartContainerRef} 
         className="w-full relative cursor-crosshair"
         style={{ height }}
+      />
+
+      <QuickAnalyzeDrawer
+        open={quickAnalyzeOpen}
+        onClose={() => setQuickAnalyzeOpen(false)}
+        symbol={symbol}
+        currency={currency}
+        bars={sortedData}
+        entryPrice={entryPrice}
+        stopLoss={stopLoss}
+        targetPrice={targetPrice}
       />
     </div>
   );
