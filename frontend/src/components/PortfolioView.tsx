@@ -43,6 +43,7 @@ import { SyncStateBanner } from './SyncStateBanner';
 import { ActionErrorCard } from './ActionErrorCard';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { getOfflineMutationQueue, getFailedMutationList } from '../lib/portfolioMutationStorage';
+import StaleMutationsBanner from './StaleMutationsBanner';
 
 interface PortfolioViewProps {
   portfolio: PortfolioItem[];
@@ -1285,6 +1286,12 @@ export default function PortfolioView({
           failedCount={failedMutations?.length || 0}
           onSyncNow={onDrainQueue}
           language={language}
+        />
+
+        {/* Stale Queued Mutations Banner (24h+ require explicit Apply / Discard) */}
+        <StaleMutationsBanner
+          onApply={(item) => onRetryFailedMutation && onRetryFailedMutation(item as any)}
+          onDiscard={(clientOrderId) => onDiscardFailedMutation && onDiscardFailedMutation(clientOrderId)}
         />
 
         {/* Failed Mutations Actionable Alert Banner */}

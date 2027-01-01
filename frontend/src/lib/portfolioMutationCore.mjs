@@ -362,10 +362,21 @@ export function createPortfolioMutationController({
     if (queue.length === 0) return;
 
     const now = Date.now();
-    // Never auto-replay mutations >= 24h old; keep them queued for explicit Apply/Discard confirmation.
-    const dueQueue = queue.filter(
-      (item) => (!item.nextRetryAt || item.nextRetryAt <= now) && !isMutationStale(item, now)
-    );
+    // Never auto-replay mutations >= 24h old; also hold back later queued items
+    // for the same symbol so a newer SELL can never jump ahead of a skipped stale BUY.
+    const blockedSymbols = new Set();
+    for (const qItem of queue) {
+      if (isMutationStale(qItem, now)) {
+        const sym = String(qItem.body?.symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+        if (sym) blockedSymbols.add(sym);
+      }
+    }
+    const dueQueue = queue.filter((item) => {
+      if (isMutationStale(item, now)) return false;
+      const sym = String(item.body?.symbol || '').replace(/\.IS$/i, '').trim().toUpperCase();
+      if (sym && blockedSymbols.has(sym)) return false;
+      return !item.nextRetryAt || item.nextRetryAt <= now;
+    });
 
     if (dueQueue.length === 0) {
       // All remaining items are either deferred in backoff or awaiting manual confirmation

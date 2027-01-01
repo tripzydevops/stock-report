@@ -32,11 +32,13 @@ test('drainQueue skips stale (>= 24h) mutations but replays fresh ones and suppr
   const freshId = 'ORD-FRESH-1';
   const staleId = 'ORD-STALE-1';
   const tombId = 'ORD-TOMB-1';
+  const blockedSellId = 'ORD-BLOCKED-SELL-1';
 
   saveOfflineMutationQueue([
     { clientOrderId: staleId, type: 'BUY', body: { symbol: 'ASELS', shares: 3, price: 338.25 }, createdAt: new Date(now - 25 * 3600_000).toISOString() },
+    { clientOrderId: blockedSellId, type: 'SELL', body: { symbol: 'ASELS', shares: 3, price: 390 }, createdAt: new Date(now - 10 * 60_000).toISOString() },
     { clientOrderId: freshId, type: 'BUY', body: { symbol: 'TUPRS', shares: 1, price: 360 }, createdAt: new Date(now - 5 * 60_000).toISOString() },
-    { clientOrderId: tombId, type: 'BUY', body: { symbol: 'ASELS', shares: 3, price: 338.25 }, createdAt: new Date(now - 2 * 60_000).toISOString() },
+    { clientOrderId: tombId, type: 'BUY', body: { symbol: 'ISCTR', shares: 10, price: 13.5 }, createdAt: new Date(now - 2 * 60_000).toISOString() },
   ]);
 
   const sentIds = [];
@@ -58,5 +60,5 @@ test('drainQueue skips stale (>= 24h) mutations but replays fresh ones and suppr
   assert.deepEqual(sentIds, [freshId, tombId]);
   assert.deepEqual(successIds, [freshId]);
   const remaining = getOfflineMutationQueue();
-  assert.deepEqual(remaining.map((m) => m.clientOrderId), [staleId]);
+  assert.deepEqual(remaining.map((m) => m.clientOrderId), [staleId, blockedSellId]);
 });
