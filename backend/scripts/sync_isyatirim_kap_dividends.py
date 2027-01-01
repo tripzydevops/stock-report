@@ -66,26 +66,36 @@ def main() -> int:
         "rights_flagged": 0,
         "no_existing_counterpart": 0,
     }
+    failed_symbols: list[str] = []
     for asset in assets:
         sym = asset["symbol"]
         asset_id = asset["id"]
-        records = fetch_bist_kap_dividends(sym)
-        if not records:
-            print(f"[KAP-DIV] {sym}: 0 cash dividends found")
-            continue
-        stats = upsert_bist_kap_dividends(asset_id, records, client=client, dry_run=args.dry_run)
-        for k in totals:
-            totals[k] += stats[k]
-        latest = records[-1]
-        mode = "DRY-RUN" if args.dry_run else "SYNCED"
-        print(
-            f"[KAP-DIV][{mode}] {sym}: matched={stats['matched_within_1pct']} "
-            f"mismatch={stats['mismatched_over_1pct']} rights={stats['rights_flagged']} "
-            f"new={stats['no_existing_counterpart']} written={stats['written']} "
-            f"(latest {latest['ex_date']} gross={latest['gross_amount']} net={latest['net_amount']} freq={latest['frequency']})"
-        )
+        try:
+            records = fetch_bist_kap_dividends(sym)
+            if not records:
+                print(f"[KAP-DIV] {sym}: 0 cash dividends found")
+                continue
+            stats = upsert_bist_kap_dividends(asset_id, records, client=client, dry_run=args.dry_run)
+            for k in totals:
+                totals[k] += stats[k]
+            latest = records[-1]
+            mode = "DRY-RUN" if args.dry_run else "SYNCED"
+            print(
+                f"[KAP-DIV][{mode}] {sym}: matched={stats['matched_within_1pct']} "
+                f"mismatch={stats['mismatched_over_1pct']} rights={stats['rights_flagged']} "
+                f"new={stats['no_existing_counterpart']} written={stats['written']} "
+                f"(latest {latest['ex_date']} gross={latest['gross_amount']} net={latest['net_amount']} freq={latest['frequency']})"
+            )
+        except Exception as exc:
+            failed_symbols.append(sym)
+            print(f"[KAP-DIV][ERROR] {sym}: {exc}")
 
-    print(f"[KAP-DIV] Summary ({'DRY-RUN' if args.dry_run else 'LIVE'}): {totals}")
+    print(f"[KAP-DIV] Summary ({'DRY-RUN' if args.dry_run else 'LIVE'}): {totals} failed={len(failed_symbols)}")
+    if failed_symbols:
+        print(f"[KAP-DIV] Failed symbols: {', '.join(failed_symbols)}")
+    # Exit non-zero only on systemic failure (>=10% of universe or all symbols failed)
+    if assets and (len(failed_symbols) == len(assets) or len(failed_symbols) / len(assets) >= 0.10):
+        return 1
     return 0
 
 

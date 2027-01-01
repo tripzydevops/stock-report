@@ -264,7 +264,7 @@ def fetch_bist_kap_dividends(symbol: str) -> List[Dict[str, Any]]:
         "endeksKodu": "09",
         "sektorKodu": "",
     }
-    raw_rows = _throttled_post_json(ISYATIRIM_CORP_ACTIONS_URL, payload, retries=1)
+    raw_rows = _throttled_post_json(ISYATIRIM_CORP_ACTIONS_URL, payload, retries=3)
     if not raw_rows:
         return []
     return parse_isyatirim_cash_dividends(clean_sym, raw_rows)
