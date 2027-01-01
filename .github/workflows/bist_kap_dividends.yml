@@ -48,7 +48,7 @@ jobs:
           if [ -n "$SYMBOLS" ]; then
             ARGS="--symbols $SYMBOLS"
           fi
-          if [ "$DRY_RUN" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "$DRY_RUN" = "true" ]; then
             ARGS="$ARGS --dry-run"
           fi
           python backend/scripts/sync_isyatirim_kap_dividends.py $ARGS
