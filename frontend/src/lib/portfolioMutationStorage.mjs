@@ -11,9 +11,21 @@ export const LEGACY_OFFLINE_QUEUE_KEY = 'marketpulse_offline_mutation_queue';
 export const LEGACY_FAILED_MUTATIONS_KEY = 'marketpulse_failed_mutations';
 
 export const MAX_MUTATION_QUEUE_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const STALE_MUTATION_CONFIRM_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours (require manual confirm before replay)
 export const MAX_MUTATION_QUEUE_SIZE = 50;
 export const MAX_MUTATION_RETRIES = 4;
 export const RETRY_BACKOFF_DELAYS_MS = [60_000, 300_000, 900_000, 3_600_000]; // 1m, 5m, 15m, 1h
+
+export function isMutationStale(item, now = Date.now()) {
+  if (!item || !item.createdAt) return false;
+  const createdTime = new Date(item.createdAt).getTime();
+  if (!Number.isFinite(createdTime)) return false;
+  return now - createdTime >= STALE_MUTATION_CONFIRM_AGE_MS;
+}
+
+export function getStaleOfflineMutations(now = Date.now()) {
+  return getOfflineMutationQueue().filter((item) => isMutationStale(item, now));
+}
 
 export function getOfflineMutationQueue() {
   if (typeof window === 'undefined' && typeof localStorage === 'undefined') return [];

@@ -17,6 +17,7 @@ import {
   removeFailedMutationItem,
   computeNextBackoffMs,
   generateClientOrderId,
+  isMutationStale,
 } from './portfolioMutationStorage.mjs';
 
 export function shouldRollbackOnDeterministicFailure(type, explicitOverride) {
@@ -361,10 +362,13 @@ export function createPortfolioMutationController({
     if (queue.length === 0) return;
 
     const now = Date.now();
-    const dueQueue = queue.filter((item) => !item.nextRetryAt || item.nextRetryAt <= now);
+    // Never auto-replay mutations >= 24h old; keep them queued for explicit Apply/Discard confirmation.
+    const dueQueue = queue.filter(
+      (item) => (!item.nextRetryAt || item.nextRetryAt <= now) && !isMutationStale(item, now)
+    );
 
     if (dueQueue.length === 0) {
-      // All remaining items are deferred in backoff
+      // All remaining items are either deferred in backoff or awaiting manual confirmation
       setState('RETRYABLE');
       return;
     }
@@ -380,7 +384,8 @@ export function createPortfolioMutationController({
       if (response.ok) {
         rollbackRegistry.delete(item.clientOrderId);
         removeOfflineMutationItem(item.clientOrderId);
-        if (onReconciliationSuccess) {
+        // Tombstoned replay: clear silently without firing a "purchase completed" callback.
+        if (onReconciliationSuccess && !response.data?.tombstoned) {
           onReconciliationSuccess(response.data, item);
         }
         continue;
