@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, CheckCircle2, XCircle, Sparkles, ShieldAlert } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { SupportResistanceLevel } from '@/lib/supportResistanceEngine';
+import { classifyQuickAnalyzeSummary } from '@/lib/quickAnalyzeSummary';
 import type { ChartPriceBar } from './InteractiveCanvasChart';
 
 interface FactorRow {
@@ -170,6 +171,13 @@ export default function QuickAnalyzeDrawer({
   const hasPlan = Boolean(entryPrice && stopLoss && targetPrice && entryPrice > stopLoss && targetPrice > entryPrice);
   const rr = hasPlan ? ((targetPrice! - entryPrice!) / (entryPrice! - stopLoss!)) : null;
   const zScore = factor?.compositeZ ?? factor?.composite_z ?? null;
+  const marketCode = factor?.market || (symbol.toUpperCase().endsWith('.IS') ? 'BIST' : 'US');
+  const summary = classifyQuickAnalyzeSummary({
+    zScore: zScore !== null ? Number(zScore) : null,
+    passedRules: ruleChecks.passed,
+    totalRules: ruleChecks.total,
+    market: marketCode,
+  });
 
   return (
     <div className="fixed inset-0 z-70 flex justify-end bg-black/50 backdrop-blur-[1px]" onClick={onClose}>
@@ -202,6 +210,22 @@ export default function QuickAnalyzeDrawer({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* 0. Deterministic 2x2 Observational Summary */}
+          {!loading && (
+            <div
+              className={`rounded-xl p-3 border text-xs ${
+                summary.tone === 'positive'
+                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200'
+                  : summary.tone === 'caution'
+                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-200'
+                  : 'bg-slate-50 dark:bg-[#11192C] border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <div className="font-bold">{isTr ? summary.titleTr : summary.titleEn}</div>
+              <p className="text-[11px] opacity-90 mt-0.5">{isTr ? summary.detailTr : summary.detailEn}</p>
+            </div>
+          )}
+
           {/* 1. Rule-Check Ratio */}
           <div className="rounded-xl p-3.5 bg-slate-50 dark:bg-[#11192C] border border-slate-200 dark:border-[#1E293B]">
             <div className="flex items-center justify-between mb-2.5">
@@ -316,22 +340,29 @@ export default function QuickAnalyzeDrawer({
             {loading ? (
               <div className="h-10 rounded-lg bg-slate-200/60 dark:bg-[#162238] animate-pulse" />
             ) : factor && zScore !== null ? (
-              <div className="flex items-center justify-between font-mono text-xs">
-                <span className="text-slate-600 dark:text-slate-300">
-                  {factor.market} · Z-Score
-                </span>
-                <span
-                  className={`font-bold px-2 py-0.5 rounded-full ${
-                    zScore >= 1.5
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : zScore <= -1.5
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                      : 'bg-slate-200 dark:bg-[#162238] text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  {zScore >= 0 ? '+' : ''}
-                  {Number(zScore).toFixed(2)}σ
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between font-mono text-xs">
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {factor.market} · Z-Score
+                  </span>
+                  <span
+                    className={`font-bold px-2 py-0.5 rounded-full ${
+                      zScore >= 1.5
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : zScore <= -1.5
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        : 'bg-slate-200 dark:bg-[#162238] text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {zScore >= 0 ? '+' : ''}
+                    {Number(zScore).toFixed(2)}σ
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  {isTr
+                    ? `Diğer ${factor.market === 'BIST' ? 'BIST' : 'ABD'} hisselerine göre göreceli sıralama`
+                    : `Relative rank vs. other ${factor.market === 'BIST' ? 'BIST' : 'US'} stocks`}
+                </p>
               </div>
             ) : (
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
