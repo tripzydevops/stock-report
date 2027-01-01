@@ -67,13 +67,13 @@ def main() -> int:
         "no_existing_counterpart": 0,
     }
     failed_symbols: list[str] = []
-    for asset in assets:
+    for idx, asset in enumerate(assets, start=1):
         sym = asset["symbol"]
         asset_id = asset["id"]
         try:
             records = fetch_bist_kap_dividends(sym)
             if not records:
-                print(f"[KAP-DIV] {sym}: 0 cash dividends found")
+                print(f"[KAP-DIV] {sym}: 0 cash dividends found", flush=True)
                 continue
             stats = upsert_bist_kap_dividends(asset_id, records, client=client, dry_run=args.dry_run)
             for k in totals:
@@ -84,11 +84,17 @@ def main() -> int:
                 f"[KAP-DIV][{mode}] {sym}: matched={stats['matched_within_1pct']} "
                 f"mismatch={stats['mismatched_over_1pct']} rights={stats['rights_flagged']} "
                 f"new={stats['no_existing_counterpart']} written={stats['written']} "
-                f"(latest {latest['ex_date']} gross={latest['gross_amount']} net={latest['net_amount']} freq={latest['frequency']})"
+                f"(latest {latest['ex_date']} gross={latest['gross_amount']} net={latest['net_amount']} freq={latest['frequency']})",
+                flush=True,
             )
         except Exception as exc:
             failed_symbols.append(sym)
-            print(f"[KAP-DIV][ERROR] {sym}: {exc}")
+            print(f"[KAP-DIV][ERROR] {sym}: {exc}", flush=True)
+        if idx % 25 == 0:
+            print(
+                f"[KAP-DIV][PROGRESS] {idx}/{len(assets)} processed | totals={totals} | failed={len(failed_symbols)}",
+                flush=True,
+            )
 
     print(f"[KAP-DIV] Summary ({'DRY-RUN' if args.dry_run else 'LIVE'}): {totals} failed={len(failed_symbols)}")
     if failed_symbols:
