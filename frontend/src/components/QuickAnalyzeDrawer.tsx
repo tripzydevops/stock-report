@@ -84,7 +84,9 @@ export default function QuickAnalyzeDrawer({
         setResistances([]);
       }
 
-      const list: FactorRow[] = Array.isArray(quantJson?.factors)
+      const list: FactorRow[] = Array.isArray(quantJson?.rankings)
+        ? quantJson.rankings
+        : Array.isArray(quantJson?.factors)
         ? quantJson.factors
         : Array.isArray(quantJson?.rows)
         ? quantJson.rows
