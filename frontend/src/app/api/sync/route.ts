@@ -504,8 +504,12 @@ export async function POST(request: Request) {
     for (const sym of uniqueBist) {
       const clean = sym.replace('.IS', '').toUpperCase();
       const tvQuote = tvBistMap.get(clean) || tvBistMap.get(`${clean}.IS`);
-      if (tvQuote && tvQuote.price > 0 && isValidBistQuoteSession(tvQuote.sessionDate)) {
-        quotes.push(tvQuote);
+      if (tvQuote && tvQuote.price > 0) {
+        if (isValidBistQuoteSession(tvQuote.sessionDate)) {
+          quotes.push(tvQuote);
+        }
+        // If TradingView returned a valid prior-session price (e.g. market holiday like Jan 1),
+        // do NOT hammer Yahoo Finance as a fallback — that caused 60s HTTP 504 timeouts.
       } else {
         unpricedBist.push(sym);
       }
