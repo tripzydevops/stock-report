@@ -15,17 +15,28 @@ export async function GET(request: Request) {
     const minPercentileStr = searchParams.get('min_percentile');
     const minPercentile = minPercentileStr ? parseFloat(minPercentileStr) : null;
 
-    // Fetch pre-aggregated per-asset factor inputs from PostgreSQL (avoids PostgREST 1000-row truncation)
-    const { data, error } = await supabase.rpc('get_quant_factor_inputs');
+    // Fetch pre-aggregated per-asset factor inputs from PostgreSQL in 1,000-row chunks
+    // (get_quant_factor_inputs returns ~1,307 rows, so a single unpaged .rpc() truncates ~307 stocks like ISMEN).
+    const PAGE_SIZE = 1000;
+    const allRows: any[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: batch, error: rpcErr } = await supabase
+        .rpc('get_quant_factor_inputs')
+        .order('symbol', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
 
-    if (error || !data) {
-      return NextResponse.json(
-        { status: 'error', message: error?.message || 'Failed to compute factor inputs' },
-        { status: 500 }
-      );
+      if (rpcErr) {
+        return NextResponse.json(
+          { status: 'error', message: rpcErr.message || 'Failed to compute factor inputs' },
+          { status: 500 }
+        );
+      }
+      const rows = (batch || []) as any[];
+      allRows.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
     }
 
-    const rawMetrics: RawFactorInput[] = (data as any[]).map((r) => ({
+    const rawMetrics: RawFactorInput[] = allRows.map((r) => ({
       symbol: String(r.symbol || ''),
       market: r.market === 'BIST' ? 'BIST' : 'US',
       as_of_date: String(r.as_of_date || '').slice(0, 10),
