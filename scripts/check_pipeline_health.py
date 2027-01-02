@@ -22,6 +22,19 @@ from app.core.database import get_supabase_client
 from app.services.report_storage import get_latest_report, DEFAULT_REPORT_TYPE
 
 
+# Shared major market holidays where stale report age is expected (BIST & US).
+SHARED_MARKET_HOLIDAYS = {
+    "2026-12-25",
+    "2027-01-01",
+    "2027-12-25",
+}
+
+
+def is_market_closed_day(dt: datetime) -> bool:
+    """True on weekends (Sat/Sun) or shared full-market holidays."""
+    return dt.weekday() >= 5 or dt.strftime("%Y-%m-%d") in SHARED_MARKET_HOLIDAYS
+
+
 def check_pipeline_health(max_age_hours: int = 36, auto_heal: bool = False) -> int:
     print("=" * 60)
     print("🩺 MARKETPULSE PIPELINE LIVENESS & RETENTION MONITOR")
@@ -60,9 +73,12 @@ def check_pipeline_health(max_age_hours: int = 36, auto_heal: bool = False) -> i
 
                 print(f"  ✓ Report age: {age_hours:.1f} hours (Threshold: {max_age_hours}h)")
                 if age_hours > max_age_hours:
-                    health_issues.append(
-                        f"Latest report is stale: {age_hours:.1f}h old (exceeds {max_age_hours}h threshold). Cron sync may have failed."
-                    )
+                    if is_market_closed_day(now):
+                        print(f"  ℹ️ Skipping stale-report alert on closed/holiday date ({now.strftime('%Y-%m-%d')}).")
+                    else:
+                        health_issues.append(
+                            f"Latest report is stale: {age_hours:.1f}h old (exceeds {max_age_hours}h threshold). Cron sync may have failed."
+                        )
     except Exception as err:
         health_issues.append(f"Report files query failed: {err}")
         print(f"  ❌ Error: {err}")

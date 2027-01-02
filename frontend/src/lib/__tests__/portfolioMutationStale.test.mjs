@@ -62,3 +62,36 @@ test('drainQueue skips stale (>= 24h) mutations but replays fresh ones and suppr
   const remaining = getOfflineMutationQueue();
   assert.deepEqual(remaining.map((m) => m.clientOrderId), [staleId, blockedSellId]);
 });
+
+test('retryAction keeps item queued on thrown network error, deduplicates double-click, and suppresses tombstoned success', async () => {
+  globalThis.localStorage = makeLocalStorage();
+  const id = 'ORD-RETRY-SAFE-1';
+  saveOfflineMutationQueue([
+    { clientOrderId: id, type: 'BUY', body: { symbol: 'AGNC', shares: 5, price: 8.0 }, createdAt: new Date(Date.now() - 30 * 3600_000).toISOString() },
+  ]);
+
+  let calls = 0;
+  const controllerThrow = createPortfolioMutationController({
+    sendRequestToServer: async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      throw new Error('Connection dropped');
+    },
+  });
+
+  // Concurrent double-click only sends once
+  await Promise.all([controllerThrow.retryAction(id), controllerThrow.retryAction(id)]);
+  assert.equal(calls, 1);
+  // Item remains safely in queue after network throw
+  assert.deepEqual(getOfflineMutationQueue().map((m) => m.clientOrderId), [id]);
+
+  // Tombstoned replay removes item without firing success callback
+  let successCalled = false;
+  const controllerTomb = createPortfolioMutationController({
+    sendRequestToServer: async () => ({ ok: true, data: { success: true, deduplicated: true, tombstoned: true } }),
+    onReconciliationSuccess: () => { successCalled = true; },
+  });
+  await controllerTomb.retryAction(id);
+  assert.equal(successCalled, false);
+  assert.deepEqual(getOfflineMutationQueue(), []);
+});

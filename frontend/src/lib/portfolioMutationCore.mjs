@@ -86,6 +86,7 @@ export function createPortfolioMutationController({
   let activeAction = null;
   let drainPromise = null;
   let refreshPromise = null;
+  const inFlightRetryIds = new Set();
   const listeners = new Set();
 
   const readOffline = () => (typeof isOffline === 'function' ? Boolean(isOffline()) : Boolean(isOffline));
@@ -255,26 +256,45 @@ export function createPortfolioMutationController({
   }
 
   async function retryAction(clientOrderId) {
+    if (inFlightRetryIds.has(clientOrderId)) return;
     const failed = getFailedMutationList();
     const queue = getOfflineMutationQueue();
     const target = failed.find((m) => m.clientOrderId === clientOrderId) ||
                    queue.find((m) => m.clientOrderId === clientOrderId);
     if (!target) return;
 
-    removeFailedMutationItem(clientOrderId);
-    removeOfflineMutationItem(clientOrderId);
-
+    // Keep item in storage until the server responds so a tab close or dropped
+    // connection mid-Apply can never silently lose a queued trade.
+    inFlightRetryIds.add(clientOrderId);
     setState('PENDING', target);
 
-    const response = await sendRequestToServer(target);
+    let response;
+    try {
+      response = await sendRequestToServer(target);
+    } catch (err) {
+      inFlightRetryIds.delete(clientOrderId);
+      setState('RETRYABLE', null);
+      return {
+        ok: false,
+        status: 'RETRYABLE',
+        clientOrderId,
+        error: err instanceof Error ? err.message : 'Network error during retry',
+      };
+    }
+
+    inFlightRetryIds.delete(clientOrderId);
 
     if (response.ok) {
+      removeFailedMutationItem(clientOrderId);
+      removeOfflineMutationItem(clientOrderId);
       rollbackRegistry.delete(clientOrderId);
       setState('IDLE', null);
-      if (onReconciliationSuccess) {
+      if (onReconciliationSuccess && !response.data?.tombstoned) {
         onReconciliationSuccess(response.data, target);
       }
     } else if (isDeterministicRejection(response)) {
+      removeFailedMutationItem(clientOrderId);
+      removeOfflineMutationItem(clientOrderId);
       const shouldRollback = shouldRollbackOnDeterministicFailure(target.type);
       let rollbackApplied = Boolean(target.rollbackApplied);
       if (shouldRollback && !rollbackApplied) {
@@ -290,6 +310,8 @@ export function createPortfolioMutationController({
       recordFailedMutationItem({ ...target, rollbackApplied }, response.error || 'Server rejected retry');
       setState('FAILED', null);
     } else {
+      removeFailedMutationItem(clientOrderId);
+      removeOfflineMutationItem(clientOrderId);
       const nextCount = (target.retryCount || 0) + 1;
       const backoffMs = response.retryAfterMs ?? computeNextBackoffMs(nextCount);
       const retryableItem = {
