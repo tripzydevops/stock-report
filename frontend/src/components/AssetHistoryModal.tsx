@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase, AssetData } from '../lib/supabaseClient';
 import InteractiveCanvasChart, { ChartPriceBar } from './InteractiveCanvasChart';
+import QuickAnalyzeDrawer from './QuickAnalyzeDrawer';
 import KoyfinPriceOverviewChart from './KoyfinPriceOverviewChart';
 import { getTradingViewSymbol } from './TradingViewChart';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
@@ -151,6 +152,7 @@ export default function AssetHistoryModal({
   const [isFavorite, setIsFavorite] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [overviewTimeframe, setOverviewTimeframe] = useState<'1M' | '3M' | '6M' | '1Y'>('1Y');
+  const [quickAnalyzeOpen, setQuickAnalyzeOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalFocusTrap({
@@ -1630,15 +1632,35 @@ export default function AssetHistoryModal({
             <span>TradingView ↗</span>
           </a>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
-          >
-            Kapat
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickAnalyzeOpen(true)}
+              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-xs"
+            >
+              {isTr ? 'Hızlı Analiz' : 'Analyze'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+            >
+              {isTr ? 'Kapat' : 'Close'}
+            </button>
+          </div>
         </div>
       </div>
+
+      <QuickAnalyzeDrawer
+        open={quickAnalyzeOpen}
+        onClose={() => setQuickAnalyzeOpen(false)}
+        symbol={asset?.symbol || ''}
+        currency={currencyCode}
+        bars={chartBars}
+        entryPrice={activeSignal?.entryPrice}
+        stopLoss={activeSignal?.stopLoss}
+        targetPrice={activeSignal?.targetPrice}
+      />
     </div>
   );
 }
